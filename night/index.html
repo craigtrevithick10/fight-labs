@@ -1178,7 +1178,7 @@ function draw() {
   ctx.save(); ctx.beginPath(); ctx.rect(hw, 0, hw, H); ctx.clip();   // right: the fighter's screen — close, following him
   S = hw / 11; CAMX = fCam - hw / S; ctx.translate(hw, 0); CAMX = fCam; bg(0, hw); drawWorld(); const view = [fCam, fCam + hw / S]; hud(F, 0, hw, "FIGHTER'S SCREEN", '#7ab8ff', 112); drawMini(10, 8, hw - 170, 86, F, view); ctx.restore();
   ctx.fillStyle = '#f6eedf'; ctx.fillRect(hw - 2, 0, 4, H);
-  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 + 30); }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? (MODE === 'journey' ? 'CAMP BEATEN!' : 'ENEMY GROUP DOWN') : 'YOUR TEAM IS DOWN', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText((MODE === 'journey' ? 'back on the road…' : 'new random enemies coming…'), W / 2, H / 2 + 30); }
 }
 
 // ================= YOU PLAY THE FIGHTER (Craig 2026-12-04: "let me control the fighter") =================
@@ -1327,7 +1327,7 @@ function drawPlay() {
   if (F.player) drawPads();
   if (F.bind && F.player) { const k = 0.6 + 0.4 * Math.sin(now * 18); ctx.fillStyle = `rgba(255,210,122,${k})`; ctx.font = '800 26px system-ui'; ctx.textAlign = 'center'; ctx.fillText('BIND — TAP THE SWORD FAST!', W / 2, H * 0.22);
     const me = F.bind.push, him = F.bind.o.bind ? F.bind.o.bind.push : 0, sh = clamp(0.5 + (me - him) * 0.8, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(W / 2 - 150, H * 0.22 + 14, 300, 12); ctx.fillStyle = '#ffd27a'; ctx.fillRect(W / 2 - 150, H * 0.22 + 14, 300 * sh, 12); }
-  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 - 10); }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? (MODE === 'journey' ? 'CAMP BEATEN!' : 'ENEMY GROUP DOWN') : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText((MODE === 'journey' ? 'back on the road…' : 'new random enemies coming…'), W / 2, H / 2 - 10); }
   else if (F.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText(ourArcher() ? 'YOU ARE DOWN — your archer fights on' : 'YOU ARE DOWN', W / 2, H * 0.3); }
 }
 function drawPads() {
@@ -1428,7 +1428,7 @@ function drawPlayA() {
   ctx.fillText('YOUR FIGHTER (AI): ' + (F.down ? 'DOWN' : Math.round(100 * F.hp / F.maxHp) + '%'), 16, 62 + 82);
   ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('TOUCH ANYWHERE · PULL BACK · LET GO TO SHOOT', W / 2, H - 110);
   drawMovePad();
-  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? (MODE === 'journey' ? 'CAMP BEATEN!' : 'ENEMY GROUP DOWN') : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
   else if (A.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN — your fighter fights on', W / 2, H * 0.3); }
 }
 // ----- you play the mage: DRAW a pattern anywhere right of the move circle = load it; when it's ready, FLICK left or right = throw it that way -----
@@ -1514,7 +1514,7 @@ function drawPlayM() {
   if (mageUI.msg && performance.now() - mageUI.t < 1400) { ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = mageUI.col; ctx.fillText(mageUI.msg, W / 2, H * 0.2); }
   ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(L && L.t >= L.T ? 'FLICK LEFT OR RIGHT = THROW' : 'DRAW A SHAPE ANYWHERE ON THE RIGHT = LOAD A SPELL', W * 0.62, H - 30);
   drawMovePad();
-  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? (MODE === 'journey' ? 'CAMP BEATEN!' : 'ENEMY GROUP DOWN') : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
   else if (M.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN', W / 2, H * 0.3); }
 }
 function drawMovePad() {
@@ -1566,7 +1566,7 @@ function newJourney(cls) {
 }
 function zoneMat(u) {
   u = clamp(u, 0, 1); const pool = u < 0.3 ? ['wood', 'feather', 'herb', 'stone'] : u < 0.6 ? ['wood', 'feather', 'herb', 'stone', 'iron', 'iron'] : ['wood', 'feather', 'herb', 'stone', 'iron', 'crystal', 'crystal']; return pick(pool); }
-function saveJ() { try { localStorage.setItem('night_journey_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' ? undefined : v)); } catch (e) {} }
+function saveJ() { try { localStorage.setItem('night_journey_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' || k === 'hero' || k === 'atFire' ? undefined : v)); } catch (e) {} }
 function loadJ(cls) { try { const j = JSON.parse(localStorage.getItem('night_journey_' + cls)); if (j && j.objs) { j.inFight = null; return j; } } catch (e) {} return null; }
 function jSay(m) { J.msg = m; J.msgT = now; }
 function journeyEnter(force) {
