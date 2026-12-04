@@ -30,7 +30,10 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>All AI.</b> Your side (blue): a fighter + an archer. The enemy (red): 2 fighters + 2 archers, each with a random level and hidden special arrows — you only see what they have when they use it.</p>
   <p><b>Left = the archer's screen</b> (the whole field). <b>Right = the fighter's screen</b> (close, following him).</p>
   <p>Fighters rush across the gap: duck, jump, roll or shield-block the arrows, then fight with the full Fighter Lab moves. Archers fire plain arrows straight away, load specials (web = stuck, heavy, volley, tornado = throws up everyone near it, friends too), hold fire when a friend is in the way, lob over him, or take the risk. Archers are weak up close (bow bash, back away).</p>
-  <p><b>Top button picks who you are: 🗡 Fighter → 🏹 Archer → 👁 Watch.</b> <b>As the archer:</b> touch anywhere, pull back, let go — wait until the bow is fully drawn; letting go right as it fills = PERFECT. Pick the arrow with the buttons bottom right; left circle = step / duck. <b>As the fighter</b> (your archer is AI): <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
+  <p><b>Top button picks who you are: 🗡 Fighter → 🏹 Archer → ✨ Mage → 👁 Watch.</b> <b>As the archer:</b> touch anywhere, pull back, let go — wait until the bow is fully drawn; letting go right as it fills = PERFECT. Pick the arrow with the buttons bottom right; left circle = step / duck. <b>As the fighter</b> (your archer is AI): <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
+  <p><b>✨ The mage (night build).</b> <b>Draw a shape</b> anywhere right of the move circle = load that spell (it takes a moment — get hit while casting and you LOSE it). When it's ready, <b>flick left or right</b> = throw it that way. <b>—</b> line = bolt (quick) · <b>)</b> curve = push wave (shoves everyone in front of you back) · <b>|</b> line down = shield wall (stops arrows and runners) · <b>Λ</b> peak = ice spikes under him (trips) · <b>○</b> circle = fireball (bursts — hurts friends too) · <b>✓</b> tick = blink away · <b>⚡</b> zig-zag = lightning (slow to charge, 2 per fight — the finisher). Frost or storm marks on the ground = something is about to hit there: roll out. PC: keys 1–7 load, Enter throws.</p>
+  <p><b>⚔ Modes</b> (top-left button): Duel 1 v 1 · 1 v 2 · Battle 2 v 4 · Battle 3 v 4 with mages. Playing the mage or archer in a duel = you against a fighter who has to cross the gap.</p>
+  <p><b>BIND</b>: when two even blades lock, tap the sword fast (J on the PC) to win the push — the winner shoves him off balance.</p>
   <p><b>☠ Hardcore.</b> An arrow either kills or badly hurts (weaker, slower). A sword strike that gets through takes a limb or kills: a leg = limping, the shield arm = no shield, a second wound finishes him.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -209,8 +212,22 @@ const SHOT = {
   web: { spd: 21, g: 9.8, dmg: 4, slow: 2.6, col: '#ffffff' },
   heavy: { spd: 26, g: 9.8, dmg: 30, push: 0.9, col: '#ffb070', w: 1.7 },
   volley: { spd: 23, g: 9.8, dmg: 11, n: 3, col: '#e8d2a0' },
-  tornado: { spd: 20, g: 9.8, dmg: 7, zone: 'tornado', col: '#7fe0d0' }
+  tornado: { spd: 20, g: 9.8, dmg: 7, zone: 'tornado', col: '#7fe0d0' },
+  bolt: { spd: 15, g: 0, dmg: 9, col: '#c9a8ff', w: 2.2, magic: true },
+  fire: { spd: 13, g: 9.8, dmg: 4, col: '#ff8a3d', w: 3.5, boom: 1.5, magic: true }
 };
+// ---------- THE MAGE (night build): draw a pattern = load the spell (takes time, a hit makes you lose it), flick = throw ----------
+const SPELLS = {
+  bolt:  { t: 1, cast: 0.4, uses: 99, cd: 0.4, col: '#c9a8ff', name: 'BOLT', shape: '—' },
+  wave:  { t: 1, cast: 0.22, uses: 99, cd: 3.2, col: '#d6b8ff', name: 'PUSH WAVE', shape: ')' },
+  wall:  { t: 1, cast: 0.5, uses: 3, cd: 5, col: '#9f7bff', name: 'SHIELD WALL', shape: '|' },
+  ice:   { t: 2, cast: 0.7, uses: 4, cd: 1, col: '#bfefff', name: 'ICE SPIKES', shape: 'Λ' },
+  fire:  { t: 2, cast: 0.95, uses: 4, cd: 1, col: '#ff8a3d', name: 'FIREBALL', shape: '○' },
+  blink: { t: 2, cast: 0.12, uses: 3, cd: 4, col: '#7ad7ff', name: 'BLINK', shape: '✓' },
+  lightning: { t: 3, cast: 1.8, uses: 2, cd: 2, col: '#fff27a', name: 'LIGHTNING', shape: '⚡' }
+};
+const SPELL_KEYS = Object.keys(SPELLS);
+function rollSpells(L) { const kit = { bolt: 99, wave: 99 }; for (const k of SPELL_KEYS) if (!kit[k] && Math.random() < KIT_CHANCE(L.lv, SPELLS[k].t)) kit[k] = SPELLS[k].uses; return kit; }
 const TUNE = { moveSlow: 1.5, berserkChance: 0.12, runF: 5.0, walk: 1.6, meleeDmg: 14, hpF: 120, hpA: 70, arrowR: 0.28 };
 // ---------- characters ----------
 let chars = [], shots = [], zones = [], state = 'play', tEnd = 0, stats;
@@ -220,23 +237,29 @@ function mk(cls, team, x, L, name) {
     think: 0.3 + Math.random() * 0.5, phase: Math.random() * 6, run: 0, react: null, seen: null, queue: [], held: 0, trail: [],
     slowT: 0, duckT: 0, dodgeT: 0, dodgeDir: 0, airT: 0, load: null, cd: 0.4 + Math.random() * 0.6, waitT: 0, stuck: 0, shown: new Set() };
   c.maxHp = c.hp;
-  if (cls === 'fighter') c.kit = rollFighterKit(L); else c.arrows = rollArrows(L);
+  if (cls === 'fighter') c.kit = rollFighterKit(L); else if (cls === 'mage') { c.spells = rollSpells(L); c.mcd = {}; c.arrows = {}; } else c.arrows = rollArrows(L);
   c.berserk = cls === 'fighter' && team === 1 && Math.random() < TUNE.berserkChance;   // rare: runs in and swings regardless (Craig)
   return c;
 }
-const MODES = ['duel', 'two', 'situation'], MODE_NAME = { duel: '⚔ Duel 1 v 1', two: '⚔ 1 v 2', situation: '🏹 Battle 2 v 4' };
+const MODES = ['duel', 'two', 'situation', 'battle'], MODE_NAME = { duel: '⚔ Duel 1 v 1', two: '⚔ 1 v 2', situation: '🏹 Battle 2 v 4', battle: '✨ Battle 3 v 4 (mages)' };
 let MODE = (() => { try { const m = localStorage.getItem('night_mode'); return MODES.includes(m) ? m : 'duel'; } catch (e) { return 'duel'; } })();
 const ourArcher = () => chars.find(c => c.team === 0 && c.cls === 'archer');
+let ROLE_EFF = 'fighter';   // the class you actually play this fight
+const me0 = () => chars.find(c => c.player) || chars[0];
 function reset() {
   const R = () => { const r = Math.random(); return LEVELS[r < 0.6 ? 0 : r < 0.9 ? 1 : 2]; };   // enemy levels: mostly LV1, some LV2, rarely LV3 (your side is LV3)
   const R2 = () => { const r = Math.random(); return LEVELS[r < 0.25 ? 0 : r < 0.75 ? 1 : 2]; };   // a duel: mostly an even match
-  if (MODE === 'duel') chars = [mk('fighter', 0, 16, LEVELS[2], 'fighter'), mk('fighter', 1, 22, R2())];
-  else if (MODE === 'two') chars = [mk('fighter', 0, 16, LEVELS[2], 'fighter'), mk('fighter', 1, 22, R()), mk('fighter', 1, 23.6, R())];
+  const me = ROLE === 'mage' ? 'mage' : ROLE === 'archer' ? 'archer' : 'fighter', gap = me === 'fighter' ? 6 : 11;   // a duel as a mage / archer: you start further off — the race
+  if (MODE === 'duel') chars = [mk(me, 0, 16, LEVELS[2], me), mk('fighter', 1, 16 + gap, R2())];
+  else if (MODE === 'two') chars = [mk(me, 0, 16, LEVELS[2], me), mk('fighter', 1, 16 + gap, R()), mk('fighter', 1, 17.6 + gap, R())];
+  else if (MODE === 'battle') chars = [mk('fighter', 0, 3, LEVELS[2], 'fighter'), mk('archer', 0, 0.5, LEVELS[2], 'archer'), mk('mage', 0, 1.6, LEVELS[2], 'mage'),
+    mk('fighter', 1, 33.5 + Math.random(), R()), mk('fighter', 1, 35 + Math.random(), R()), mk('archer', 1, 39.4, R()), mk('mage', 1, 38.3, R())];
   else { chars = [mk('fighter', 0, 3, LEVELS[2], 'fighter'), mk('archer', 0, 0.5, LEVELS[2], 'archer'),
     mk('fighter', 1, 33.5 + Math.random(), R()), mk('fighter', 1, 35 + Math.random(), R()), mk('archer', 1, 38.6, R()), mk('archer', 1, 39.6, R())];
-    chars[1].arrows = { plain: 99, web: 3, heavy: 3, volley: 3, tornado: 2 }; }
-  chars[0].kit = new Set(Object.keys(TIER));   // your side: full kit
-  const A0 = ourArcher(); chars[0].player = ROLE === 'fighter' || (ROLE === 'archer' && !A0); if (A0) A0.player = ROLE === 'archer'; SEL = 'plain';
+    }
+  for (const c of chars) if (c.team === 0) { if (c.cls === 'fighter') c.kit = new Set(Object.keys(TIER)); if (c.cls === 'archer') c.arrows = { plain: 99, web: 3, heavy: 3, volley: 3, tornado: 2 }; if (c.cls === 'mage') c.spells = { bolt: 99, wave: 99, wall: 3, ice: 4, fire: 4, blink: 3, lightning: 2 }; }   // your side: full kit
+  const mine = chars.find(c => c.team === 0 && c.cls === (ROLE === 'watch' ? '-' : ROLE)) || (ROLE !== 'watch' ? chars[0] : null);
+  for (const c of chars) c.player = c === mine; if (mine && mine.cls !== ROLE) ROLE_EFF = mine.cls; else ROLE_EFF = ROLE; SEL = 'plain'; mageUI.msg = '';
   hitStop = 0; slowMo = 0; sparks = [];
   shots = []; zones = []; fx = []; state = 'play'; tEnd = now;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
@@ -265,6 +288,7 @@ function hurt(who, dmg, label, src) {
   if (src && src.team === who.team && src !== who) { stats.ff++; stats.ffBy = stats.ffBy || {}; stats.ffBy[label || 'arrow'] = (stats.ffBy[label || 'arrow'] || 0) + 1; label = 'FRIENDLY FIRE -' + dmg; }
   fx.push({ x: who.x, y: who.y + 2.1, t: 0, life: 0.8, n: label || '-' + dmg, col: who.team === 0 ? '#7ad7ff' : '#ff6b5a' });
   if (who.cls === 'archer' && who.load && dmg >= 8) who.load.t = 0;   // hit while drawing: start the draw again
+  if (who.cls === 'mage' && who.load && dmg >= 3 && who.hp > dmg * 0) { who.load = null; fx.push({ x: who.x, y: who.y + 2.5, t: 0, life: 0.9, n: 'SPELL LOST', col: '#c9a8ff' }); stats.spellLost = (stats.spellLost || 0) + 1; }
   if (who.hp <= 0) { who.down = true; who.atk = null; who.foe = null; who.load = null; for (const o of chars) if (o.foe === who) o.foe = null; }
 }
 // ---------- HARDCORE (Craig): an arrow either kills or really hurts (low power + movement); a sword strike takes a limb or kills ----------
@@ -317,6 +341,12 @@ function sfx(kind, x) {
     else if (kind === 'hit') { tone(150, t, 0.16, 'sine', v * 0.8, 55); hiss(t, 0.08, v * 0.55, 250, 1400); }
     else if (kind === 'heavy') { tone(110, t, 0.3, 'sine', v, 40); hiss(t, 0.14, v * 0.7, 150, 1100); }
     else if (kind === 'swish') hiss(t, 0.16, v * 0.18, 900, 3800);
+    else if (kind === 'zap') { tone(1400, t, 0.16, 'square', v * 0.05, 300); hiss(t, 0.1, v * 0.2, 2500, 9000); }
+    else if (kind === 'whoosh') hiss(t, 0.35, v * 0.5, 300, 1600);
+    else if (kind === 'boom') { tone(90, t, 0.5, 'sine', v * 0.5, 35); hiss(t, 0.45, v * 0.7, 80, 1200); }
+    else if (kind === 'ice') { for (let i = 0; i < 4; i++) tone(2600 + i * 500, t + i * 0.03, 0.12, 'triangle', v * 0.06); }
+    else if (kind === 'thunder') { tone(60, t, 0.9, 'sawtooth', v * 0.25, 30); hiss(t, 0.9, v * 0.9, 60, 3000); }
+    else if (kind === 'scrape') { tone(2300 + Math.random() * 600, t, 0.08, 'sawtooth', v * 0.05); hiss(t, 0.09, v * 0.25, 3000, 7000); }
     else if (kind === 'kick') { tone(120, t, 0.12, 'sine', v * 0.6, 70); hiss(t, 0.05, v * 0.4, 200, 900); }
   } catch (e) {}
 }
@@ -333,10 +363,33 @@ function drawSparks() { for (const p of sparks) { ctx.globalAlpha = 1 - p.t / p.
 // two swings meet in the air: CLASH — both blades bounce; the stronger arm recovers first and has the moment
 function clash(e, a, o) {
   const pw = (c, x) => (x.A.mul || 1) * c.lv.dmg * (x.perfect ? 1.3 : 1) * (0.8 + Math.random() * 0.4);
-  const win = pw(e, a) >= pw(o, o.atk) ? e : o, lose = win === e ? o : e;
+  const pe = pw(e, a), po = pw(o, o.atk), win = pe >= po ? e : o, lose = win === e ? o : e;
+  if (pe / po > 0.85 && pe / po < 1.18 && e.y === 0 && o.y === 0 && !e.bind && !o.bind && Math.random() < 0.55) return startBind(e, o);
   for (const c of [e, o]) { c.atk = null; c.queue = []; c.held = 0; c.carry = 0; c.x -= c.f * 0.25; c.blockH = null; }
   lose.stun = 0.45; win.stun = 0.16; win.ripT = 0.55; lose.pressed = 0;
   juice('clash', (e.x + o.x) / 2, hY(a.A.aim || 0)); say(win, 'CLASH!', '#ffe9a8'); stats.clashes = (stats.clashes || 0) + 1;
+}
+// BIND: blades locked, faces close, both push — the one who wins shoves the other off balance (tap the sword fast / J)
+function startBind(e, o) {
+  const mid = (e.x + o.x) / 2; o.f = -e.f;
+  for (const [c, d] of [[e, o], [o, e]]) { c.atk = null; c.queue = []; c.held = 0; c.carry = 0; c.blockH = null; c.react = null; c.stun = 0; c.bind = { o: d, t: 1.1, push: 0, tick: 0 }; }
+  e.x = mid - e.f * 0.42; o.x = mid + e.f * 0.42;
+  juice('clash', mid, 1.45); say(e, 'BIND!', '#ffe9a8'); stats.binds = (stats.binds || 0) + 1;
+}
+function bindUpd(c, dt) {
+  const B = c.bind, o = B.o;
+  c.pose = { ...POSE_GUARD, sh: 78, el: 105, w: 128, bl: 1, lean: 24 + Math.sin(now * 40 + c.x) * 2, crouch: 0.14, step: 0.08, s1: 80, s2: 88 };
+  if (!o.bind || o.down || c.down) { c.bind = null; return; }
+  if (!c.player) B.push += dt * (0.75 + 0.45 * c.lv.skill + Math.random() * 0.7) * pwrMul(c);
+  else { B.push += dt * 0.55; const want = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0); let mv = want; for (const T of touches.values()) if (T.zone === 'move') mv = clamp((T.x - T.x0) / 70, -1, 1); if (mv * c.f > 0.3) B.push += dt * 0.45; }
+  B.t -= dt; B.tick -= dt; if (B.tick <= 0) { B.tick = 0.11; if (c.team === 0 || !o.player) sfx('scrape', c.x); if (Math.random() < 0.5) sparks.push({ x: (c.x + o.x) / 2, y: 1.45, vx: (Math.random() - 0.5) * 3, vy: 1 + Math.random() * 2, t: 0, life: 0.2, col: '#ffe9a8' }); }
+  const lead = B.push - o.bind.push; c.x += c.f * clamp(lead, -1, 1) * 0.25 * dt;   // the stronger one walks him back
+  if (B.t <= 0 && chars.indexOf(c) < chars.indexOf(o)) {   // resolve once, from the first of the pair
+    const win = B.push >= o.bind.push ? c : o, lose = win === c ? o : c;
+    c.bind = null; o.bind = null;
+    lose.stun = 0.55; lose.guardBroken = 0.75; lose.gbDir = 'up'; lose.x -= lose.f * 0.65; win.x -= win.f * 0.1; win.ripT = 0.7; win.ripPerfect = true;
+    juice('block', (c.x + o.x) / 2, 1.4); say(win, win.player ? 'YOU WIN THE BIND!' : 'WINS THE BIND', '#ffd27a'); stats.bindWins = stats.bindWins || {}; stats.bindWins[win.team] = (stats.bindWins[win.team] || 0) + 1;
+  }
 }
 // a feint: the swing starts at one height, then turns into a real one at another (the shield went the wrong way)
 const BY_H = { 1: ['chop', 'rdiag', 'backhand', 'slash', 'thrust', 'pommel'], 0: ['slash', 'thrust', 'back', 'backhand', 'pommel'], '-1': ['leg', 'diag', 'rise', 'slash', 'thrust'] };
@@ -462,6 +515,7 @@ function animF(c, dt, o) {   // the swing in progress, or the pose he holds
   if (c.y > 0) c.pose = { ...c.pose, crouch: 0.25, lean: 15 };
 }
 function updFighter(c, dt) {
+  if (c.bind) { c.hurtT = Math.max(0, c.hurtT - dt); return bindUpd(c, dt); }
   const y0 = c.y, d0 = c.dodgeT; (c.player ? updPlayerF : updFighter0)(c, dt);
   if (c.legW && c.airT <= 0) { if (y0 <= 0 && c.y > 0) { c.y = 0; c.vy = 0; c.jx = 0; } if (c.dodgeT > d0) c.dodgeT = 0; }   // limping: can't jump or roll
   if (c.noShield) { c.blockH = null; c.react = null; }   // shield gone: nothing to block with
@@ -469,7 +523,13 @@ function updFighter(c, dt) {
   c.openT = Math.max(0, (c.openT || 0) - dt); if (c.openT > 0) { c.blockH = null; c.react = null; }
   c.guardRest = (c.guardRest || 0) + dt; if (c.blockH === null && c.guardRest > 0.7) c.guard = Math.min(1, (c.guard ?? 1) + 0.2 * dt);
 }
+function markDodge(c) {   // a frost / storm mark under a computer fighter: roll out (if he reads it)
+  if (c.player || c.dodgeT > 0 || c.kd > 0 || c.y > 0 || c.atk && c.atk.t / c.atk.T > 0.2) return;
+  const z = zones.find(z => (z.k === 'ice' || z.k === 'strike') && z.team !== c.team && Math.abs(z.x - c.x) < 0.95 && z.t < (z.k === 'ice' ? 0.38 : 0.48) && !z.caught.has(c));
+  if (!z) return; z.caught.add(c); if (Math.random() < 0.25 + 0.4 * c.lv.skill) { c.atk = null; c.dodgeT = 0.35; c.dodgeDir = Math.sign(c.x - z.x) || -c.f; stats.markDodges = (stats.markDodges || 0) + 1; }
+}
 function updFighter0(c, dt) {
+  markDodge(c);
   c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.guardBroken = Math.max(0, c.guardBroken - dt);
   physics(c, dt); if (c.airT > 0) { c.pose = { ...POSE_GUARD, lean: -20, crouch: 0.1 }; return; }
   if (c.kd > 0) { c.kd -= dt; c.run = 0; c.pose = { ...POSE_GUARD, crouch: 0.5, lean: 30 }; return; }   // on the ground / getting up
@@ -666,6 +726,7 @@ function pickArrow(c, foes) {
   return 'plain';
 }
 function chooseTarget(c, foes, k) {
+  { const ch = foes.find(o => o.cls === 'mage' && o.load && o.load.k === 'lightning'); if (ch && k !== 'tornado' && Math.random() < 0.4 + 0.4 * c.lv.skill) return ch; }
   if (k === 'tornado') { const b = foes.find(o => foes.filter(p => Math.abs(p.x - o.x) < 1.4).length >= 2); if (b) return b; }
   const rush = foes.filter(o => o.cls === 'fighter' && !o.foe).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x));
   if (rush.length && (k === 'web' || k === 'volley' || k === 'plain')) return rush.find(o => k !== 'web' || o.slowT <= 0) || rush[0];
@@ -727,6 +788,86 @@ function updArcher(c, dt) {
   c.aimV = v;
   fire(c, L.k, v); c.load = null;
 }
+const mfx = [];   // spell flashes: rings, puffs, strikes
+function canCast(c, k) { return (c.spells[k] || 0) > 0 && !(c.mcd[k] > 0); }
+function startCast(c, k, tg) { c.load = { k, t: 0, T: SPELLS[k].cast / c.lv.spd / pwrMul(c), tg, perfect: false }; if (k === 'lightning') say(c, 'CHARGING…', '#fff27a'); }
+function sideFoe(c, dir) { let b = null, bd = 99; for (const o of foesOf(c)) { const d = (o.x - c.x) * dir; if (d > -0.3 && d < bd) { bd = d; b = o; } } return b; }
+function clearLine(c, tg) { return !chars.some(m => m !== c && m !== tg && !m.down && m.team === c.team && (m.x - c.x) * Math.sign(tg.x - c.x) > 0 && Math.abs(m.x - c.x) < Math.abs(tg.x - c.x) && m.y < 1.2); }
+function release(c, dir) {   // throw the loaded spell toward dir (+1 / -1)
+  const L = c.load, k = L.k, sp = SPELLS[k]; c.load = null; c.f = dir || c.f; c.mcd[k] = sp.cd; if (sp.uses < 99) c.spells[k]--; c.shotT = 0.3; c.recover = 0.25;
+  stats.spells = stats.spells || {}; stats.spells[k] = (stats.spells[k] || 0) + 1;
+  let tg = L.tg && !L.tg.down && Math.sign(L.tg.x - c.x) === c.f ? L.tg : sideFoe(c, c.f);
+  if (!c.shown.has(k) && k !== 'bolt') { c.shown.add(k); say(c, sp.name + '!', sp.col); }
+  const b = BOW(c);
+  if (k === 'bolt') { const ty = tg ? clamp(tg.y + 1.2, 0.5, 2) : b.y, tt = tg ? Math.abs(tg.x - b.x) / 15 : 1; shots.push({ k, x: b.x, y: b.y, vx: c.f * 15, vy: (ty - b.y) / Math.max(0.2, tt), g: 0, team: c.team, owner: c, live: true, t: 0, seen: new Set(), magic: true }); sfx('zap', c.x); }
+  else if (k === 'fire') { let v = tg ? aimAt(c, tg, 'fire', false) || aimAt(c, tg, 'fire', true) : null; if (!v) v = { x: c.f * 9, y: 7 }; shots.push({ k, x: b.x, y: b.y, vx: v.x, vy: v.y, g: SHOT.fire.g, team: c.team, owner: c, live: true, t: 0, seen: new Set(), magic: true }); sfx('whoosh', c.x); }
+  else if (k === 'wave') { sfx('whoosh', c.x); mfx.push({ k: 'ring', x: c.x, y: 1.1, f: c.f, t: 0, life: 0.4, col: sp.col });
+    for (const o of chars) { if (o === c || o.down) continue; const d = (o.x - c.x) * c.f; if (d < -0.2 || d > 2.7) continue;
+      const shielded = o.cls === 'fighter' && !o.noShield && o.blockH !== null && o.f === -c.f, push = (shielded ? 0.6 : 1.7) + (2.7 - d) * 0.25;
+      o.x += c.f * push; o.atk = null; o.queue = []; o.bind = null; if (o.load && o.cls === 'mage') o.load = null; o.stun = Math.max(o.stun, shielded ? 0.2 : 0.55); if (o.team !== c.team) hurt(o, shielded ? 1 : 4, shielded ? 'HELD' : 'PUSHED', c); }
+    stats.waves = (stats.waves || 0) + 1; }
+  else if (k === 'wall') { const x = c.x + c.f * 1.3; zones.push({ k: 'wall', x, t: 0, T: 4, hp: 45, team: c.team, owner: c, caught: new Set() }); sfx('block', x); }
+  else if (k === 'ice') { const x = tg ? tg.x + tg.vx * 0.5 : c.x + c.f * 5; zones.push({ k: 'ice', x, t: 0, T: 0.55, team: c.team, owner: c, caught: new Set() }); sfx('zap', x); }
+  else if (k === 'blink') { const x0 = c.x; c.x = clamp(c.x + c.f * 4.5, -0.5, 40.5); c.f = -c.f; c.vx = 0; mfx.push({ k: 'puff', x: x0, y: 1, t: 0, life: 0.5, col: sp.col }, { k: 'puff', x: c.x, y: 1, t: 0, life: 0.5, col: sp.col }); for (const o of chars) if (o.foe === c) o.foe = null; sfx('zap', c.x); }
+  else if (k === 'lightning') { const x = tg ? tg.x : c.x + c.f * 6; zones.push({ k: 'strike', x, t: 0, T: 0.6, team: c.team, owner: c, caught: new Set(), tg }); }
+}
+function boom(s) {   // a fireball bursts: everyone near — your own side too
+  const R = SHOT.fire.boom; mfx.push({ k: 'boom', x: s.x, y: Math.max(0.3, s.y), t: 0, life: 0.5, col: '#ff8a3d' }); juice('heavy', s.x, Math.max(0.5, s.y)); sfx('boom', s.x);
+  for (const o of chars) { if (o.down) continue; const d = Math.hypot(o.x - s.x, (o.y + 0.9) - s.y); if (d > R) continue;
+    const k = 1 - d / R; hurt(o, (8 + 20 * k) * s.owner.lv.dmg * pwrMul(s.owner), null, s.owner); if (o.down) continue;
+    o.x += Math.sign(o.x - s.x || 1) * (0.4 + 0.8 * k); o.atk = null; o.queue = []; if (k > 0.55 && o.y === 0) knockDown(o, 0.7, 'BLOWN DOWN'); else o.stun = Math.max(o.stun, 0.3 + 0.3 * k); }
+  stats.booms = (stats.booms || 0) + 1;
+}
+function updMage(c, dt) {
+  c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.shotT = Math.max(0, (c.shotT || 0) - dt); for (const k in c.mcd) c.mcd[k] = Math.max(0, c.mcd[k] - dt);
+  physics(c, dt); if (c.kd > 0) { c.kd -= dt; c.run = 0; return; }
+  if (c.airT > 0 || c.stun > 0) { c.run = 0; return; }
+  if (c.player) return updPlayerM(c, dt);
+  c.duckT = Math.max(0, c.duckT - dt);
+  for (const q of shots) { if (!q.live || q.team === c.team || q.seen.has(c) || Math.sign(c.x - q.x) !== Math.sign(q.vx)) continue; const t = Math.abs((c.x - q.x) / q.vx); if (t > 0.45) continue;
+    q.seen.add(c); const yAt = q.y + q.vy * t - 0.5 * q.g * t * t; if (yAt > 1.05 && yAt < 1.9 && Math.random() < 0.15 + 0.25 * c.lv.skill) { c.duckT = 0.4; if (c.load && c.load.k !== 'lightning') c.load.t = Math.max(0, c.load.t - 0.2); } }
+  if (c.duckT > 0) { c.run = 0; return; }
+  const foes = foesOf(c); if (!foes.length) return;
+  const near = foes.slice().sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0], nd = Math.abs(near.x - c.x);
+  if (!c.load) c.f = Math.sign(near.x - c.x) || c.f;
+  { const front = mates(c).filter(m => m.cls === 'fighter').sort((a, b) => (b.x - a.x) * c.f)[0];   // walk up behind your own fighter (stay ~5 m back) so the spells reach
+    if (front && nd > 9 && (front.x - c.x) * c.f > 6 && !c.load) { const mv = c.f * 1.8 * spdMul(c); c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4; } }
+  // ground marks under him (ice / lightning): step out — a good mage reads them
+  const danger = zones.find(z => (z.k === 'ice' || z.k === 'strike') && z.team !== c.team && Math.abs(z.x - c.x) < 1.0 && z.t < z.T);
+  if (danger && !danger.caught.has(c) && Math.random() < 0.04 + 0.05 * c.lv.skill) { danger.caught.add(c); c.x += Math.sign(c.x - danger.x || -c.f) * 1.3; say(c, 'STEPS OUT', '#dfe6f0'); }
+  const edge = c.team ? 40.5 : -0.5, room = Math.abs(edge - c.x) > 0.4, big = c.load && c.load.k === 'lightning';
+  const mv = nd < 3.6 && room && !(c.load && c.load.k === 'wave') ? -c.f * 2.3 * (big ? 0.35 : 1) * spdMul(c) * (c.slowT > 0 ? 0.2 : 1) : 0; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+  if (c.recover > 0) { c.recover -= dt; return; }
+  if (c.load) {   // casting: a fighter right on top of a slow cast? drop it and push him off
+    const L = c.load; if (nd < 1.6 && L.k !== 'wave' && L.k !== 'blink' && L.t < L.T * 0.6 && canCast(c, 'wave') && Math.random() < 0.5 * c.lv.skill) { c.load = null; startCast(c, 'wave', near); return; }
+    L.t += dt; if (L.t < L.T) return;
+    const tg = L.tg && !L.tg.down ? L.tg : near;
+    if (L.k === 'lightning' || L.k === 'fire') {   // a big one lands on whoever is there: hold it while a friend is tangled with him
+      const R = L.k === 'fire' ? 2.0 : 1.1; if (mates(c).some(m => Math.abs(m.x - tg.x) < R) && (L.hold = (L.hold || 0) + dt) < 2.5) return;
+    }
+    if (L.k === 'bolt' && !clearLine(c, tg)) { if ((L.hold = (L.hold || 0) + dt) < 1.5) return; }
+    return release(c, Math.sign(tg.x - c.x) || c.f);
+  }
+  // choose the next spell
+  const engaged = o => o.cls === 'fighter' && mates(c).some(m => m.cls === 'fighter' && Math.abs(m.x - o.x) < 3.0);
+  const sk = c.lv.skill, tangled = (o, r) => mates(c).some(m => Math.abs(m.x - o.x) < r);
+  if (nd < 2.4) { if (canCast(c, 'wave') && Math.random() < 0.6 + 0.3 * sk) return startCast(c, 'wave', near); if (canCast(c, 'blink') && Math.random() < 0.5) return startCast(c, 'blink', near); }
+  // the finisher: one of theirs dazed / down / open in front of your fighter — the big spell
+  const fin = foes.find(o => (o.kd > 0 || o.stun > 0.25 || o.openT > 0 || o.guardBroken > 0 || o.slowT > 0) && !tangled(o, 1.1) && Math.abs(o.x - c.x) > 3);
+  if (fin && canCast(c, 'lightning') && Math.random() < 0.5 + 0.3 * sk) return startCast(c, 'lightning', fin);
+  c.arrowHitT = Math.max(0, (c.arrowHitT || 0) - dt);   // being shot at: put a wall up between you and their archer
+  const shooter = c.arrowHitT > 0 && c.arrowFrom && !c.arrowFrom.down ? c.arrowFrom : foes.find(o => o.cls === 'archer' && o.load && o.load.t > o.load.T * 0.5 && Math.abs(o.x - c.x) > 6);
+  if (shooter && canCast(c, 'wall') && !zones.some(z => z.k === 'wall' && z.owner === c && z.t < z.T) && Math.random() < 0.03 + 0.04 * sk) return startCast(c, 'wall', shooter);
+  const rusher = foes.find(o => o.cls === 'fighter' && !engaged(o) && Math.abs(o.x - c.x) > 3.5 && Math.abs(o.x - c.x) < 8 && Math.abs(o.vx) > 1.2 && Math.sign(o.vx) === -Math.sign(o.x - c.x));
+  if (rusher && canCast(c, 'wall') && !zones.some(z => z.k === 'wall' && z.owner === c) && Math.random() < 0.02 + 0.03 * sk) return startCast(c, 'wall', rusher);
+  let pool = foes.filter(o => !engaged(o)); if (!pool.length) pool = foes.filter(o => !tangled(o, 1.6));
+  if (!pool.length) return;
+  const ranged = pool.filter(o => o.cls !== 'fighter'), tg = (ranged.length && Math.random() < 0.5 ? ranged : pool).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0], td = Math.abs(tg.x - c.x);
+  if (canCast(c, 'ice') && td > 3 && td < 13 && !tangled(tg, 1.7) && Math.random() < 0.35) return startCast(c, 'ice', tg);
+  if (canCast(c, 'fire') && td > 4 && td < 15 && !tangled(tg, 2.2) && Math.random() < 0.3) return startCast(c, 'fire', tg);
+  if (canCast(c, 'lightning') && !tangled(tg, 1.2) && td > 5 && foes.length === 1 && Math.random() < 0.2) return startCast(c, 'lightning', tg);
+  if (canCast(c, 'bolt') && clearLine(c, tg) && td < 16) return startCast(c, 'bolt', tg);
+}
 // ---------- arrows in flight ----------
 function updShots(dt) {
   for (const s of shots) {
@@ -734,6 +875,8 @@ function updShots(dt) {
     const steps = 4;
     for (let i = 0; i < steps && s.live; i++) {
       const h = dt / steps; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.t += h;
+      const wl = zones.find(z => z.k === 'wall' && z.team !== s.team && z.t < z.T && Math.abs(s.x - z.x) < 0.22 && s.y < 2.5);
+      if (wl) { s.live = false; wl.hp -= s.k === 'heavy' ? 14 : s.k === 'fire' ? 12 : 4; say({ x: wl.x, y: 0 }, 'WALL', '#9f7bff'); stats.wallStops = (stats.wallStops || 0) + 1; if (s.k === 'fire') boom(s); break; }
       for (const o of chars) {
         if (((o.cutting === s && o.cutT > 0) || (o.player && o.atk && !o.atk.A.low && !o.atk.A.shield && !o.atk.A.kick && o.atk.t / o.atk.T > o.atk.A.hit[0] - 0.12 && o.atk.t / o.atk.T < o.atk.A.hit[1] + 0.08)) && !o.down && o.atk && (s.x - o.x) * o.f > -0.1 && Math.abs(s.x - o.x) < 1.1 && s.y > o.y + 0.5 && s.y < o.y + 2.1) { s.live = false; o.cutting = null; say(o, 'CUT!', '#ffd27a'); stats.cuts = (stats.cuts || 0) + 1; break; }
         if (o.down || o === s.owner || Math.abs(s.x - o.x) > TUNE.arrowR || s.y < o.y || s.y > topOf(o)) continue;
@@ -742,10 +885,13 @@ function updShots(dt) {
         // a shield up at the right height, facing the arrow, stops it
         if (o.cls === 'fighter' && !o.noShield && o.blockH !== null && Math.sign(s.vx) === -o.f) {
           const rel = s.y - o.y, okH = o.blockH === 1 ? rel > 1.3 : o.blockH === -1 ? rel < 1.0 : rel > 0.7 && rel < 1.75;
-          if (okH && s.k !== 'tornado') { say(o, 'SHIELD', '#dfe6f0'); stats.shieldStops++; break; }
+          if (okH && s.k !== 'tornado' && s.k !== 'fire') { say(o, 'SHIELD', '#dfe6f0'); stats.shieldStops++; break; }
         }
+        if (s.k === 'fire') { boom(s); break; }
         hitBy(o, s); break;
       }
+      if (s.live && s.y <= 0 && s.k === 'fire') { s.live = false; s.y = 0; boom(s); }
+      if (s.live && s.y <= 0 && s.k === 'bolt') { s.live = false; }
       if (s.live && s.y <= 0) { s.live = false; s.ground = true; s.y = 0; s.gt = now; if (SHOT[s.k].zone) zones.push({ k: 'tornado', x: s.x, t: 0, T: 1.2, team: s.team, owner: s.owner, caught: new Set() }); }
     }
   }
@@ -758,6 +904,7 @@ function hitBy(o, s) {
   if (sh.push && !o.down) { o.x += Math.sign(s.vx) * sh.push; o.stun = Math.max(o.stun, 0.35); o.atk = null; }
   if (sh.zone) zones.push({ k: 'tornado', x: o.x, t: 0, T: 1.2, team: s.team, owner: s.owner, caught: new Set() });
   if (!o.down && s.k !== 'tornado') o.stuck = Math.min(4, (o.stuck || 0) + 1);
+  o.arrowHitT = 4; o.arrowFrom = s.owner;
 }
 function updZones(dt) {
   for (const z of zones) {
@@ -765,14 +912,23 @@ function updZones(dt) {
     if (z.k === 'tornado') for (const o of chars) if (!o.down && !z.caught.has(o) && Math.abs(o.x - z.x) < 1.5 && z.t < z.T) {   // everyone near it — your own side too
       z.caught.add(o); o.airT = 1.1; o.atk = null; o.blockH = null; o.load = null; o.queue = []; hurt(o, SHOT.tornado.dmg * 2, 'TORNADO', z.owner);
     }
+    if (z.k === 'wall') {   // nobody of theirs walks through it; leaning on it wears it down
+      for (const o of chars) if (!o.down && o.team !== z.team) { const sd = Math.sign(o.px - z.x) || -z.owner.f; if ((o.x - z.x) * sd < 0.35) { o.x = z.x + sd * 0.35; z.hp -= dt * (o.cls === 'fighter' ? (o.atk ? 30 : 10) : 4); } }
+      if (z.hp <= 0 && z.t < z.T) { z.t = z.T; say({ x: z.x, y: 0 }, 'WALL BREAKS', '#9f7bff'); sfx('heavy', z.x); }
+    }
+    if (z.k === 'ice' && z.t >= 0.4 && !z.done) { z.done = true; sfx('ice', z.x); mfx.push({ k: 'spikes', x: z.x, y: 0, t: 0, life: 0.7, col: '#bfefff' });
+      for (const o of chars) if (!o.down && Math.abs(o.x - z.x) < 0.85 && o.y < 0.25 && !(o.dodgeT > 0)) { hurt(o, 11 * z.owner.lv.dmg * pwrMul(z.owner), 'ICE', z.owner); if (!o.down) { knockDown(o, 0.75, 'TRIPPED'); o.slowT = Math.max(o.slowT, 1.0); } } }
+    if (z.k === 'strike' && z.t >= 0.5 && !z.done) { z.done = true; juice('heavy', z.x, 1.2); sfx('thunder', z.x); shake = Math.max(shake, 0.5); mfx.push({ k: 'bolt', x: z.x, y: 0, t: 0, life: 0.35, col: '#fff27a' });
+      for (const o of chars) if (!o.down && Math.abs(o.x - z.x) < 0.75 && !(o.dodgeT > 0)) { if (HARD && o.team !== z.team) kill(o, 'LIGHTNING', z.owner); else hurt(o, 36 * z.owner.lv.dmg * pwrMul(z.owner), 'LIGHTNING', z.owner); if (!o.down) knockDown(o, 1.0, 'STRUCK'); } }
   }
+  for (const p of mfx) p.t += dt; for (let i = mfx.length - 1; i >= 0; i--) if (mfx[i].t > mfx[i].life) mfx.splice(i, 1);
   zones = zones.filter(z => z.t < z.T + 0.4);
 }
 function update(dt) {
   now += dt;
   if (state !== 'play') { if (now - tEnd > 3) reset(); return; }
   for (const c of chars) { c.px = c.x; }
-  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? updFighter : updArcher)(c, dt);
+  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? updFighter : c.cls === 'mage' ? updMage : updArcher)(c, dt);
   const FB = chars.filter(c => c.cls === 'fighter' && !c.down && c.y < 0.3 && c.dodgeT <= 0 && c.airT <= 0);
   for (let i = 0; i < FB.length; i++) for (let j = i + 1; j < FB.length; j++) { const a = FB[i], b = FB[j], d = b.x - a.x; if (Math.abs(d) < 0.6) { const p = (0.6 - Math.abs(d)) / 2 * (Math.sign(d) || 1); a.x -= p; b.x += p; } }
   for (const c of chars) c.vx = lerp(c.vx, (c.x - c.px) / Math.max(dt, 1e-3), 0.2);
@@ -850,6 +1006,12 @@ function drawFighter0(c) {
   line({ x: r.hand.x + nx * 0.09, y: r.hand.y + ny * 0.09 }, { x: r.hand.x - nx * 0.09, y: r.hand.y - ny * 0.09 }, 0.035 * S, '#ffd27a');
   if (c.atk && c.atk.perfect) { ctx.save(); ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 18; line(r.hiltBlade, r.tip, 0.05 * S, '#fff6c8'); ctx.restore(); } else line(r.hiltBlade, r.tip, 0.05 * S, '#dfe6f0');
   line(r.sh, r.el, T * 0.8, ink); line(r.el, r.hand, T * 0.75, ink);
+  if (c.player) for (const p of chars) if (p.team !== c.team && p.cls === 'fighter' && p.atk && !p.down && Math.abs(p.x - c.x) < 2.2) {   // incoming: where his blade will land on you
+    const A = p.atk.A, u = p.atk.t / p.atk.T; if (u > A.hit[0] || A.kick && false) continue;
+    const k = clamp(u / Math.max(0.05, A.hit[0]), 0, 1), y = A.kick ? 1.0 : A.shield ? 1.2 : hY(A.aim || 0), side = Math.sign(p.x - c.x) || c.f, x = c.x + side * 0.42;
+    ctx.save(); ctx.globalAlpha = 0.35 + 0.65 * k; ctx.strokeStyle = A.kick || A.shield ? '#dfe6f0' : '#ff5a4a'; ctx.lineWidth = Math.max(3, 0.05 * S);
+    ctx.beginPath(); ctx.arc(SX(x), SY(y), (0.2 + 0.1 * (1 - k)) * S, side > 0 ? -1.1 : Math.PI - 1.1, side > 0 ? 1.1 : Math.PI + 1.1); ctx.stroke(); ctx.restore();
+  }
   if (c.atk && !c.atk.A.kick && !c.atk.A.shield && c.atk.t < 0.16) {   // the glint as a swing starts: watch where the tip goes
     const k = 1 - c.atk.t / 0.16, x = SX(r.tip.x), y = SY(r.tip.y), R = (6 + 10 * k) * S / 70;
     ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - R, y); ctx.lineTo(x + R, y); ctx.moveTo(x, y - R); ctx.lineTo(x, y + R); ctx.stroke(); ctx.restore();
@@ -881,7 +1043,37 @@ function drawArcher0(c) {
   }
   webbed(c); tagBar(c, col);
 }
+function drawMage(c) {   // a stick man with a pointed hood and a staff; the orb glows with the spell he is loading
+  const [col, back] = COL[c.team]; if (c.down) return down(c, col);
+  if (c.kd > 0.35) { down(c, col); tagBar(c, col); return; }
+  const y0 = c.y; if (c.legW && c.run > 0.3) c.y = y0 - Math.abs(Math.sin(c.phase)) * 0.09;
+  const x = c.x, y = c.y, f = c.f, ink = c.hurtT > 0 ? '#fff' : col, run = clamp(c.run / 3, 0, 1), s = Math.sin(c.phase) * run;
+  line({ x, y: y + 0.95 }, { x: x + s * 0.3 - f * 0.12, y: y + 0.5 }, 0.08 * S, back); line({ x: x + s * 0.3 - f * 0.12, y: y + 0.5 }, { x: x + s * 0.4 - f * 0.15, y: y + 0.06 }, 0.07 * S, back);
+  line({ x, y: y + 0.95 }, { x: x - s * 0.3 + f * 0.12, y: y + 0.5 }, 0.08 * S, ink); line({ x: x - s * 0.3 + f * 0.12, y: y + 0.5 }, { x: x - s * 0.4 + f * 0.18, y: y + 0.06 }, 0.07 * S, ink);
+  line({ x, y: y + 0.95 }, { x, y: y + 1.5 }, 0.17 * S, ink);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(SX(x + f * 0.03), SY(y + 1.68), 0.13 * S, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(SX(x - 0.17), SY(y + 1.74)); ctx.lineTo(SX(x + 0.17), SY(y + 1.74)); ctx.lineTo(SX(x - f * 0.16), SY(y + 2.12)); ctx.closePath(); ctx.fill();   // the hood
+  const L = c.load, p = L ? clamp(L.t / L.T, 0, 1) : 0, ready = L && L.t >= L.T, thrown = c.shotT > 0;
+  const hand = L ? { x: x + f * (0.36 + 0.08 * p), y: y + 1.45 + 0.3 * p } : thrown ? { x: x + f * 0.55, y: y + 1.45 } : { x: x + f * 0.3, y: y + 1.15 };
+  line({ x, y: y + 1.42 }, hand, 0.06 * S, ink);
+  line({ x: hand.x - f * 0.05, y: hand.y - 0.75 }, { x: hand.x + f * 0.06, y: hand.y + 0.55 }, 0.045 * S, '#b08a5a');
+  const top = { x: hand.x + f * 0.06, y: hand.y + 0.62 }, oc = L ? SPELLS[L.k].col : thrown ? '#fff' : '#8f7bb8';
+  ctx.save(); ctx.shadowColor = oc; ctx.shadowBlur = L ? 10 + 18 * p : 4; ctx.fillStyle = oc; ctx.beginPath(); ctx.arc(SX(top.x), SY(top.y), (0.07 + (L ? 0.1 * p : 0) + (ready ? 0.03 * Math.sin(now * 20) : 0)) * S, 0, 7); ctx.fill(); ctx.restore();
+  if (L && L.k === 'lightning') { ctx.strokeStyle = '#fff27a'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { let px = top.x, py = top.y; ctx.beginPath(); ctx.moveTo(SX(px), SY(py)); for (let j = 0; j < 4; j++) { px += (Math.random() - 0.5) * 0.35 * (0.4 + p); py += (Math.random() - 0.3) * 0.3; ctx.lineTo(SX(px), SY(py)); } ctx.stroke(); } }
+  c.y = y0; webbed(c); tagBar(c, col);
+}
+function drawMfx(p) {
+  const u = clamp(p.t / p.life, 0, 1); ctx.save(); ctx.globalAlpha = 1 - u; ctx.strokeStyle = ctx.fillStyle = p.col; ctx.shadowColor = p.col; ctx.shadowBlur = 14;
+  if (p.k === 'ring') { ctx.lineWidth = Math.max(3, 0.08 * S); ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), (0.4 + 2.4 * u) * S, p.f > 0 ? -1.1 : Math.PI - 1.1, p.f > 0 ? 1.1 : Math.PI + 1.1); ctx.stroke(); }
+  else if (p.k === 'puff') { for (let i = 0; i < 6; i++) { const a = i * 1.05; ctx.beginPath(); ctx.arc(SX(p.x + Math.cos(a) * 0.5 * u), SY(p.y + Math.sin(a) * 0.7 * u), 0.12 * S * (1 - u * 0.5), 0, 7); ctx.fill(); } }
+  else if (p.k === 'boom') { ctx.globalAlpha = 0.75 * (1 - u); ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), SHOT.fire.boom * S * (0.35 + 0.65 * u), 0, 7); ctx.fill(); ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), 0.6 * S * (1 - u), 0, 7); ctx.fill(); }
+  else if (p.k === 'spikes') { const hgt = 0.8 * (1 - u * u); ctx.beginPath(); for (let i = -2; i <= 2; i++) { const sx = p.x + i * 0.34; ctx.moveTo(SX(sx - 0.13), SY(0)); ctx.lineTo(SX(sx), SY(hgt * (1 - Math.abs(i) * 0.18))); ctx.lineTo(SX(sx + 0.13), SY(0)); } ctx.fill(); }
+  else if (p.k === 'bolt') { ctx.lineWidth = Math.max(4, 0.1 * S); ctx.strokeStyle = '#fffbe0'; let px = p.x, py = 9; ctx.beginPath(); ctx.moveTo(SX(px), SY(py)); while (py > 0) { py -= 0.7; px = p.x + (Math.random() - 0.5) * 0.5; ctx.lineTo(SX(px), SY(Math.max(0, py))); } ctx.stroke(); }
+  ctx.restore();
+}
 function drawShot(s) {
+  if (s.magic) { ctx.save(); const col = SHOT[s.k].col; ctx.shadowColor = col; ctx.shadowBlur = 16; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(s.x), SY(s.y), (s.k === 'fire' ? 0.2 : 0.09) * S, 0, 7); ctx.fill();
+    ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.arc(SX(s.x - s.vx * 0.03), SY(s.y - s.vy * 0.03), (s.k === 'fire' ? 0.15 : 0.07) * S, 0, 7); ctx.fill(); ctx.restore(); return; }
   const sp = Math.hypot(s.vx, s.vy) || 1, L = 0.55, w = SHOT[s.k].w || 1;
   const tail = s.ground ? { x: s.x - Math.sign(s.vx) * 0.35, y: 0.3 } : { x: s.x - s.vx / sp * L, y: s.y - s.vy / sp * L };
   if (s.k === 'web' && !s.ground) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(SX(s.x), SY(s.y), 0.18 * S, 0, 7); ctx.fill(); }
@@ -891,6 +1083,9 @@ function drawShot(s) {
 }
 function drawZone(z) {
   const a = 1 - clamp((z.t - z.T) / 0.4, 0, 1);
+  if (z.k === 'wall') { ctx.save(); ctx.globalAlpha = a * (0.45 + 0.4 * clamp(z.hp / 45, 0, 1)); ctx.fillStyle = '#9f7bff'; ctx.shadowColor = '#9f7bff'; ctx.shadowBlur = 18; ctx.fillRect(SX(z.x - 0.1), SY(2.5), 0.2 * S, 2.5 * S); ctx.restore(); return; }
+  if (z.k === 'ice') { if (z.t >= 0.4) return; ctx.strokeStyle = `rgba(191,239,255,${0.4 + 0.5 * Math.sin(now * 30) ** 2})`; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.ellipse(SX(z.x), SY(0.04), 0.85 * S, 0.09 * S, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); return; }
+  if (z.k === 'strike') { if (z.t >= 0.5) return; ctx.fillStyle = 'rgba(30,26,50,.85)'; ctx.beginPath(); ctx.ellipse(SX(z.x), SY(5.2), 1.3 * S, 0.35 * S, 0, 0, 7); ctx.fill(); ctx.strokeStyle = `rgba(255,242,122,${0.4 + 0.6 * Math.sin(now * 34) ** 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(SX(z.x), SY(0.04), 0.75 * S, 0.08 * S, 0, 0, 7); ctx.stroke(); return; }
   ctx.strokeStyle = `rgba(127,224,208,${0.75 * a})`; ctx.lineWidth = 2.5;
   for (let i = 0; i < 7; i++) { const yy = i * 0.38, w = 0.25 + i * 0.2, o = Math.sin(now * 9 + i) * 0.15; ctx.beginPath(); ctx.ellipse(SX(z.x + o), SY(yy + 0.1), w * S, 0.07 * S, 0, 0, 7); ctx.stroke(); }
 }
@@ -900,8 +1095,10 @@ function drawWorld() {
   for (let m = 0; m <= 40; m += 5) ctx.fillText(m + ' m', SX(m), GY + 18);
   for (const z of zones) drawZone(z);
   for (const s of shots) drawShot(s);
-  for (const c of chars) if (c.down) (c.cls === 'fighter' ? drawFighter : drawArcher)(c);
-  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? drawFighter : drawArcher)(c);
+  const drawC = c => (c.cls === 'fighter' ? drawFighter : c.cls === 'mage' ? drawMage : drawArcher)(c);
+  for (const c of chars) if (c.down) drawC(c);
+  for (const c of chars) if (!c.down) drawC(c);
+  for (const p of mfx) drawMfx(p);
   drawSparks();
   for (const p of fx) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y + p.t * 0.8)); ctx.globalAlpha = 1; }
 }
@@ -911,7 +1108,11 @@ function hud(c, x0, w, title, col, top) {
   ctx.textAlign = 'left'; ctx.font = '800 12px system-ui';
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T, mw, 10); ctx.fillStyle = col; ctx.fillRect(L, T, mw * clamp(c.hp / c.maxHp, 0, 1), 10);
   ctx.fillStyle = 'rgba(246,238,223,.85)'; ctx.fillText(c.down ? 'DOWN' : 'HEALTH', L + mw + 6, T + 10);
-  if (c.cls === 'archer') {
+  if (c.cls === 'mage') {
+    let xx = L; ctx.font = '700 12px system-ui';
+    for (const k of SPELL_KEYS) { const n = c.spells[k] || 0; if (!n) continue; const on = c.load && c.load.k === k, cool = c.mcd[k] > 0; ctx.fillStyle = on ? SPELLS[k].col : cool ? 'rgba(246,238,223,.3)' : 'rgba(246,238,223,.8)'; const t = SPELLS[k].shape + ' ' + k + (n < 99 ? ' ×' + n : ''); ctx.fillText(t, xx, T + 30); xx += ctx.measureText(t).width + 12; }
+    if (c.load) { const p = clamp(c.load.t / c.load.T, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T + 38, mw, 6); ctx.fillStyle = SPELLS[c.load.k].col; ctx.fillRect(L, T + 38, mw * p, 6); }
+  } else if (c.cls === 'archer') {
     let xx = L; ctx.font = '700 12px system-ui';
     for (const k of ['web', 'heavy', 'volley', 'tornado']) { const n = c.arrows[k] || 0, on = c.load && c.load.k === k; ctx.fillStyle = on ? SHOT[k].col : n ? 'rgba(246,238,223,.75)' : 'rgba(246,238,223,.25)'; const t = k + ' ×' + n; ctx.fillText(t, xx, T + 30); xx += ctx.measureText(t).width + 14; }
     if (c.load) { const p = clamp(c.load.t / c.load.T, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T + 38, mw, 6); ctx.fillStyle = SHOT[c.load.k].col; ctx.fillRect(L, T + 38, mw * p, 6); }
@@ -933,12 +1134,13 @@ function drawMini(x0, y0, w, h, me, view) {
   ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
   ctx.fillStyle = 'rgba(58,44,34,.9)'; ctx.fillRect(x0, gy, w, y0 + h - gy);
   ctx.strokeStyle = 'rgba(255,210,122,.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(view[0]), y0 + 3, (view[1] - view[0]) * k, h - 6);   // what your main screen shows
-  for (const z of zones) { ctx.strokeStyle = 'rgba(127,224,208,.8)'; ctx.beginPath(); ctx.arc(mx(z.x), my(1), 1.5 * k, 0, 7); ctx.stroke(); }
+  for (const z of zones) { if (z.k === 'wall') { ctx.fillStyle = '#9f7bff'; ctx.fillRect(mx(z.x) - 1.5, my(2.4), 3, my(0) - my(2.4)); continue; } if (z.done) continue; ctx.strokeStyle = z.k === 'tornado' ? 'rgba(127,224,208,.8)' : z.k === 'ice' ? '#bfefff' : '#fff27a'; ctx.beginPath(); ctx.arc(mx(z.x), my(z.k === 'tornado' ? 1 : 0.2), (z.k === 'tornado' ? 1.5 : 0.8) * k, 0, 7); ctx.stroke(); }
   for (const c of chars) {
     const col = COL[c.team][0]; ctx.strokeStyle = ctx.fillStyle = c.down ? 'rgba(160,150,170,.5)' : col; ctx.lineWidth = 2.5;
     if (c.down) { ctx.beginPath(); ctx.moveTo(mx(c.x - 0.6), gy - 1); ctx.lineTo(mx(c.x + 0.6), gy - 1); ctx.stroke(); continue; }
     const top = topOf(c); ctx.beginPath(); ctx.moveTo(mx(c.x), my(c.y)); ctx.lineTo(mx(c.x), my(top - 0.25)); ctx.stroke();
     ctx.beginPath(); ctx.arc(mx(c.x), my(top - 0.1), 2.6, 0, 7); ctx.fill();
+    if (c.cls === 'mage') { ctx.fillStyle = c.load ? SPELLS[c.load.k].col : '#b9a0ff'; ctx.beginPath(); ctx.arc(mx(c.x + c.f * 0.3), my(c.y + 1.9), 2.4, 0, 7); ctx.fill(); }
     if (c.cls === 'archer') { ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx(c.x + c.f * 0.2), my(c.y + 1.3), 4, c.f > 0 ? -1.1 : Math.PI - 1.1, c.f > 0 ? 1.1 : Math.PI + 1.1); ctx.stroke(); }
     if (c === me) { ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx(c.x), my(c.y + 0.9), 9, 0, 7); ctx.stroke(); }
   }
@@ -955,7 +1157,7 @@ function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   GY = PLAY ? H * 0.6 : !ourArcher() ? H * 0.72 : H * 0.78;
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 26, (Math.random() - 0.5) * shake * 16);
-  if (PLAY || !ourArcher()) return ROLE === 'archer' && ourArcher() ? drawPlayA() : drawPlay();
+  if (PLAY || !ourArcher()) return !PLAY ? drawPlay() : ROLE_EFF === 'archer' ? drawPlayA() : ROLE_EFF === 'mage' ? drawPlayM() : drawPlay();
   const hw = W / 2, A = ourArcher(), F = chars[0];
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, hw, H); ctx.clip();   // left: the archer's screen — wide, the whole field
   S = hw / 43; CAMX = -1.5; bg(0, hw); drawWorld(); hud(A, 0, hw, "ARCHER'S SCREEN", '#7ab8ff'); ctx.restore();
@@ -968,7 +1170,7 @@ function draw() {
 
 // ================= YOU PLAY THE FIGHTER (Craig 2026-12-04: "let me control the fighter") =================
 // Same thumb circles as the Fighter Lab: left = move; right = arms (left half SHIELD, right half SWORD, rows HIGH / MID / LOW).
-const ROLES = ['fighter', 'archer', 'watch'];
+const ROLES = ['fighter', 'archer', 'mage', 'watch'];
 let ROLE = (() => { try { const r = localStorage.getItem('sit_role'); return ROLES.includes(r) ? r : 'fighter'; } catch (e) { return 'fighter'; } })();
 let PLAY = ROLE !== 'watch', SEL = 'plain';
 const touches = new Map(), keys = {}; let lastMoveTap = 0, pCam = 0;
@@ -978,7 +1180,7 @@ function rowOf(y) { const A = padRects().ar, d = (y - A.cy) / A.R; return d < -B
 const meF = () => chars[0];
 function nearFoe(c) { let b = null, bd = 99; for (const o of foesOf(c)) { const d = Math.abs(o.x - c.x); if (d < bd) { bd = d; b = o; } } return [b, bd]; }
 function pStart(kind, h, opt = {}) {   // the player's swing (queued if he's mid-swing)
-  const c = meF(); if (!c.player || state !== 'play' || c.down || c.kd > 0 || c.stun > 0 || c.airT > 0 || c.dodgeT > 0) return;
+  const c = meF(); if (!c.player || c.bind || state !== 'play' || c.down || c.kd > 0 || c.stun > 0 || c.airT > 0 || c.dodgeT > 0) return;
   if ((kind === 'bash') && c.noShield) return;
   if (c.atk) { if (c.atk.t / c.atk.T > 0.55 && !c.queue.length) c.queue = [{ k: kind, h }]; return; }
   const [n, nd] = nearFoe(c); if (n && nd < 3) c.f = Math.sign(n.x - c.x) || c.f;
@@ -1035,21 +1237,23 @@ function updPlayerF(c, dt) {
 cv.addEventListener('pointerdown', e => {
   if (!PLAY || !started) return;
   const Z = padRects(), inC = P => Math.hypot(e.clientX - P.cx, e.clientY - P.cy) < P.R * 1.12;
-  const zone = ROLE === 'archer' && ourArcher() ? (inC(Z.mv) ? 'move' : 'aim') : inC(Z.mv) ? 'move' : inC(Z.ar) ? (e.clientX < Z.ar.cx ? 'shield' : 'act') : null;
+  const zone = ROLE_EFF === 'archer' ? (inC(Z.mv) ? 'move' : 'aim') : ROLE_EFF === 'mage' ? (inC(Z.mv) ? 'move' : 'spell') : inC(Z.mv) ? 'move' : inC(Z.ar) ? (e.clientX < Z.ar.cx ? 'shield' : 'act') : null;
   if (!zone) return;
   cv.setPointerCapture(e.pointerId); e.preventDefault();
   const t = performance.now();
   touches.set(e.pointerId, { zone, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: t, hist: [{ x: e.clientX, y: e.clientY, t }] });
   audioOn();
   if (zone === 'shield') pFeint();
+  { const c = meF(); if (zone === 'act' && c.player && c.bind) { c.bind.push += 0.11; touches.get(e.pointerId).bindTap = true; } }
   if (zone === 'aim') aDraw(ourArcher());
-  if (zone === 'move' && ROLE === 'fighter') { if (t - lastMoveTap < 300) { pRoll(e.clientX < Z.mv.cx ? -1 : 1); lastMoveTap = 0; } }
+  if (zone === 'move' && ROLE_EFF === 'fighter') { if (t - lastMoveTap < 300) { pRoll(e.clientX < Z.mv.cx ? -1 : 1); lastMoveTap = 0; } }
 });
 cv.addEventListener('pointermove', e => {
   const T = touches.get(e.pointerId); if (!T) return; T.x = e.clientX; T.y = e.clientY;
   const tn = performance.now();
+  if (T.zone === 'spell') { (T.pts = T.pts || [[T.x0, T.y0]]).push([T.x, T.y]); return; }
   if (T.zone === 'act') { (T.pts = T.pts || [[T.x0, T.y0]]).push([T.x, T.y]); T.maxX = Math.max(T.maxX ?? T.x0, T.x); if (!T.moveT && Math.hypot(T.x - T.x0, T.y - T.y0) > 16) T.moveT = tn; return; }
-  if (T.zone !== 'move' || ROLE !== 'fighter') return;
+  if (T.zone !== 'move' || ROLE_EFF !== 'fighter') return;
   T.hist.push({ x: T.x, y: T.y, t: tn }); while (T.hist.length > 2 && tn - T.hist[0].t > 160) T.hist.shift();
   const h0 = T.hist[0], up = h0.y - T.y;
   if (up > 55 && !T.jumped) { T.jumped = true; pJump((T.x - h0.x) / up); }
@@ -1059,7 +1263,9 @@ const endTouch = e => {
   const T = touches.get(e.pointerId); if (!T) return; touches.delete(e.pointerId);
   const dx = T.x - T.x0, dy = T.y - T.y0, dist = Math.hypot(dx, dy), dt = performance.now() - T.t0;
   if (T.zone === 'aim') return aLoose(ourArcher(), T);
-  if (T.zone === 'move') { if (ROLE !== 'fighter') return; if (dist < 14 && dt < 220) lastMoveTap = lastMoveTap ? lastMoveTap : performance.now(); return; }
+  if (T.zone === 'spell') return mStroke(me0(), T);
+  if (T.zone === 'move') { if (ROLE_EFF !== 'fighter') return; if (dist < 14 && dt < 220) lastMoveTap = lastMoveTap ? lastMoveTap : performance.now(); return; }
+  if (T.bindTap) return;
   if (T.zone === 'shield') { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) pStart('bash'); else if (dist < 16 && dt < 220) pStart('kick'); return; }
   const charged = dt - ((T.moveT || performance.now()) - T.t0) > 450 || (!T.moveT && dt > 450);
   const opt = { charged, h: rowOf(T.y0) };
@@ -1084,9 +1290,11 @@ addEventListener('keydown', e => {
   if (e.repeat || !PLAY) return; keys[e.code] = true; const k = e.code, c = meF();
   if (k === 'Space') { e.preventDefault(); pFeint(); }
   audioOn();
-  if (ROLE === 'archer' && ourArcher()) { const a = ['plain', 'web', 'heavy', 'volley', 'tornado'][+k.replace('Digit', '') - 1]; if (a) pickSel(a); if (k === 'KeyB') aBash(ourArcher()); return; }
+  if (ROLE_EFF === 'mage') { const i = +k.replace('Digit', '') - 1; if (k.startsWith('Digit') && SPELL_KEYS[i]) mLoad(me0(), SPELL_KEYS[i]); if (k === 'Enter' || k === 'KeyE') mThrow(me0(), me0().f); if (k === 'KeyQ') mThrow(me0(), -1); return; }
+  if (ROLE_EFF === 'archer') { const a = ['plain', 'web', 'heavy', 'volley', 'tornado'][+k.replace('Digit', '') - 1]; if (a) pickSel(a); if (k === 'KeyB') aBash(ourArcher()); return; }
   if (k === 'KeyW' || k === 'ArrowUp') pJump(((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0));
   const h = keys.KeyQ ? 1 : keys.KeyZ ? -1 : 0;
+  if (c.bind) { if (k === 'KeyJ' || k === 'KeyK' || k === 'KeyL') c.bind.push += 0.11; return; }
   const m = { KeyJ: 'slash', KeyK: 'chop', KeyL: 'thrust', KeyU: 'rise', KeyI: 'leg', KeyF: 'kick', KeyB: 'bash' }[k]; if (m) pStart(m, h, { charged: e.altKey });
   if (k === 'ShiftLeft' || k === 'ShiftRight') pRoll(c.f);
   if (k === 'Space') e.preventDefault();
@@ -1103,6 +1311,8 @@ function drawPlay() {
   const A = ourArcher(); ctx.font = '800 12px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(246,238,223,.7)';
   if (A) ctx.fillText('YOUR ARCHER (AI): ' + (A.down ? 'DOWN' : Math.round(100 * A.hp / A.maxHp) + '%'), 16, 112 + 84);
   if (F.player) drawPads();
+  if (F.bind && F.player) { const k = 0.6 + 0.4 * Math.sin(now * 18); ctx.fillStyle = `rgba(255,210,122,${k})`; ctx.font = '800 26px system-ui'; ctx.textAlign = 'center'; ctx.fillText('BIND — TAP THE SWORD FAST!', W / 2, H * 0.22);
+    const me = F.bind.push, him = F.bind.o.bind ? F.bind.o.bind.push : 0, sh = clamp(0.5 + (me - him) * 0.8, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(W / 2 - 150, H * 0.22 + 14, 300, 12); ctx.fillStyle = '#ffd27a'; ctx.fillRect(W / 2 - 150, H * 0.22 + 14, 300 * sh, 12); }
   if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 - 10); }
   else if (F.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText(ourArcher() ? 'YOU ARE DOWN — your archer fights on' : 'YOU ARE DOWN', W / 2, H * 0.3); }
 }
@@ -1179,7 +1389,7 @@ function updPlayerA(c, dt) {
 }
 function pickSel(k) { SEL = k; const c = ourArcher(); if (!c) return; if (c.load && c.load.t === 0) c.load = null; kitUI(); }
 function kitUI() {
-  const el = $('kit'), c = ourArcher(), on = ROLE === 'archer' && started && !!c; el.style.display = on ? 'flex' : 'none'; if (!on) return;
+  const el = $('kit'), c = ourArcher(), on = ROLE_EFF === 'archer' && started && !!c; el.style.display = on ? 'flex' : 'none'; if (!on) return;
   if (el.children.length !== KIT.length + 1) { el.innerHTML = KIT.map(k => `<button data-k="${k}"></button>`).join('') + '<button data-k="bash">Bow<small>bash</small></button>';
     for (const b of el.children) b.onpointerdown = ev => { ev.preventDefault(); const k = b.dataset.k; k === 'bash' ? aBash(ourArcher()) : pickSel(k); }; }
   for (const b of el.children) { const k = b.dataset.k; if (k === 'bash') continue; const n = k === 'plain' ? '∞' : (c.arrows[k] || 0);
@@ -1207,6 +1417,92 @@ function drawPlayA() {
   if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
   else if (A.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN — your fighter fights on', W / 2, H * 0.3); }
 }
+// ----- you play the mage: DRAW a pattern anywhere right of the move circle = load it; when it's ready, FLICK left or right = throw it that way -----
+function mWrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+function mResample(raw, N) {
+  let L = 0; for (let i = 1; i < raw.length; i++) L += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]);
+  const step = L / (N - 1), out = [[raw[0][0], raw[0][1]]]; let acc = 0, prev = [raw[0][0], raw[0][1]];
+  for (let i = 1; i < raw.length && out.length < N; i++) { let cur = raw[i], d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    while (acc + d >= step && out.length < N) { const u = (step - acc) / d, q = [prev[0] + (cur[0] - prev[0]) * u, prev[1] + (cur[1] - prev[1]) * u]; out.push(q); prev = q; d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]); acc = 0; }
+    acc += d; prev = cur; }
+  while (out.length < N) out.push([raw[raw.length - 1][0], raw[raw.length - 1][1]]);
+  return { P: out, L };
+}
+function mClassify(raw) {   // the Mage Lab's reader: corners, straightness, total turning
+  const res = (spell, why) => ({ spell, why });
+  if (!raw || raw.length < 3) return res(null, 'draw a pattern');
+  const xs = raw.map(q => q[0]), ys = raw.map(q => q[1]), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const N = 48, { P, L } = mResample(raw, N); if (L < 40 || size < 26) return res(null, 'too small — draw it bigger');
+  let turn = 0; const dir = i => Math.atan2(-(P[i + 1][1] - P[i][1]), P[i + 1][0] - P[i][0]); for (let i = 1; i < N - 1; i++) turn += mWrap(dir(i) - dir(i - 1));
+  const k = 3, cs = new Array(N).fill(0);
+  for (let i = k; i < N - k; i++) { const a = Math.atan2(-(P[i][1] - P[i - k][1]), P[i][0] - P[i - k][0]), b = Math.atan2(-(P[i + k][1] - P[i][1]), P[i + k][0] - P[i][0]); cs[i] = mWrap(b - a); }
+  const corners = []; for (let i = 4; i < N - 4; i++) { const a = Math.abs(cs[i]); if (a > 0.95 && a >= Math.abs(cs[i - 1]) && a >= Math.abs(cs[i + 1])) { const last = corners[corners.length - 1]; if (last !== undefined && i - last < 5) { if (a > Math.abs(cs[last])) corners[corners.length - 1] = i; } else corners.push(i); } }
+  const s0 = P[0], e = P[N - 1], chord = Math.hypot(e[0] - s0[0], e[1] - s0[1]), straight = chord / L, closed = chord / size, aturn = Math.abs(turn), roundish = aturn > 4.0 && closed < 0.5;
+  if (corners.length === 0) {
+    if (straight > 0.86) { const dx = Math.abs(e[0] - s0[0]), dy = Math.abs(e[1] - s0[1]); return dy > 1.6 * dx ? res('wall', '') : res('bolt', ''); }
+    if (roundish) return res('fire', ''); if (aturn > 4.0) return res(null, 'a circle must close');
+    if (aturn > 0.9 && straight > 0.3) return res('wave', ''); return res(null, 'wobbly — straight, or one smooth curve');
+  }
+  if (corners.length === 1) { const c = P[corners[0]], tol = 0.2 * size;
+    if (c[1] < s0[1] - tol && c[1] < e[1] - tol) return res('ice', ''); if (c[1] > s0[1] + tol * 0.4 && e[1] < c[1] - tol) return res('blink', '');
+    if (roundish) return res('fire', ''); return res(null, 'one corner: make a peak Λ or a tick ✓'); }
+  let alt = true; for (let i = 1; i < corners.length; i++) if (Math.sign(cs[corners[i]]) === Math.sign(cs[corners[i - 1]])) alt = false;
+  if (alt && corners.length <= 4) return res('lightning', ''); if (roundish && corners.length <= 2) return res('fire', '');
+  return res(null, 'not a pattern I know');
+}
+const mageUI = { msg: '', col: '#fff', t: 0, last: null };
+function mSay(m, col) { mageUI.msg = m; mageUI.col = col || '#f6eedf'; mageUI.t = performance.now(); }
+function mLoad(c, k) {
+  if (!c || c.cls !== 'mage' || c.down || state !== 'play') return;
+  if (c.load) return mSay(c.load.t < c.load.T ? 'STILL CASTING…' : 'THROW IT FIRST — FLICK', '#ffd27a');
+  if (!(c.spells[k] > 0)) return mSay(SPELLS[k].name + ' — NONE LEFT', '#ff6b5a');
+  if (c.mcd[k] > 0) return mSay(SPELLS[k].name + ' — NOT READY', '#ff9a5a');
+  startCast(c, k, null); mSay(SPELLS[k].name, SPELLS[k].col);
+}
+function mThrow(c, dir) { if (!c || !c.load || c.down) return; if (c.load.t < c.load.T) return mSay('NOT READY YET', '#ff9a5a'); c.load.perfect = c.load.t - c.load.T < 0.35; release(c, dir); }
+function mStroke(c, T) {
+  if (!c || c.down || state !== 'play') return;
+  const pts = T.pts || [[T.x0, T.y0]], dx = T.x - T.x0, dist = Math.hypot(dx, T.y - T.y0);
+  mageUI.last = { pts, t: performance.now() };
+  if (c.load) { if (c.load.t < c.load.T) return mSay('STILL CASTING…', '#ffd27a'); return mThrow(c, Math.abs(dx) > 20 ? Math.sign(dx) : c.f); }
+  if (dist < 14 && pts.length < 4) return mSay('DRAW A PATTERN', '#f6eedf');
+  const r = mClassify(pts); mageUI.last.ok = !!r.spell;
+  if (!r.spell) { mfx.push({ k: 'puff', x: c.x + c.f * 0.4, y: 2, t: 0, life: 0.5, col: '#888' }); return mSay('FIZZLE — ' + r.why, '#ff6b5a'); }
+  mLoad(c, r.spell);
+}
+function updPlayerM(c, dt) {
+  let want = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0), mT = null;
+  for (const T of touches.values()) if (T.zone === 'move') mT = T;
+  if (mT) want = clamp((mT.x - mT.x0) / 70, -1, 1); if (Math.abs(want) < 0.12) want = 0;
+  c.duckT = Math.max(0, c.duckT - dt); if (keys.KeyS || keys.ArrowDown || (mT && mT.y - mT.y0 > 45)) c.duckT = Math.max(c.duckT, 0.06);
+  const [n] = nearFoe(c); if (n && !c.load) c.f = Math.sign(n.x - c.x) || c.f;
+  if (c.recover > 0) c.recover -= dt;
+  if (c.load && c.load.t < c.load.T) c.load.t += dt;
+  const big = c.load && c.load.k === 'lightning' && c.load.t < c.load.T;
+  const mv = want * 2.4 * (big ? 0.35 : c.load ? 0.7 : 1) * (c.duckT > 0 ? 0.4 : 1) * (c.slowT > 0 ? 0.2 : 1) * spdMul(c);
+  c.x = clamp(c.x + mv * dt, -0.5, 40.5); c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+}
+function drawPlayM() {
+  const M = me0(); S = W / (MODE === 'battle' || MODE === 'situation' ? 30 : 20); GY = H * 0.6;
+  const [n] = nearFoe(M), mid = n ? (M.x + n.x) / 2 : M.x + M.f * 4; pCam = lerp(pCam, mid - 0.5 * W / S, pCam === 0 ? 1 : 0.05); CAMX = pCam;
+  bg(0, W); drawWorld(); drawMini(10, 8, W - 340, 86, M, [pCam, pCam + W / S]);
+  hud(M, 0, W, 'YOU — MAGE', '#7ab8ff', 112);
+  const L = M.load; ctx.font = '800 15px system-ui'; ctx.textAlign = 'left';
+  if (L) { const full = L.t >= L.T; ctx.fillStyle = full ? '#5cff8a' : SPELLS[L.k].col; ctx.fillText(full ? SPELLS[L.k].name + ' READY — FLICK ◀ or ▶ TO THROW' : 'CASTING ' + SPELLS[L.k].name + '…', 16, 112 + 66); }
+  const mates0 = chars.filter(c => c.team === 0 && c !== M); ctx.font = '800 12px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.7)'; mates0.forEach((c, i) => ctx.fillText('YOUR ' + c.cls.toUpperCase() + ' (AI): ' + (c.down ? 'DOWN' : Math.round(100 * c.hp / c.maxHp) + '%'), 16, 112 + 86 + i * 16));
+  // the spell book down the right: shape → spell
+  const bx = W - 170, by = 112; ctx.fillStyle = 'rgba(10,8,22,.6)'; ctx.fillRect(bx - 10, by - 18, 168, 22 + SPELL_KEYS.length * 21);
+  SPELL_KEYS.forEach((k, i) => { const n2 = M.spells[k] || 0, cool = M.mcd[k] > 0; ctx.fillStyle = !n2 ? 'rgba(246,238,223,.2)' : cool ? 'rgba(246,238,223,.4)' : SPELLS[k].col; ctx.font = '800 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText(SPELLS[k].shape, bx + 10, by + i * 21); ctx.textAlign = 'left'; ctx.font = '700 12px system-ui'; ctx.fillText(SPELLS[k].name.toLowerCase() + (n2 && n2 < 99 ? ' ×' + n2 : !n2 ? ' —' : ''), bx + 28, by + i * 21); });
+  // the stroke being drawn, and the last one (green = read, red = fizzle)
+  const stroke = (pts, col, a) => { if (!pts || pts.length < 2) return; ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = 7; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.restore(); };
+  for (const T of touches.values()) if (T.zone === 'spell') stroke(T.pts, L && L.t >= L.T ? '#5cff8a' : '#c9a8ff', 1);
+  if (mageUI.last) { const age = (performance.now() - mageUI.last.t) / 700; if (age < 1) stroke(mageUI.last.pts, mageUI.last.ok === false ? '#ff6b5a' : '#5cff8a', 0.6 * (1 - age)); }
+  if (mageUI.msg && performance.now() - mageUI.t < 1400) { ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = mageUI.col; ctx.fillText(mageUI.msg, W / 2, H * 0.2); }
+  ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(L && L.t >= L.T ? 'FLICK LEFT OR RIGHT = THROW' : 'DRAW A SHAPE ANYWHERE ON THE RIGHT = LOAD A SPELL', W * 0.62, H - 30);
+  drawMovePad();
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
+  else if (M.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN', W / 2, H * 0.3); }
+}
 function drawMovePad() {
   const M = padRects().mv;
   ctx.fillStyle = 'rgba(110,190,255,.13)'; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R + 3, 0, 7); ctx.stroke();
@@ -1224,15 +1520,15 @@ function frame(ms) {
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { audioOn(); $('start').style.display = 'none'; started = true; reset(); };
 $('bNew').onclick = () => reset();
-const playBtn = () => { $('bPlay').classList.toggle('on', PLAY); $('bPlay').textContent = { fighter: '🗡 You: Fighter', archer: '🏹 You: Archer', watch: '👁 Watch (all AI)' }[ROLE]; }; playBtn();
+const playBtn = () => { $('bPlay').classList.toggle('on', PLAY); $('bPlay').textContent = { fighter: '🗡 You: Fighter', archer: '🏹 You: Archer', mage: '✨ You: Mage', watch: '👁 Watch (all AI)' }[ROLE]; }; playBtn();
 const modeBtn = () => { $('bMode').textContent = MODE_NAME[MODE]; }; modeBtn();
 $('bMode').onclick = () => { MODE = MODES[(MODES.indexOf(MODE) + 1) % MODES.length]; try { localStorage.setItem('night_mode', MODE); } catch (e) {} modeBtn(); touches.clear(); reset(); };
 const setRole = r => { ROLE = r; PLAY = r !== 'watch'; try { localStorage.setItem('sit_role', r); } catch (e) {} playBtn(); touches.clear(); reset(); };
-$('bPlay').onclick = () => setRole(ROLES[(ROLES.indexOf(ROLE) + 1) % 3]);
+$('bPlay').onclick = () => setRole(ROLES[(ROLES.indexOf(ROLE) + 1) % ROLES.length]);
 for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => b.blur());   // Space must not press a button
 const hardBtn = () => $('bHard').classList.toggle('on', HARD); hardBtn();
 $('bHard').onclick = () => { HARD = !HARD; try { localStorage.setItem('sit_hard', HARD ? '1' : '0'); } catch (e) {} hardBtn(); reset(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => setRole(v ? 'fighter' : 'watch'), setRole, setMode: m => { MODE = m; modeBtn(); reset(); }, get MODE() { return MODE; }, aDraw, aLoose, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
+window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => setRole(v ? 'fighter' : 'watch'), setRole, setMode: m => { MODE = m; modeBtn(); reset(); }, get MODE() { return MODE; }, mLoad, mThrow, mClassify, get zones() { return zones; }, aDraw, aLoose, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
 </script>
 </body></html>
