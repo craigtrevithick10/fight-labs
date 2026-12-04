@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Focus Aim Test</title>
+<style>
+:root{--bg:#141022;--ink:#f6eedf;--dim:#a79fbd;--gold:#ffd27a;--panel:rgba(30,24,52,.92);--line:#3a3160}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+.bar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:flex;gap:6px;z-index:5}
+.bar button{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font:700 13px system-ui;min-height:40px}
+.bar button.on{border-color:var(--gold);color:var(--gold)}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.72);z-index:10}
+#start button{background:var(--gold);color:#241a00;border:0;border-radius:12px;padding:14px 60px;font:800 17px system-ui}
+#help{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,20,.78);z-index:11}
+#help .card{max-width:520px;margin:16px;background:#211b38;border:2px solid var(--gold);border-radius:16px;padding:16px 20px}
+#help b{color:var(--gold)} #help button{margin-top:10px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div class="bar"><button id="bMode">Slow: Enemies only</button><button id="bAgain">↺ Again</button><button id="bHelp">?</button></div>
+<div id="start"><button id="bGo">START</button></div>
+<div id="help"><div class="card">
+  <p><b>You are the archer</b> (gold, left). Your co-player fighter (blue) rushes 4 enemy fighters (red).</p>
+  <p><b>Aim:</b> touch anywhere, pull back, release to shoot. While you hold your aim time slows and you see where the arrow lands.</p>
+  <p><b>Slow button:</b> <b>Enemies only</b> = only the red fighters slow, you and your friend stay at full speed (idea 2) · <b>Everyone</b> = your friend slows too · <b>Off</b> = no slow.</p>
+  <p>Arrows hit whoever is in the way — including your friend. The focus meter (top) drains while you aim.</p>
+  <button id="bClose">OK</button>
+</div></div>
+<script>
+// Focus-aim test (Craig 2026-12-04): archer + co-op fighter friend v 4 enemy fighters. Idea 2 = while the archer aims,
+// ONLY the enemies slow; the archer and friend keep full speed. A focus meter drains while aiming.
+const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+let W, H, DPR, S, GY;
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; S = W / 27; GY = H * 0.8; }
+addEventListener('resize', resize); resize();
+const SX = x => (x + 0.5) * S, SY = y => GY - y * S;
+const MODES = [['enemies', 'Slow: Enemies only'], ['all', 'Slow: Everyone'], ['off', 'Slow: Off']];
+let modeI = 0;
+const TUNE = { slow: 0.25, focusDrain: 0.4, focusFill: 0.16, enemySpeed: 4.2, friendSpeed: 5.2, arrowDmg: 34, arrowMax: 24, enemyHp: 60, friendHp: 120, archerHp: 100 };
+let archer, friend, enemies, arrows, fx, focus, aim, state, tEnd, now = 0;
+function reset() {
+  archer = { x: 0.8, hp: TUNE.archerHp, hurtT: 0 };
+  friend = { x: 2.2, hp: TUNE.friendHp, foe: null, swingT: 0, ph: 0, hurtT: 0, down: false, f: 1 };
+  enemies = [0, 1, 2, 3].map(i => ({ x: 19 + i * 1.9 + Math.random() * 0.6, hp: TUNE.enemyHp, foe: null, swingT: 0.4 + Math.random() * 0.5, ph: Math.random() * 6, hurtT: 0, down: false, f: -1, arrows: [] }));
+  arrows = []; fx = []; focus = 1; aim = null; state = 'play'; tEnd = 0;
+}
+reset();
+// ---------- input: touch anywhere, pull back, release ----------
+cv.addEventListener('pointerdown', e => { if (state !== 'play') return; cv.setPointerCapture(e.pointerId); aim = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => { if (aim && aim.id === e.pointerId) { aim.x = e.clientX; aim.y = e.clientY; } });
+const release = e => { if (!aim || aim.id !== e.pointerId) return; const v = aimVel(); if (v) shoot(v); aim = null; };
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', () => { aim = null; });
+const BOW = () => ({ x: archer.x + 0.3, y: 1.35 });
+function aimVel() {
+  const dx = aim.x0 - aim.x, dy = aim.y0 - aim.y, L = Math.hypot(dx, dy);
+  if (L < 18) return null;
+  const sp = clamp(L / (W * 0.22), 0.15, 1) * TUNE.arrowMax;
+  return { x: dx / L * sp, y: -dy / L * sp };
+}
+function shoot(v) { const b = BOW(); arrows.push({ x: b.x, y: b.y, vx: v.x, vy: v.y, live: true, t: 0 }); }
+// ---------- time: how fast each side runs right now ----------
+const aiming = () => !!aim && aimVel() && focus > 0.01 && MODES[modeI][0] !== 'off';
+const kEnemy = () => aiming() ? TUNE.slow : 1;
+const kFriend = () => aiming() && MODES[modeI][0] === 'all' ? TUNE.slow : 1;
+// ---------- fighters ----------
+const alive = a => a.filter(e => !e.down);
+function hurt(who, dmg, label) {
+  who.hp -= dmg; who.hurtT = 0.3; fx.push({ x: who.x, y: 2.1, t: 0, life: 0.8, n: label || '-' + dmg, col: who === friend ? '#7ad7ff' : who === archer ? '#ffd27a' : '#ff6b5a' });
+  if (who.hp <= 0 && who !== archer) { who.down = true; if (who.foe) { who.foe.foe = null; who.foe = null; } }
+}
+function updFighter(e, dt, speed, targets) {
+  if (e.down) return;
+  e.hurtT = Math.max(0, e.hurtT - dt);
+  if (e.foe && (e.foe.down || Math.abs(e.foe.x - e.x) > 1.2)) e.foe = null;
+  if (!e.foe) {   // pick a fight with the first target in reach that isn't already busy with 2
+    for (const t of targets) if (!t.down && Math.abs(t.x - e.x) < 0.95) {
+      const busy = t === archer ? 0 : enemies.concat([friend]).filter(o => o.foe === t && !o.down).length;
+      if (t === archer || busy < 2) { e.foe = t; if (t !== archer && !t.foe) t.foe = e; break; }
+    }
+  }
+  if (e.foe) {   // duel: stand and swing
+    e.swingT -= dt; e.ph += dt * 2;
+    if (e.swingT <= 0) { e.swingT = 0.85 + Math.random() * 0.4; e.swing = 0.25; if (Math.random() < 0.7) hurt(e.foe, e === friend ? 14 : 9); }
+  } else {
+    e.x += e.f * speed * dt; e.ph += speed * dt * 2.4;
+  }
+  e.swing = Math.max(0, (e.swing || 0) - dt);
+}
+function update(dt) {
+  if (state !== 'play') return;
+  now += dt;
+  if (aiming()) focus = Math.max(0, focus - dt * TUNE.focusDrain); else focus = Math.min(1, focus + dt * TUNE.focusFill);
+  const de = dt * kEnemy(), df = dt * kFriend();
+  // friend: rush the nearest enemy
+  if (!friend.down) { const tg = alive(enemies).sort((a, b) => a.x - b.x)[0]; if (tg) friend.f = Math.sign(tg.x - friend.x) || 1; updFighter(friend, df, TUNE.friendSpeed, alive(enemies)); }
+  // enemies: run at you; fight your friend if he blocks the way (max 2 on him), otherwise get past him to the archer
+  for (const e of enemies) updFighter(e, de, TUNE.enemySpeed, [friend, archer]);
+  archer.hurtT = Math.max(0, archer.hurtT - dt);
+  // arrows (the archer's own: full speed) — hit whoever is in the way, friend included
+  for (const a of arrows) {
+    if (!a.live) continue;
+    const steps = 4;
+    for (let i = 0; i < steps && a.live; i++) {
+      const h = dt / steps; a.vy -= 9.8 * h; a.x += a.vx * h; a.y += a.vy * h; a.t += h;
+      for (const who of [...alive(enemies), friend]) if (!who.down && a.t > 0.05 && Math.abs(a.x - who.x) < 0.28 && a.y > 0 && a.y < 1.85) {
+        a.live = false; hurt(who, TUNE.arrowDmg, who === friend ? 'FRIENDLY FIRE!' : null); if (who !== friend) { who.stuck = (who.stuck || 0) + 1; }
+        break;
+      }
+      if (a.y <= 0) { a.y = 0; a.live = false; a.ground = true; }
+    }
+  }
+  arrows = arrows.filter(a => a.live || a.ground && now - (a.gt ??= now) < 4);
+  for (const p of fx) p.t += dt; fx = fx.filter(p => p.t < p.life);
+  if (!alive(enemies).length) { state = 'win'; tEnd = now; }
+  else if (archer.hp <= 0) { state = 'lose'; tEnd = now; }
+}
+// ---------- prediction: where the arrow will land (positions as they are now) ----------
+function predict(v) {
+  const b = BOW(), pts = []; let x = b.x, y = b.y, vx = v.x, vy = v.y, hit = null;
+  for (let i = 0; i < 160; i++) {
+    const h = 0.02; vy -= 9.8 * h; x += vx * h; y += vy * h; pts.push([x, y]);
+    for (const who of [...alive(enemies), friend]) if (!who.down && i > 2 && Math.abs(x - who.x) < 0.28 && y > 0 && y < 1.85) { hit = { x, y, who }; break; }
+    if (hit || y <= 0 || x > 27) break;
+  }
+  return { pts, end: hit || { x, y: Math.max(0, y) } };
+}
+// ---------- drawing ----------
+function line(a, b, w, col) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(SX(a.x), SY(a.y)); ctx.lineTo(SX(b.x), SY(b.y)); ctx.stroke(); }
+function stick(e, col, slow, weapon) {
+  const x = e.x, f = e.f, run = e.foe || e.down ? 0 : 1, s = Math.sin(e.ph) * run;
+  if (e.down) { line({ x: x - 0.8, y: 0.1 }, { x: x + 0.8, y: 0.1 }, 0.16 * S, col); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(x + 0.95 * f), SY(0.12), 0.12 * S, 0, 7); ctx.fill(); return; }
+  const c = e.hurtT > 0 ? '#ffffff' : col, hip = { x, y: 0.95 }, neck = { x: x + f * 0.08 * run, y: 1.5 };
+  line(hip, { x: x + s * 0.3, y: 0.5 }, 0.08 * S, c); line({ x: x + s * 0.3, y: 0.5 }, { x: x + s * 0.4, y: 0.06 }, 0.07 * S, c);
+  line(hip, { x: x - s * 0.3, y: 0.5 }, 0.08 * S, c); line({ x: x - s * 0.3, y: 0.5 }, { x: x - s * 0.4, y: 0.06 }, 0.07 * S, c);
+  line(hip, neck, 0.17 * S, c);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.arc(SX(neck.x + f * 0.03), SY(1.68), 0.13 * S, 0, 7); ctx.fill();
+  const sw = e.swing > 0 ? 1 - e.swing / 0.25 : 0, ang = e.foe ? (e.swing > 0 ? lerp(150, 40, sw) : 150) : 120;
+  const hand = { x: neck.x + f * 0.38, y: 1.25 }, rad = ang * Math.PI / 180;
+  line({ x: neck.x, y: 1.42 }, hand, 0.06 * S, c);
+  if (weapon) line(hand, { x: hand.x + f * Math.sin(rad) * 0.85, y: hand.y - Math.cos(rad) * 0.85 }, 0.045 * S, '#dfe6f0');
+  if (slow) { ctx.strokeStyle = 'rgba(122,215,255,.7)'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(SX(x), SY(1), 1.05 * S, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  for (let i = 0; i < (e.stuck || 0); i++) line({ x: x + f * 0.05, y: 1.1 + i * 0.12 }, { x: x - f * 0.35, y: 1.25 + i * 0.12 }, 0.025 * S, '#c8a060');
+  const hp = e.hp / (e === friend ? TUNE.friendHp : TUNE.enemyHp);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(SX(x) - 24, SY(2.1), 48, 6); ctx.fillStyle = col; ctx.fillRect(SX(x) - 24, SY(2.1), 48 * clamp(hp, 0, 1), 6);
+}
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const slowE = aiming(), mode = MODES[modeI][0];
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, slowE ? '#14223a' : '#1d1636'); g.addColorStop(0.8, slowE ? '#1f2f4a' : '#2b2147'); g.addColorStop(0.8, '#3a2c22'); g.addColorStop(1, '#241a14');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let m = 0; m <= 26; m += 5) { ctx.fillStyle = 'rgba(246,238,223,.25)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(m + ' m', SX(m), GY + 18); }
+  // arrows
+  for (const a of arrows) { const L = 0.5, sp = Math.hypot(a.vx, a.vy) || 1; line({ x: a.x - a.vx / sp * L, y: a.y - a.vy / sp * L }, a, 0.03 * S, '#e8d2a0'); }
+  // fighters
+  for (const e of enemies) stick(e, '#ff6b5a', slowE && !e.down, true);
+  stick(friend, '#7ab8ff', slowE && mode === 'all' && !friend.down, true);
+  // archer
+  const ax = archer.x, c = archer.hurtT > 0 ? '#fff' : '#ffd27a';
+  line({ x: ax, y: 0.95 }, { x: ax - 0.15, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax + 0.18, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax, y: 1.5 }, 0.17 * S, c);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.arc(SX(ax + 0.03), SY(1.68), 0.13 * S, 0, 7); ctx.fill();
+  const b = BOW(); let v = aim && aimVel();
+  const ang = v ? Math.atan2(v.y, v.x) : 0.3;
+  ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 0.04 * S; ctx.beginPath(); ctx.arc(SX(b.x - 0.1 * Math.cos(ang)), SY(b.y - 0.1 * Math.sin(ang)), 0.45 * S, -ang - 1.2, -ang + 1.2); ctx.stroke();
+  line({ x: ax, y: 1.42 }, b, 0.06 * S, c);
+  // aim: path + landing spot (only while focus is on)
+  if (v) {
+    const P = predict(v), show = mode !== 'off' && focus > 0.01;
+    if (show) {
+      ctx.fillStyle = 'rgba(255,240,200,.75)';
+      P.pts.forEach((p, i) => { if (i % 3 === 0) { ctx.beginPath(); ctx.arc(SX(p[0]), SY(p[1]), 2.4, 0, 7); ctx.fill(); } });
+      const e = P.end; ctx.strokeStyle = P.end.who === friend ? '#ff6b5a' : '#ffd27a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(SX(e.x), SY(e.y), 12, 0, 7); ctx.stroke();
+      if (P.end.who === friend) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR FRIEND!', SX(e.x), SY(e.y) - 18); }
+    } else { ctx.strokeStyle = 'rgba(255,240,200,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(SX(b.x), SY(b.y)); ctx.lineTo(SX(b.x + v.x * 0.08), SY(b.y + v.y * 0.08)); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(aim.x0, aim.y0); ctx.lineTo(aim.x, aim.y); ctx.stroke();
+  }
+  // focus meter + archer health
+  const mw = Math.min(320, W * 0.3);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 16, mw, 12); ctx.fillStyle = focus > 0.25 ? '#7ad7ff' : '#ff9a5a'; ctx.fillRect(16, 16, mw * focus, 12);
+  ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('FOCUS', 20 + mw, 27);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 34, mw, 8); ctx.fillStyle = '#ffd27a'; ctx.fillRect(16, 34, mw * clamp(archer.hp / TUNE.archerHp, 0, 1), 8);
+  ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.fillText('YOU', 20 + mw, 43);
+  if (slowE) { ctx.fillStyle = 'rgba(122,215,255,.9)'; ctx.font = '800 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText(mode === 'all' ? 'TIME SLOWED (everyone)' : 'TIME SLOWED (enemies only)', W / 2, 70); }
+  for (const p of fx) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.font = '800 18px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y + p.t * 0.8)); ctx.globalAlpha = 1; }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.6)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ALL 4 DOWN' : 'THEY GOT YOU', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('tap ↺ Again', W / 2, H / 2 + 30); }
+}
+let last = performance.now(), started = false;
+function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+$('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
+$('bAgain').onclick = () => reset();
+$('bMode').onclick = () => { modeI = (modeI + 1) % MODES.length; $('bMode').textContent = MODES[modeI][1]; reset(); };
+$('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
+window.__ft = { get enemies() { return enemies; }, friend: () => friend, archer: () => archer, get focus() { return focus; }, get state() { return state; }, kEnemy, kFriend, TUNE, setMode: i => { modeI = i; } };
+</script>
+</body></html>
