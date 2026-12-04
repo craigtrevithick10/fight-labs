@@ -23,12 +23,13 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #help b{color:var(--gold)} #help p{margin:7px 0} #help button{margin-top:8px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div class="bar"><button id="bHard">☠ Hardcore</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
+<div class="bar"><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
 <div id="start"><button id="bGo">START</button></div>
 <div id="help"><div class="card">
   <p><b>All AI.</b> Your side (blue): a fighter + an archer. The enemy (red): 2 fighters + 2 archers, each with a random level and hidden special arrows — you only see what they have when they use it.</p>
   <p><b>Left = the archer's screen</b> (the whole field). <b>Right = the fighter's screen</b> (close, following him).</p>
   <p>Fighters rush across the gap: duck, jump, roll or shield-block the arrows, then fight with the full Fighter Lab moves. Archers fire plain arrows straight away, load specials (web = stuck, heavy, volley, tornado = throws up everyone near it, friends too), hold fire when a friend is in the way, lob over him, or take the risk. Archers are weak up close (bow bash, back away).</p>
+  <p><b>🎮 Play = you are the blue fighter</b> (your archer is AI). <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
   <p><b>☠ Hardcore.</b> An arrow either kills or badly hurts (weaker, slower). A sword strike that gets through takes a limb or kills: a leg = limping, the shield arm = no shield, a second wound finishes him.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -227,6 +228,7 @@ function reset() {
   chars = [mk('fighter', 0, 3, LEVELS[2], 'fighter'), mk('archer', 0, 0.5, LEVELS[2], 'archer'),
     mk('fighter', 1, 33.5 + Math.random(), R()), mk('fighter', 1, 35 + Math.random(), R()), mk('archer', 1, 38.6, R()), mk('archer', 1, 39.6, R())];
   chars[0].kit = new Set(Object.keys(TIER)); chars[1].arrows = { plain: 99, web: 3, heavy: 3, volley: 3, tornado: 2 };   // your side: full kit
+  chars[0].player = PLAY; chars[0].name = PLAY ? 'you' : 'fighter';
   shots = []; zones = []; fx = []; state = 'play'; tEnd = now;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
 }
@@ -339,7 +341,7 @@ function landHit(e, a) {
   if (HARD && a.kind !== 'slide') hardStrike(o, e, a); else hurt(o, dmg, a.finisher ? 'FINISHER -' + Math.round(dmg) : null, e);
   if (!o.down) { o.atk = null; o.stun = Math.max(o.stun, 0.22); o.blockH = null; o.queue = []; o.held = 0; }
   if (!o.down && o.kd <= 0 && (A.low || (a.kind === 'leg' && a.perfect))) knockDown(o, A.low ? 1.4 : 1.2, 'SWEPT', e);   // legs taken out
-  if (!o.down && !e.queue.length && (e.chain || 0) < 2 && Math.random() < 0.3 + 0.25 * e.lv.skill + (e.isoT > 0 ? 0.25 : 0)) {   // it landed: chain the next swing
+  if (!e.player && !o.down && !e.queue.length && (e.chain || 0) < 2 && Math.random() < 0.3 + 0.25 * e.lv.skill + (e.isoT > 0 ? 0.25 : 0)) {   // it landed: chain the next swing
     const nx = COMBO[a.kind]; if (nx && e.kit.has(nx)) { e.queue.push({ k: nx, h: LEVEL_KINDS.has(nx) ? (A.aim ?? 0) : undefined }); e.chain = (e.chain || 0) + 1; stats.combos = (stats.combos || 0) + 1; }
   }
   return true;
@@ -351,8 +353,26 @@ function physics(c, dt) {   // jumps, dodge rolls, tornado lifts
   c.duckT = Math.max(0, c.duckT - dt); c.slowT = Math.max(0, c.slowT - dt);
   c.x = clamp(c.x, -1, 41);
 }
+function animF(c, dt, o) {   // the swing in progress, or the pose he holds
+  if (c.atk) {
+    const a = c.atk, A = a.A; a.t += dt; const u = Math.min(1, a.t / a.T);
+    c.pose = poseAt(A, u);
+    if (A.spin && !a.flipped && u >= 0.5) { c.f = -c.f; a.flipped = true; }
+    const st = c.pose.step || 0; c.x += (st - a.stepDone) * c.f * 0.9; a.stepDone = st;
+    if (!a.done1 && u >= A.hit[0]) { if (u > A.hit[1] || landHit(c, a)) a.done1 = true; }
+    if (c.atk && A.hit2 && !a.done2 && u >= A.hit2[0]) { if (u > A.hit2[1] || landHit(c, a)) a.done2 = true; }
+    if (c.atk && u >= 1) { c.atk = null; c.held = A.holdEnd ? 0.25 + Math.random() * 0.25 : c.queue.length ? 0.04 : 0; if (!c.queue.length) c.chain = 0; }
+  } else if (c.stun > 0) c.pose = { ...POSE_GUARD, sh: 8, el: 55, w: 140, lean: -16, crouch: 0.1, s1: 20, s2: 70 };
+  else if (c.guardBroken > 0) c.pose = { ...POSE_GUARD, lean: -10, crouch: 0.06, ...(c.gbDir === 'down' ? { s1: 5, s2: 15 } : { s1: 175, s2: 190 }) };
+  else if (c.dodgeT > 0) c.pose = { ...POSE_GUARD, crouch: 0.5, lean: 45, s1: 60, s2: 120 };
+  else if (c.duckT > 0) c.pose = { ...blockBody(0), crouch: 0.5, lean: 30 };
+  else if (c.held > 0) { c.held -= dt; if (c.held <= 0) { c.held = 0; const q = c.queue.shift(); if (q) fStart(c, q.k, q.h); } }
+  else if (c.blockH !== null) { c.blockT += dt; if (!(o && (o.atk || o.held > 0))) c.holdT -= dt; c.pose = blockBody(c.blockH); if (c.holdT <= 0) { c.blockH = null; c.blockT = 0; } }
+  else c.pose = { ...POSE_GUARD };
+  if (c.y > 0) c.pose = { ...c.pose, crouch: 0.25, lean: 15 };
+}
 function updFighter(c, dt) {
-  const y0 = c.y, d0 = c.dodgeT; updFighter0(c, dt);
+  const y0 = c.y, d0 = c.dodgeT; (c.player ? updPlayerF : updFighter0)(c, dt);
   if (c.legW && c.airT <= 0) { if (y0 <= 0 && c.y > 0) { c.y = 0; c.vy = 0; c.jx = 0; } if (c.dodgeT > d0) c.dodgeT = 0; }   // limping: can't jump or roll
   if (c.noShield) { c.blockH = null; c.react = null; }   // shield gone: nothing to block with
 }
@@ -429,22 +449,7 @@ function updFighter0(c, dt) {
   if (c.blockH !== null) mv *= !o ? 0.65 : 0.4;   // shield run: still moving behind the shield
   c.cutT = Math.max(0, (c.cutT || 0) - dt);
   mv *= sp * spdMul(c); c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
-  if (c.atk) {
-    const a = c.atk, A = a.A; a.t += dt; const u = Math.min(1, a.t / a.T);
-    c.pose = poseAt(A, u);
-    if (A.spin && !a.flipped && u >= 0.5) { c.f = -c.f; a.flipped = true; }
-    const st = c.pose.step || 0; c.x += (st - a.stepDone) * c.f * 0.9; a.stepDone = st;
-    if (!a.done1 && u >= A.hit[0]) { if (u > A.hit[1] || landHit(c, a)) a.done1 = true; }
-    if (c.atk && A.hit2 && !a.done2 && u >= A.hit2[0]) { if (u > A.hit2[1] || landHit(c, a)) a.done2 = true; }
-    if (c.atk && u >= 1) { c.atk = null; c.held = A.holdEnd ? 0.25 + Math.random() * 0.25 : c.queue.length ? 0.04 : 0; if (!c.queue.length) c.chain = 0; }
-  } else if (c.stun > 0) c.pose = { ...POSE_GUARD, sh: 8, el: 55, w: 140, lean: -16, crouch: 0.1, s1: 20, s2: 70 };
-  else if (c.guardBroken > 0) c.pose = { ...POSE_GUARD, lean: -10, crouch: 0.06, ...(c.gbDir === 'down' ? { s1: 5, s2: 15 } : { s1: 175, s2: 190 }) };
-  else if (c.dodgeT > 0) c.pose = { ...POSE_GUARD, crouch: 0.5, lean: 45, s1: 60, s2: 120 };
-  else if (c.duckT > 0) c.pose = { ...blockBody(0), crouch: 0.5, lean: 30 };
-  else if (c.held > 0) { c.held -= dt; if (c.held <= 0) { c.held = 0; const q = c.queue.shift(); if (q) fStart(c, q.k, q.h); } }
-  else if (c.blockH !== null) { c.blockT += dt; if (!(o && (o.atk || o.held > 0))) c.holdT -= dt; c.pose = blockBody(c.blockH); if (c.holdT <= 0) { c.blockH = null; c.blockT = 0; } }
-  else c.pose = { ...POSE_GUARD };
-  if (c.y > 0) c.pose = { ...c.pose, crouch: 0.25, lean: 15 };
+  animF(c, dt, o);
   dodgeArrows(c);
   if (!c.atk) c.carry = 0;
   if (o && c.stun <= 0 && o.cls === 'fighter') duelAI(c, o, dist, dt);
@@ -610,7 +615,7 @@ function updShots(dt) {
     for (let i = 0; i < steps && s.live; i++) {
       const h = dt / steps; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.t += h;
       for (const o of chars) {
-        if (o.cutting === s && o.cutT > 0 && !o.down && o.atk && (s.x - o.x) * o.f > -0.1 && Math.abs(s.x - o.x) < 1.1 && s.y > o.y + 0.5 && s.y < o.y + 2.1) { s.live = false; o.cutting = null; say(o, 'CUT!', '#ffd27a'); stats.cuts = (stats.cuts || 0) + 1; break; }
+        if (((o.cutting === s && o.cutT > 0) || (o.player && o.atk && !o.atk.A.low && !o.atk.A.shield && !o.atk.A.kick && o.atk.t / o.atk.T > o.atk.A.hit[0] - 0.12 && o.atk.t / o.atk.T < o.atk.A.hit[1] + 0.08)) && !o.down && o.atk && (s.x - o.x) * o.f > -0.1 && Math.abs(s.x - o.x) < 1.1 && s.y > o.y + 0.5 && s.y < o.y + 2.1) { s.live = false; o.cutting = null; say(o, 'CUT!', '#ffd27a'); stats.cuts = (stats.cuts || 0) + 1; break; }
         if (o.down || o === s.owner || Math.abs(s.x - o.x) > TUNE.arrowR || s.y < o.y || s.y > topOf(o)) continue;
         if (o.dodgeT > 0) continue;
         s.live = false;
@@ -774,7 +779,7 @@ function drawWorld() {
   for (const c of chars) if (!c.down) (c.cls === 'fighter' ? drawFighter : drawArcher)(c);
   for (const p of fx) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y + p.t * 0.8)); ctx.globalAlpha = 1; }
 }
-function bg(x0, w) { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d1636'); g.addColorStop(0.78, '#2b2147'); g.addColorStop(0.78, '#3a2c22'); g.addColorStop(1, '#241a14'); ctx.fillStyle = g; ctx.fillRect(x0, 0, w, H); }
+function bg(x0, w) { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d1636'); g.addColorStop(GY / H, '#2b2147'); g.addColorStop(GY / H, '#3a2c22'); g.addColorStop(1, '#241a14'); ctx.fillStyle = g; ctx.fillRect(x0, 0, w, H); }
 function hud(c, x0, w, title, col, top) {
   const L = x0 + 16, T = top || 62, mw = Math.min(240, w * 0.45);
   ctx.textAlign = 'left'; ctx.font = '800 12px system-ui';
@@ -822,6 +827,8 @@ function drawMini(x0, y0, w, h, me, view) {
 let fCam = 3;
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  GY = PLAY ? H * 0.6 : H * 0.78;
+  if (PLAY) return drawPlay();
   const hw = W / 2, A = chars[1], F = chars[0];
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, hw, H); ctx.clip();   // left: the archer's screen — wide, the whole field
   S = hw / 43; CAMX = -1.5; bg(0, hw); drawWorld(); hud(A, 0, hw, "ARCHER'S SCREEN", '#7ab8ff'); ctx.restore();
@@ -831,15 +838,176 @@ function draw() {
   ctx.fillStyle = '#f6eedf'; ctx.fillRect(hw - 2, 0, 4, H);
   if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 + 30); }
 }
-reset();
+
+// ================= YOU PLAY THE FIGHTER (Craig 2026-12-04: "let me control the fighter") =================
+// Same thumb circles as the Fighter Lab: left = move; right = arms (left half SHIELD, right half SWORD, rows HIGH / MID / LOW).
+let PLAY = (() => { try { return localStorage.getItem('sit_play') !== '0'; } catch (e) { return true; } })();
+const touches = new Map(), keys = {}; let lastMoveTap = 0, pCam = 0;
+function padRects() { const R = Math.min(H * 0.19, W * 0.125), m = 26, cy = H - R - m; return { mv: { cx: R + m, cy, R }, ar: { cx: W - R - m, cy, R } }; }
+const BAND = 0.3;
+function rowOf(y) { const A = padRects().ar, d = (y - A.cy) / A.R; return d < -BAND ? 1 : d > BAND ? -1 : 0; }
+const meF = () => chars[0];
+function nearFoe(c) { let b = null, bd = 99; for (const o of foesOf(c)) { const d = Math.abs(o.x - c.x); if (d < bd) { bd = d; b = o; } } return [b, bd]; }
+function pStart(kind, h, opt = {}) {   // the player's swing (queued if he's mid-swing)
+  const c = meF(); if (!PLAY || state !== 'play' || c.down || c.kd > 0 || c.stun > 0 || c.airT > 0 || c.dodgeT > 0) return;
+  if ((kind === 'bash') && c.noShield) return;
+  if (c.atk) { if (c.atk.t / c.atk.T > 0.55 && !c.queue.length) c.queue = [{ k: kind, h }]; return; }
+  const [n, nd] = nearFoe(c); if (n && nd < 3) c.f = Math.sign(n.x - c.x) || c.f;
+  const running = c.run > 2.5;
+  c.blockH = null; fStart(c, kind, LEVEL_KINDS.has(kind) ? h : undefined);
+  const a = c.atk; if (!a) return;
+  if (opt.charged) { a.perfect = true; a.T *= 0.9; }
+  if (running && kind !== 'kick') c.carry = c.run;
+  if (kind === 'slide') c.carry = Math.max(c.run, 4) * 1.4;
+  if (c.y > 0 && (kind === 'chop' || kind === 'slash')) { a.leap = true; say(c, 'LEAP!', '#dfe6f0'); }
+  if (opt.charged && kind === 'chop' && n && nd < 2.2 && (n.kd > 0 || n.stun > 0.3 || n.guardBroken > 0)) { a.finisher = true; say(c, 'FINISHER!', '#ffd27a'); }
+  if (opt.hook) c.queue = [{ k: 'back', h }];
+  c.held = 0;
+}
+function pJump(slope) { const c = meF(); if (c.y > 0 || c.dodgeT > 0 || c.stun > 0 || c.kd > 0 || c.atk || c.legW) return; const big = c.duckT > 0; c.vy = big ? 6.6 : 5.6; c.y = 0.01; c.jx = clamp(slope, -1, 1) * (big ? 4 : 3); c.duckT = 0; stats.jumps++; }
+function pRoll(dir) { const c = meF(); if (c.y > 0 || c.dodgeT > 0 || c.stun > 0 || c.kd > 0 || c.atk || c.legW) return; c.dodgeT = 0.35; c.dodgeDir = dir || c.f; c.blockH = null; stats.dodges++; }
+function updPlayerF(c, dt) {
+  c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.guardBroken = Math.max(0, c.guardBroken - dt);
+  physics(c, dt); if (c.airT > 0) { c.pose = { ...POSE_GUARD, lean: -20, crouch: 0.1 }; return; }
+  if (c.kd > 0) { c.kd -= dt; c.run = 0; c.pose = { ...POSE_GUARD, crouch: 0.5, lean: 30 }; return; }
+  const [n, nd] = nearFoe(c); c.foe = n && nd < 2.0 ? n : null;
+  // thumbs
+  let want = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0), mT = null, shT = null;
+  for (const T of touches.values()) { if (T.zone === 'move') mT = T; else if (T.zone === 'shield') shT = T; }
+  if (mT) want = clamp((mT.x - mT.x0) / 70, -1, 1); if (Math.abs(want) < 0.12) want = 0;
+  const crouch = !!(keys.KeyS || keys.ArrowDown) || !!(mT && mT.y - mT.y0 > 45);
+  // duck; duck while running = slide in
+  if (crouch && c.y === 0 && !c.atk && c.stun <= 0 && c.dodgeT <= 0) {
+    if (!c.wasCrouch && c.run > 3.5 && !c.legW) { pStart('slide'); stats.slideIn = (stats.slideIn || 0) + 1; }
+    else c.duckT = Math.max(c.duckT, 0.06);
+  }
+  c.wasCrouch = crouch;
+  // shield: held up at the thumb's row
+  const blockWant = (shT && !shT.kick) || keys.Space || keys.KeyQ || keys.KeyZ;
+  if (blockWant && !c.noShield && c.guardBroken <= 0 && c.stun <= 0 && !c.atk && c.dodgeT <= 0) {
+    const h = shT ? rowOf(shT.y) : keys.KeyQ ? 1 : keys.KeyZ ? -1 : 0; if (c.blockH === null) c.blockT = 0; c.blockH = h; c.holdT = 1;
+  } else if (!c.atk) { c.blockH = null; c.blockT = 0; }
+  // facing: an enemy close by = face him (step back still facing him); otherwise the way you run
+  if (!c.atk && c.dodgeT <= 0 && c.y === 0) { if (n && nd < 3) c.f = Math.sign(n.x - c.x) || c.f; else if (want) c.f = Math.sign(want); }
+  let mv = 0;
+  if (c.atk && c.carry > 0.2) { mv = c.f * c.carry; c.carry *= Math.exp(-5 * dt); }
+  else if (c.stun > 0 || c.atk || c.dodgeT > 0) { mv = 0; c.carry = 0; }
+  else mv = want * (c.duckT > 0 ? TUNE.walk : nd < 1.8 ? TUNE.walk * 1.6 : TUNE.runF * c.lv.spd);
+  if (c.blockH !== null) mv *= 0.55;
+  mv *= (c.slowT > 0 ? 0.2 : 1) * spdMul(c); c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+  c.isoT = 0; animF(c, dt, c.foe);
+  if (!c.atk) c.carry = 0;
+}
+// ---- touch ----
+cv.addEventListener('pointerdown', e => {
+  if (!PLAY || !started) return;
+  const Z = padRects(), inC = P => Math.hypot(e.clientX - P.cx, e.clientY - P.cy) < P.R * 1.12;
+  const zone = inC(Z.mv) ? 'move' : inC(Z.ar) ? (e.clientX < Z.ar.cx ? 'shield' : 'act') : null;
+  if (!zone) return;
+  cv.setPointerCapture(e.pointerId); e.preventDefault();
+  const t = performance.now();
+  touches.set(e.pointerId, { zone, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: t, hist: [{ x: e.clientX, y: e.clientY, t }] });
+  if (zone === 'move') { if (t - lastMoveTap < 300) { pRoll(e.clientX < Z.mv.cx ? -1 : 1); lastMoveTap = 0; } }
+});
+cv.addEventListener('pointermove', e => {
+  const T = touches.get(e.pointerId); if (!T) return; T.x = e.clientX; T.y = e.clientY;
+  const tn = performance.now();
+  if (T.zone === 'act') { (T.pts = T.pts || [[T.x0, T.y0]]).push([T.x, T.y]); T.maxX = Math.max(T.maxX ?? T.x0, T.x); if (!T.moveT && Math.hypot(T.x - T.x0, T.y - T.y0) > 16) T.moveT = tn; return; }
+  if (T.zone !== 'move') return;
+  T.hist.push({ x: T.x, y: T.y, t: tn }); while (T.hist.length > 2 && tn - T.hist[0].t > 160) T.hist.shift();
+  const h0 = T.hist[0], up = h0.y - T.y;
+  if (up > 55 && !T.jumped) { T.jumped = true; pJump((T.x - h0.x) / up); }
+  if (T.jumped && T.y - h0.y > 40) T.jumped = false;
+});
+const endTouch = e => {
+  const T = touches.get(e.pointerId); if (!T) return; touches.delete(e.pointerId);
+  const dx = T.x - T.x0, dy = T.y - T.y0, dist = Math.hypot(dx, dy), dt = performance.now() - T.t0;
+  if (T.zone === 'move') { if (dist < 14 && dt < 220) lastMoveTap = lastMoveTap ? lastMoveTap : performance.now(); return; }
+  if (T.zone === 'shield') { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) pStart('bash'); else if (dist < 16 && dt < 220) pStart('kick'); return; }
+  const charged = dt - ((T.moveT || performance.now()) - T.t0) > 450 || (!T.moveT && dt > 450);
+  const opt = { charged, h: rowOf(T.y0) };
+  if (dist < 16) { pStart('thrust', opt.h, opt); return; }
+  const [kind, extra] = readSword(T, dx, dy); pStart(kind, opt.h, { ...opt, ...extra });
+};
+cv.addEventListener('pointerup', endTouch); cv.addEventListener('pointercancel', endTouch);
+// Fighter Lab gestures: the swipe's screen direction picks the cut (right = forward), whichever way you face — the swing turns you to the nearest enemy
+function readSword(T, dx, dy) {
+  const out = (T.maxX ?? T.x0) - T.x0;
+  if (out > 45 && (T.maxX - T.x) > 35 && dx < out * 0.6) return ['slash', { hook: true }];
+  const dist = Math.hypot(dx, dy), P = T.pts || [[T.x0, T.y0], [T.x, T.y]]; let L = 0, turn = 0, prev = null;
+  for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  for (let i = 2; i < P.length; i += 2) { const an = Math.atan2(-(P[i][1] - P[i - 2][1]), P[i][0] - P[i - 2][0]); if (prev !== null) { let d = an - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; turn += d; } prev = an; }
+  if (L > 40 && Math.abs(turn) > 4.5) return ['spin', {}];   // a full circle = spin cut (two in one)
+  if (L > 40 && (dist / L < 0.78 || Math.abs(turn) > 1.2)) return [dy < -15 ? 'rdiag' : 'diag', {}];
+  const a = Math.atan2(-dy, dx) * 180 / Math.PI, sec = Math.round(a / 45);
+  return [{ 0: 'slash', 1: 'rdiag', 2: 'rise', 3: 'pommel', 4: 'backhand', '-4': 'backhand', '-3': 'leg', '-2': 'chop', '-1': 'diag' }[sec], {}];
+}
+// keyboard (for the PC): A/D run, W jump, S duck, Space/Q/Z shield mid/high/low, J slash K chop L stab U rise I leg, F kick, B bash, Shift roll
+addEventListener('keydown', e => {
+  if (e.repeat || !PLAY) return; keys[e.code] = true; const k = e.code, c = meF();
+  if (k === 'KeyW' || k === 'ArrowUp') pJump(((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0));
+  const h = keys.KeyQ ? 1 : keys.KeyZ ? -1 : 0;
+  const m = { KeyJ: 'slash', KeyK: 'chop', KeyL: 'thrust', KeyU: 'rise', KeyI: 'leg', KeyF: 'kick', KeyB: 'bash' }[k]; if (m) pStart(m, h, { charged: e.altKey });
+  if (k === 'ShiftLeft' || k === 'ShiftRight') pRoll(c.f);
+  if (k === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+// ---- the play screen ----
+function drawPlay() {
+  const F = meF(); S = W / 15;
+  const lead = F.f > 0 ? 0.36 : 0.64; pCam = lerp(pCam, F.x - lead * W / S, pCam === 0 ? 1 : 0.06); CAMX = pCam;
+  bg(0, W); drawWorld();
+  const view = [pCam, pCam + W / S];
+  drawMini(10, 8, W - 340, 86, F, view);
+  hud(F, 0, W, 'YOU — FIGHTER', '#7ab8ff', 112);
+  const A = chars[1]; ctx.font = '800 12px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(246,238,223,.7)';
+  ctx.fillText('YOUR ARCHER (AI): ' + (A.down ? 'DOWN' : Math.round(100 * A.hp / A.maxHp) + '%'), 16, 112 + 84);
+  drawPads();
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 - 10); }
+  else if (F.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN — your archer fights on', W / 2, H * 0.3); }
+}
+function drawPads() {
+  const Z = padRects(), A = Z.ar, M = Z.mv, PI = Math.PI;
+  const txt = (t, x, y, font, col) => { ctx.font = font; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y); ctx.textBaseline = 'alphabetic'; };
+  const circ = (P, fill, rim) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R, 0, 2 * PI); ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R + 3, 0, 2 * PI); ctx.stroke(); };
+  circ(M, 'rgba(110,190,255,.13)', 'rgba(140,200,255,.55)');
+  txt('MOVE', M.cx, M.cy - M.R * 0.62, '800 15px system-ui', 'rgba(140,200,255,.8)');
+  txt('◀  ▶', M.cx, M.cy, '700 ' + (M.R * 0.22 | 0) + 'px system-ui', 'rgba(140,200,255,.35)');
+  txt('FLICK UP = JUMP · DOWN = DUCK', M.cx, M.cy + M.R * 0.5, '700 10px system-ui', 'rgba(246,238,223,.45)');
+  txt('2 TAPS = ROLL', M.cx, M.cy + M.R * 0.66, '700 10px system-ui', 'rgba(246,238,223,.45)');
+  const lit = {}; for (const T of touches.values()) { if (T.zone === 'shield') lit['s' + rowOf(T.y)] = 1; else if (T.zone === 'act') lit['w' + rowOf(T.y0)] = 1; }
+  const bh = BAND * A.R, rowY = { 1: [A.cy - A.R, A.cy - bh], 0: [A.cy - bh, A.cy + bh], '-1': [A.cy + bh, A.cy + A.R] };
+  const fillIn = (x0, x1, y0, y1, fill) => { ctx.save(); ctx.beginPath(); ctx.arc(A.cx, A.cy, A.R, 0, 2 * PI); ctx.clip(); ctx.fillStyle = fill; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.restore(); };
+  const noSh = meF().noShield;
+  for (const [k, x0, x1, c, name, hint] of [['s', A.cx - A.R, A.cx, 'rgba(210,170,100,', noSh ? 'NO SHIELD' : 'SHIELD', 'TAP = KICK · DRAG = BASH'], ['w', A.cx, A.cx + A.R, 'rgba(255,140,90,', 'SWORD', 'SWIPE · TAP · HOLD']]) {
+    fillIn(x0, x1, A.cy - A.R, A.cy + A.R, c + '.13)'); fillIn(x0, x1, rowY[0][0], rowY[0][1], c + '.16)');
+    for (const h of [1, 0, -1]) if (lit[k + h]) fillIn(x0, x1, rowY[h][0], rowY[h][1], c + '.42)');
+    const mx = (x0 + x1) / 2;
+    txt(name, mx, A.cy - A.R * 0.8, '800 11px system-ui', c + '.95)');
+    txt('HIGH', mx, A.cy - A.R * 0.52, '800 14px system-ui', 'rgba(246,238,223,.7)');
+    txt('MID', mx, A.cy, '800 15px system-ui', 'rgba(246,238,223,.75)');
+    txt('LOW', mx, A.cy + A.R * 0.5, '800 14px system-ui', 'rgba(246,238,223,.7)');
+    txt(hint, mx, A.cy + A.R * 0.75, '700 9px system-ui', 'rgba(246,238,223,.45)');
+  }
+  circ({ ...A }, 'rgba(0,0,0,0)', 'rgba(246,238,223,.4)');
+  ctx.strokeStyle = 'rgba(246,238,223,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A.cx, A.cy - A.R); ctx.lineTo(A.cx, A.cy + A.R); ctx.stroke();
+  for (const T of touches.values()) {
+    if (T.zone === 'move') { ctx.strokeStyle = 'rgba(255,210,122,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(T.x0, T.y0, 40, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(255,210,122,.45)'; ctx.beginPath(); ctx.arc(T.x0 + clamp(T.x - T.x0, -70, 70), T.y0 + clamp(T.y - T.y0, -70, 70), 18, 0, 7); ctx.fill(); }
+    else if (T.zone === 'shield') { ctx.fillStyle = 'rgba(230,190,120,.8)'; ctx.beginPath(); ctx.arc(T.x, T.y, 14, 0, 7); ctx.fill(); }
+    else { ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(T.x0, T.y0); ctx.lineTo(T.x, T.y); ctx.stroke(); }
+  }
+}
 let last = performance.now(), started = false;
+reset();
 function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
 $('bNew').onclick = () => reset();
+const playBtn = () => { $('bPlay').classList.toggle('on', PLAY); $('bPlay').textContent = PLAY ? '🎮 Playing' : '👁 Watching'; }; playBtn();
+$('bPlay').onclick = () => { PLAY = !PLAY; try { localStorage.setItem('sit_play', PLAY ? '1' : '0'); } catch (e) {} playBtn(); touches.clear(); reset(); };
 const hardBtn = () => $('bHard').classList.toggle('on', HARD); hardBtn();
 $('bHard').onclick = () => { HARD = !HARD; try { localStorage.setItem('sit_hard', HARD ? '1' : '0'); } catch (e) {} hardBtn(); reset(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
+window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => { PLAY = !!v; playBtn(); reset(); }, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
 </script>
 </body></html>
