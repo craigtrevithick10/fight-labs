@@ -448,7 +448,7 @@ function pickArrow(c, foes) {
   if (has('tornado') && bunch && (near < 6 || Math.random() < 0.3)) return 'tornado';
   if (has('web') && rushers.some(o => o.slowT <= 0 && Math.abs(o.x - c.x) > 7) && Math.random() < 0.7) return 'web';
   if (has('volley') && rushers.length && Math.random() < 0.4) return 'volley';
-  if (has('heavy') && foes.some(o => o.foe) && Math.random() < 0.35) return 'heavy';
+  if (has('heavy') && foes.some(o => o.cls !== 'fighter') && Math.random() < 0.35) return 'heavy';
   return 'plain';
 }
 function chooseTarget(c, foes, k) {
@@ -479,11 +479,16 @@ function updArcher(c, dt) {
   const mv = nd < 3.2 && room ? -c.f * 2.4 : 0; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
   // draw and loose
   if (c.recover > 0) { c.recover -= dt; return; }
-  if (!c.load) { const k = pickArrow(c, foes); c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd, perfect: Math.random() < PERFECT[clamp(c.lv.lv - ARROWS[k].t, 0, 2)] }; c.waitT = 0; }
+  // Craig: at the start, shoot the enemy fighter while he's NOT near your own fighters; once the fighters are engaged,
+  // leave that fight alone and target the enemy's ranged fighters (archers / mages) only
+  const engaged = o => o.cls === 'fighter' && mates(c).some(m => m.cls === 'fighter' && Math.abs(m.x - o.x) < 3.0);
+  const targets = foes.filter(o => !engaged(o));
+  if (!targets.length) { if (c.load) { c.load.t = Math.min(c.load.t + dt, c.load.T); } return; }   // nothing clear: hold, keep the arrow drawn
+  if (!c.load) { const k = pickArrow(c, targets); c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd, perfect: Math.random() < PERFECT[clamp(c.lv.lv - ARROWS[k].t, 0, 2)] }; c.waitT = 0; }
   const L = c.load; L.t += dt; if (L.t < L.T) return;
-  const first = chooseTarget(c, foes, L.k); if (!first) return;
+  const first = chooseTarget(c, targets, L.k); if (!first) return;
   const tangled = o => mates(c).some(m => Math.abs(m.x - o.x) < 1.4);   // right on top of one of yours: too risky
-  const order = [first, ...foes.filter(o => o !== first).sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))].filter(o => L.k === 'tornado' || !tangled(o));
+  const order = [first, ...targets.filter(o => o !== first).sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))].filter(o => L.k === 'tornado' || !tangled(o));
   let v = null, P = null, tgt = null;
   for (const tg of order) {   // first clear shot: low, or lobbed over your own fighter
     for (const high of mates(c).some(m => Math.abs(m.x - tg.x) < 1.8) ? [true] : [false, true]) {   // near your own fighter: only a lob, dropping down on them
