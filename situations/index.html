@@ -219,6 +219,7 @@ function reset() {
   shots = []; zones = []; fx = []; state = 'play'; tEnd = now;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
 }
+const ganged = (t, not) => chars.filter(p => p !== not && !p.down && p.cls === 'fighter' && p.foe === t).length;   // how many fighters are already on t
 const foesOf = c => chars.filter(o => o.team !== c.team && !o.down);
 const mates = c => chars.filter(o => o.team === c.team && o !== c && !o.down);
 const topOf = c => c.y + (c.duckT > 0 ? 1.05 : c.dodgeT > 0 ? 0.9 : 1.85);
@@ -244,10 +245,22 @@ function fStart(e, kind, h) {
   e.atk = { kind, A, t: 0, T: A.time / e.lv.spd * (perfect ? 0.82 : 1), stepDone: from, done1: false, done2: false, perfect };
   stats.moves[kind] = (stats.moves[kind] || 0) + 1;
 }
+// the sword hits the FIRST body in its path — friend or foe (Craig: fighters can inflict friendly fire too)
+const reachOf = A => A.shield ? 1.05 : A.pommel ? 1.0 : A.stab ? 1.75 : 1.6;
+function inPath(e, reach) {
+  let best = null, bd = 99;
+  for (const p of chars) { if (p === e || p.down || p.y > 1.2 || p.dodgeT > 0) continue; const d = (p.x - e.x) * e.f; if (d >= -0.2 && d <= reach && d < bd) { bd = d; best = p; } }
+  return best;
+}
+function mateInWay(e, o, reach) { const p = inPath(e, reach || 1.6); return p && p.team === e.team && p !== o ? p : null; }
 function landHit(e, a) {
-  const o = e.foe; if (!o || o.down) return false;
-  const A = a.A, d = (o.x - e.x) * e.f, reach = A.shield ? 1.05 : A.pommel ? 1.0 : A.stab ? 1.75 : 1.6;
-  if (d < -0.2 || d > reach || o.y > 1.2) return false;
+  const A = a.A, reach = reachOf(A), o = inPath(e, reach); if (!o) return false;
+  if (o.team === e.team) {   // cut your own teammate
+    if (A.shield) { o.x += e.f * 0.4; say(o, 'SHOVED', '#dfe6f0'); return true; }
+    hurt(o, TUNE.meleeDmg * (A.mul || 1) * e.lv.dmg * 0.8, null, e); stats.meleeFF = (stats.meleeFF || 0) + 1;
+    if (!o.down) { o.atk = null; o.stun = Math.max(o.stun, 0.25); o.blockH = null; o.queue = []; o.held = 0; }
+    return true;
+  }
   const guard = o.cls === 'fighter' && o.blockH !== null && !o.atk && o.f === -e.f;
   if (guard) {
     if (A.breaks) { o.blockH = null; o.blockT = 0; o.guardBroken = 1.5; o.gbDir = A.breaks; say(o, A.breaks === 'down' ? 'GUARD DOWN!' : 'GUARD UP!'); return true; }
@@ -313,9 +326,9 @@ function updFighter(c, dt) {
   // run -> (duck) -> swing as you arrive (Craig): the swing starts on the move and carries the run into it
   if (!c.foe && tgt && !c.atk && c.held <= 0 && c.stun <= 0 && c.dodgeT <= 0 && c.y === 0 && c.run > 2.5) {
     const d = Math.abs(tgt.x - c.x), closing = (c.vx - tgt.vx) * Math.sign(tgt.x - c.x);
-    if (d < 3.6 && c.apprT !== tgt) { c.apprT = tgt; c.apprDuck = Math.random() < 0.3 + 0.2 * c.lv.skill; }   // pick how to come in: straight, or ducking in low
+    if (d < 3.6 && c.apprT !== tgt) { c.apprT = tgt; c.apprDuck = Math.random() < 0.3 + 0.2 * c.lv.skill; c.careless = Math.random() < 0.3 * (1.4 - c.lv.skill); }   // pick how to come in: straight, or ducking in low
     if (c.apprT === tgt && c.apprDuck && d < 3.0 && c.duckT <= 0.05) c.duckT = 0.12;   // stay low over the last few metres
-    if (d > 0.9 && d < 1.5 + Math.max(0, closing) * 0.26) {
+    if (d > 0.9 && d < 1.5 + Math.max(0, closing) * 0.26 && !(mateInWay(c, tgt, d + 0.2) && !c.careless) && !(tgt.cls === 'fighter' && ganged(tgt, c) >= 2)) {
       const ducking = c.duckT > 0, can = m => c.kit.has(m);
       let k, h;
       if (ducking) { k = can('rise') && Math.random() < 0.4 ? 'rise' : 'slash'; h = -1; c.duckT = 0; stats.duckSlash = (stats.duckSlash || 0) + 1; }
@@ -323,9 +336,12 @@ function updFighter(c, dt) {
       c.foe = tgt; fStart(c, k, LEVEL_KINDS.has(k) ? h : undefined); c.carry = c.run; stats.runAttacks = (stats.runAttacks || 0) + 1;
     }
   }
+  const waiting = !o && tgt && tgt.cls === 'fighter' && ganged(tgt, c) >= 2 && Math.abs(tgt.x - c.x) < 3.2;
+  c.waiting = waiting;
   let mv = 0;
   if (c.atk && c.carry > 0.2) { mv = c.f * c.carry; c.carry *= Math.exp(-5 * dt); }
   else if (c.stun > 0 || c.atk || c.dodgeT > 0) { mv = 0; c.carry = 0; }
+  else if (waiting) mv = Math.abs(tgt.x - c.x) < 2.6 ? -c.f * TUNE.walk * 0.5 : 0;   // wait your turn just out of reach
   else if (!o && tgt) mv = c.f * TUNE.runF * c.lv.spd * (c.duckT > 0 ? 0.75 : 1);
   else if (o && dist > 1.45) mv = c.f * TUNE.walk;
   else if (o && dist < 0.8) mv = -c.f * TUNE.walk * 0.7;
@@ -380,6 +396,7 @@ function duelAI(e, o, dist, dt) {
   if (e.react) { e.react.t -= dt; if (e.react.t <= 0) { if (!e.atk && e.guardBroken <= 0) { e.blockH = e.react.h; e.holdT = 0.45 + Math.random() * 0.3; e.blockT = 0; } e.react = null; } }
   if (e.atk || e.held > 0 || e.guardBroken > 0) return;
   e.think -= dt; if (e.think > 0 || dist > 1.6) return;
+  if (mateInWay(e, o) && Math.random() > 0.12 * (1.4 - e.lv.skill)) { e.think = 0.2; return; }   // a mate is in the way: wait for a gap
   e.think = 0.45 + Math.random() * 0.5 / sk;
   if ((o.atk || o.held > 0) && e.blockH !== null) return;
   const r = Math.random();
@@ -672,6 +689,6 @@ requestAnimationFrame(frame);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
 $('bNew').onclick = () => reset();
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { LEVELS, rollFighterKit, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, reset, step: dt => update(dt) };
+window.__st = { LEVELS, rollFighterKit, mk, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, reset, step: dt => update(dt) };
 </script>
 </body></html>
