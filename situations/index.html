@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Situation Test</title>
+<style>
+:root{--bg:#141022;--ink:#f6eedf;--dim:#a79fbd;--gold:#ffd27a;--panel:rgba(30,24,52,.92);--line:#3a3160}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+.bar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:flex;gap:6px;z-index:5}
+.bar button,.kit button{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font:700 13px system-ui;min-height:40px}
+.bar button.on,.kit button.on{border-color:var(--gold);color:var(--gold)}
+.kit{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;z-index:5}
+.kit button{min-width:74px;min-height:52px;line-height:1.1}
+.kit button small{display:block;font-weight:600;color:var(--dim)}
+.kit button:disabled{opacity:.35}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.72);z-index:10}
+#start button{background:var(--gold);color:#241a00;border:0;border-radius:12px;padding:14px 60px;font:800 17px system-ui}
+#help{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,20,.78);z-index:11}
+#help .card{max-width:560px;margin:16px;background:#211b38;border:2px solid var(--gold);border-radius:16px;padding:14px 20px;max-height:90vh;overflow:auto}
+#help b{color:var(--gold)} #help p{margin:7px 0} #help button{margin-top:8px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div class="bar"><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
+<div id="start"><button id="bGo">START</button></div>
+<div id="help"><div class="card">
+  <p><b>All AI.</b> Your side (blue): a fighter + an archer. The enemy (red): 2 fighters + 2 archers, each with a random level and hidden special arrows — you only see what they have when they use it.</p>
+  <p><b>Left = the archer's screen</b> (the whole field). <b>Right = the fighter's screen</b> (close, following him).</p>
+  <p>Fighters rush across the gap: duck, jump, roll or shield-block the arrows, then fight with the full Fighter Lab moves. Archers fire plain arrows straight away, load specials (web = stuck, heavy, volley, tornado = throws up everyone near it, friends too), hold fire when a friend is in the way, lob over him, or take the risk. Archers are weak up close (bow bash, back away).</p>
+  <button id="bClose">OK</button>
+</div></div>
+<script>
+// Situation Test (Craig 2026-12-04): the tools + situations that let the moments happen on their own (nothing scripted).
+// Fighter: the rush across the gap (run / duck / jump / dodge / block), then devastating up close.
+// Archer: hits straight away; loaded specials; weak up close. Mage: small spells at once, the more prep the bigger the spell; can protect up close.
+const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+let W, H, DPR, S, GY, CAMX = 0;
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; GY = H * 0.78; }
+addEventListener('resize', resize); resize();
+const SX = x => (x - CAMX) * S, SY = y => GY - y * S;
+function line(a, b, w, col) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(SX(a.x), SY(a.y)); ctx.lineTo(SX(b.x), SY(b.y)); ctx.stroke(); }
+let now = 0, fx = [];
+// ---------- the Fighter Lab move set (copied from fighter-lab/index.html; same moves for friend and enemies) ----------
+const D2R = Math.PI / 180, ease = t => t * t * (3 - 2 * t);
+const dirv = (g, f) => ({ x: f * Math.sin(g * D2R), y: -Math.cos(g * D2R) });
+// poses use "forward" degrees from straight down (0 = down, 90 = straight ahead, 180 = straight up)
+// s1 / s2 = the shield arm (upper arm / forearm), same degrees
+const POSE_GUARD = { sh: 25, el: 95, w: 125, bl: 1, lean: 6, crouch: 0.03, step: 0, s1: 45, s2: 105 };
+// bl = how much of the blade shows (1 = side-on, ~0.25 = pointing at or away from the camera): lets a LEVEL cut read as level
+const ACROSS = { sh: 60, el: 200, w: 92, bl: 0.3, lean: 12, crouch: 0.06, step: 0.25 };   // blade folded across the chest / far side
+const ATTACKS = {
+  slash: { time: 0.58, hit: [0.4, 0.68], keys: [   // FLAT slash: blade back at hip height, swings round level at chest height, ends across the body
+    [0, POSE_GUARD], [0.12, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0 }], [0.13, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 0, crouch: 0.04, step: -0.02 }],
+    [0.28, { sh: -40, el: -80, w: 268, bl: 1, lean: -6, crouch: 0.05, step: -0.05 }],
+    [0.4, { sh: 20, el: 40, w: 268, bl: 0.25, lean: 6, crouch: 0.06, step: 0.1 }], [0.41, { sh: 22, el: 42, w: 92, bl: 0.25, lean: 7, crouch: 0.06, step: 0.11 }],
+    [0.53, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }], [0.68, { ...ACROSS, lean: 26, step: 0.36 }], [0.76, { ...ACROSS, sh: 58, lean: 24, step: 0.36 }],
+    [1, POSE_GUARD]] },
+  back: { time: 0.52, hit: [0.08, 0.46], keys: [   // return cut (2nd quick slash / hook): from across the body, level, out and round to the back
+    [0, { ...ACROSS, lean: 22, step: 0.35 }], [0.3, { sh: 70, el: 85, w: 92, bl: 1, lean: 18, crouch: 0.08, step: 0.3 }],
+    [0.45, { sh: 40, el: 10, w: 92, bl: 0.25, lean: 8, crouch: 0.06, step: 0.25 }], [0.46, { sh: 39, el: 8, w: 268, bl: 0.25, lean: 8, crouch: 0.06, step: 0.25 }],
+    [0.66, { sh: -40, el: -80, w: 268, bl: 1, lean: -4, crouch: 0.04, step: 0.2 }], [0.82, { sh: 0, el: 40, w: 268, bl: 0.25, lean: 2, crouch: 0.04, step: 0.1 }], [0.83, { sh: 1, el: 41, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0.1 }], [1, POSE_GUARD]] },
+  chop: { time: 0.85, hit: [0.5, 0.74], mul: 1.3, keys: [   // overhead chop: straight up, a beat at the top, slammed down into a deep bend
+    [0, POSE_GUARD], [0.3, { sh: 178, el: 182, w: 182, bl: 1, lean: -16, crouch: 0, step: -0.05 }], [0.44, { sh: 178, el: 184, w: 184, bl: 1, lean: -18, crouch: 0, step: -0.05 }],
+    [0.57, { sh: 125, el: 115, w: 110, bl: 1, lean: 20, crouch: 0.08, step: 0.25 }], [0.72, { sh: 55, el: 25, w: 12, bl: 1, lean: 42, crouch: 0.28, step: 0.45 }],
+    [1, POSE_GUARD]] },
+  rise: { time: 0.62, hit: [0.34, 0.66], up: 0.55, hop: 2.4, keys: [   // rising cut: crouched, tip by the ground, straight up the middle; a little hop
+    [0, POSE_GUARD], [0.3, { sh: 20, el: 10, w: 5, bl: 1, lean: 20, crouch: 0.3, step: 0 }],
+    [0.5, { sh: 90, el: 120, w: 140, bl: 1, lean: 2, crouch: 0.06, step: 0.15 }], [0.66, { sh: 168, el: 176, w: 178, bl: 1, lean: -10, crouch: 0, step: 0.2 }],
+    [1, POSE_GUARD]] },
+  bash: { time: 0.48, hit: [0.36, 0.7], shield: true, keys: [   // shield bash: pull the shield in, then drive it forward with a step
+    [0, { sh: 18, el: 62, w: 112, lean: -4, crouch: 0.1, step: -0.05, s1: 110, s2: 82 }], [0.3, { sh: 15, el: 55, w: 105, lean: -10, crouch: 0.12, step: -0.12, s1: 35, s2: 95 }],
+    [0.5, { sh: 20, el: 60, w: 110, lean: 26, crouch: 0.1, step: 0.6, s1: 88, s2: 88 }], [0.66, { sh: 20, el: 60, w: 110, lean: 26, crouch: 0.1, step: 0.6, s1: 88, s2: 88 }],
+    [1, POSE_GUARD]] },
+  // --- Craig's start set (2026-12-04, sword-gestures.html #3 #6 #7 #8 #9) ---
+  backhand: { time: 0.62, hit: [0.4, 0.66], keys: [   // #3 BACKHAND v4 (Craig 2026-12-04): wind-up = the tip goes AWAY into the screen, so the viewer only
+    // sees the blade get shorter while the hand comes across the chest (coil, lean back, sink, HOLD); then the blade grows back out to
+    // full length as it lashes out LEVEL at neck height with the lean and step; the arm stays out as it sweeps through
+    [0, POSE_GUARD], [0.2, { sh: 30, el: 165, w: 112, bl: 0.15, lean: -12, crouch: 0.1, step: -0.08 }], [0.34, { sh: 29, el: 170, w: 110, bl: 0.15, lean: -15, crouch: 0.13, step: -0.1 }],
+    [0.42, { sh: 62, el: 140, w: 100, bl: 0.35, lean: -2, crouch: 0.1, step: 0.02 }], [0.52, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }],
+    [0.62, { sh: 96, el: 96, w: 98, bl: 0.5, lean: 24, crouch: 0.06, step: 0.36 }], [0.72, { sh: 92, el: 100, w: 104, bl: 0.3, lean: 21, crouch: 0.06, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  // #6 and #7 (Craig 2026-12-04): circular whips like a hook kick. The tip loops up, round the back and comes in.
+  // w goes past 360 on purpose (= keeps turning the same way); it is wrapped back when the attack ends.
+  diag: { time: 0.62, hit: [0.48, 0.74], mul: 0.75, keys: [   // LOW HOOK (like a hook kick to the leg): coil, hold, loop round the back, whip in low, sweep through
+    [0, POSE_GUARD], [0.16, { sh: 45, el: 125, w: 175, bl: 0.55, lean: -6, crouch: 0.1, step: -0.04 }], [0.28, { sh: 48, el: 130, w: 180, bl: 0.5, lean: -8, crouch: 0.12, step: -0.05 }],
+    [0.37, { sh: 20, el: 60, w: 250, bl: 0.35, lean: 4, crouch: 0.12, step: -0.03 }], [0.45, { sh: 0, el: 20, w: 305, bl: 0.6, lean: 18, crouch: 0.15, step: 0.05 }], [0.54, { sh: 35, el: 50, w: 420, bl: 1, lean: 32, crouch: 0.2, step: 0.32 }],
+    [0.63, { sh: 42, el: 58, w: 445, bl: 0.6, lean: 34, crouch: 0.2, step: 0.36 }], [0.74, { sh: 40, el: 55, w: 452, bl: 0.3, lean: 30, crouch: 0.17, step: 0.34 }], [1, { ...POSE_GUARD, w: 485 }]] },
+  rdiag: { time: 0.44, hit: [0.44, 0.7], keys: [   // HEAD HOOK (snappy, like a hook kick to the head): small coil, short hold, whip in at head height, fast retract
+    [0, POSE_GUARD], [0.2, { sh: 75, el: 150, w: 205, bl: 0.55, lean: -8, crouch: 0.06, step: -0.04 }], [0.3, { sh: 78, el: 152, w: 210, bl: 0.5, lean: -10, crouch: 0.07, step: -0.05 }],
+    [0.38, { sh: 95, el: 165, w: 245, bl: 0.35, lean: -4, crouch: 0.05, step: 0 }], [0.53, { sh: 120, el: 110, w: 100, bl: 1, lean: 20, crouch: 0.03, step: 0.28 }], [0.6, { sh: 118, el: 112, w: 112, bl: 0.6, lean: 22, crouch: 0.03, step: 0.3 }],
+    [0.68, { sh: 115, el: 112, w: 106, bl: 0.3, lean: 18, crouch: 0.04, step: 0.28 }], [1, POSE_GUARD]] },
+  leg: { time: 0.66, hit: [0.42, 0.72], keys: [   // leg cut: down on one knee, flat sweep along the ground at shin height
+    [0, POSE_GUARD], [0.12, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 20, crouch: 0.25, step: 0 }], [0.13, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 22, crouch: 0.27, step: 0 }],
+    [0.28, { sh: -30, el: -60, w: 268, bl: 1, lean: 36, crouch: 0.45, step: 0 }],
+    [0.42, { sh: 0, el: 10, w: 268, bl: 0.25, lean: 38, crouch: 0.48, step: 0.1 }], [0.43, { sh: 1, el: 11, w: 92, bl: 0.25, lean: 38, crouch: 0.48, step: 0.1 }],
+    [0.56, { sh: 15, el: 40, w: 92, bl: 1, lean: 40, crouch: 0.5, step: 0.3 }], [0.72, { sh: 30, el: 60, w: 92, bl: 0.3, lean: 38, crouch: 0.48, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  pommel: { time: 0.4, hit: [0.36, 0.7], pommel: true, keys: [   // handle strike: blade flipped back, punch the handle into the face
+    [0, POSE_GUARD], [0.3, { sh: 55, el: 70, w: 205, lean: -4, crouch: 0.04, step: -0.05 }],
+    [0.55, { sh: 100, el: 100, w: 215, lean: 18, crouch: 0.04, step: 0.35 }], [0.72, { sh: 100, el: 100, w: 215, lean: 18, crouch: 0.04, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  // ---- sword HELD OUT straight + follow-ups (ideas for Craig, 2026-12-04: sword-out-ideas.html G1-G3, F1-F6) ----
+  // holdEnd: the move ends on its OUT pose; while player.holdOut is on, the sword stays there (player.heldPose).
+  // fromHeld: a follow-up starts from whatever pose the fighter is in now (so it flows on from the held sword).
+  bhOut: { time: 0.55, hit: [0.62, 0.95], holdEnd: true, keys: [   // G1: the backhand, but it stops with the sword OUT at neck height
+    [0, POSE_GUARD], [0.3, { sh: 30, el: 165, w: 112, bl: 0.15, lean: -12, crouch: 0.1, step: -0.08 }], [0.52, { sh: 29, el: 170, w: 110, bl: 0.15, lean: -15, crouch: 0.13, step: -0.1 }],
+    [0.66, { sh: 62, el: 140, w: 100, bl: 0.35, lean: -2, crouch: 0.1, step: 0.02 }], [0.84, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }], [1, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }]] },
+  pokeOut: { time: 0.42, hit: [0.5, 0.95], stab: true, holdEnd: true, keys: [   // G2: a stab that stays out at chest height
+    [0, POSE_GUARD], [0.42, { sh: 45, el: 25, w: 90, bl: 1, lean: -6, crouch: 0.05, step: -0.1 }], [0.72, { sh: 88, el: 90, w: 90, bl: 1, lean: 24, crouch: 0.08, step: 0.5 }], [1, { sh: 88, el: 90, w: 90, bl: 1, lean: 24, crouch: 0.08, step: 0.5 }]] },
+  slashOut: { time: 0.48, hit: [0.58, 0.95], holdEnd: true, keys: [   // G3: the flat slash, but it stops pointing at them
+    [0, POSE_GUARD], [0.16, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0 }], [0.17, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 0, crouch: 0.04, step: -0.02 }],
+    [0.38, { sh: -40, el: -80, w: 268, bl: 1, lean: -6, crouch: 0.05, step: -0.05 }], [0.56, { sh: 20, el: 40, w: 268, bl: 0.25, lean: 6, crouch: 0.06, step: 0.1 }], [0.57, { sh: 22, el: 42, w: 92, bl: 0.25, lean: 7, crouch: 0.06, step: 0.11 }],
+    [0.8, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }], [1, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }]] },
+  dropcut: { time: 0.38, hit: [0.3, 0.75], mul: 1.1, fromHeld: true, keys: [   // F1: from out straight, a short lift then the blade drops onto the arm / shoulder
+    [0, POSE_GUARD], [0.25, { sh: 105, el: 118, w: 128, bl: 1, lean: 16, crouch: 0.06, step: 0.5 }], [0.6, { sh: 70, el: 46, w: 34, bl: 1, lean: 36, crouch: 0.17, step: 0.9 }], [1, { ...POSE_GUARD, step: 0.9 }]] },   // steps in and STAYS close: pushes their shield DOWN (Craig: F1 beats a straight shield down)
+  liftcut: { time: 0.38, hit: [0.3, 0.72], up: 0.5, fromHeld: true, keys: [   // F2: dip, then flick the tip up under the chin
+    [0, POSE_GUARD], [0.22, { sh: 80, el: 70, w: 70, bl: 1, lean: 24, crouch: 0.12, step: 0.55 }], [0.6, { sh: 135, el: 155, w: 168, bl: 1, lean: -6, crouch: 0.02, step: 0.85 }], [1, { ...POSE_GUARD, step: 0.85 }]] },   // steps in and STAYS close: knocks their shield UP (Craig: F2 opens them low)
+  drive: { time: 0.42, hit: [0.25, 0.72], stab: true, mul: 1.2, fromHeld: true, keys: [   // F3: pull in a touch, then lunge the point deeper
+    [0, POSE_GUARD], [0.2, { sh: 80, el: 80, w: 90, bl: 1, lean: 14, crouch: 0.1, step: 0.25 }], [0.55, { sh: 90, el: 90, w: 90, bl: 1, lean: 36, crouch: 0.15, step: 1.1 }], [0.72, { sh: 90, el: 90, w: 90, bl: 1, lean: 36, crouch: 0.15, step: 1.1 }], [1, POSE_GUARD]] },
+  draw: { time: 0.78, hit: [0.05, 0.5], hit2: [0.72, 0.9], fromHeld: true, keys: [   // F4 (Craig: "end with a swipe down to clip the legs"):
+    // drag the blade back along them while stepping away, quick lift, then lean in and swipe DOWN to clip the legs (2nd hit)
+    [0, POSE_GUARD], [0.28, { sh: 60, el: 78, w: 98, bl: 1, lean: 4, crouch: 0.1, step: -0.15 }], [0.5, { sh: 35, el: 70, w: 104, bl: 1, lean: -4, crouch: 0.1, step: -0.35 }],
+    [0.62, { sh: 65, el: 105, w: 125, bl: 1, lean: 4, crouch: 0.14, step: -0.3 }], [0.8, { sh: 58, el: 42, w: 48, bl: 1, lean: 38, crouch: 0.3, step: 0.35 }], [0.88, { sh: 52, el: 36, w: 40, bl: 1, lean: 36, crouch: 0.3, step: 0.35 }], [1, POSE_GUARD]] },
+  twist: { time: 0.66, hit: [0.12, 0.88], fromHeld: true, keys: [   // F5: the tip draws a wide circle (up, away into the screen, down, back out) to knock their weapon aside
+    [0, POSE_GUARD], [0.2, { sh: 108, el: 104, w: 128, bl: 0.75, lean: 20, crouch: 0.06, step: 0.32 }], [0.4, { sh: 100, el: 96, w: 98, bl: 0.3, lean: 22, crouch: 0.06, step: 0.34 }], [0.6, { sh: 86, el: 82, w: 62, bl: 0.75, lean: 22, crouch: 0.08, step: 0.34 }],
+    [0.8, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }], [1, POSE_GUARD]] },
+  jab: { time: 0.24, hit: [0.25, 0.8], stab: true, fromHeld: true, backToHeld: true, keys: [   // F6 fence: something runs onto the held sword -> quick jab, back to held
+    [0, POSE_GUARD], [0.45, { sh: 92, el: 92, w: 92, bl: 1, lean: 30, crouch: 0.08, step: 0.62 }], [1, POSE_GUARD]] },
+  thrust: { time: 0.5, hit: [0.4, 0.62], stab: true, keys: [
+    [0, POSE_GUARD], [0.34, { sh: 45, el: 25, w: 90, lean: -6, crouch: 0.05, step: -0.1 }],
+    [0.5, { sh: 88, el: 90, w: 90, lean: 24, crouch: 0.08, step: 0.5 }], [0.62, { sh: 88, el: 90, w: 90, lean: 24, crouch: 0.08, step: 0.5 }],
+    [1, POSE_GUARD]] }
+};
+// which height a shielded foe meets each attack at (1 = high, 0 = middle, -1 = low); F1/F2 break the guard instead
+const AIM = { chop: 1, rdiag: 1, backhand: 1, bhOut: 1, rise: -1, diag: -1, leg: -1, draw: -1 };
+for (const k in ATTACKS) ATTACKS[k].aim = AIM[k] || 0;
+ATTACKS.dropcut.breaks = 'down'; ATTACKS.liftcut.breaks = 'up';
+const POSE_BLOCK = { sh: 62, el: 150, w: 172, bl: 1, lean: -6, crouch: 0.08, step: -0.05, s1: 45, s2: 105 };
+// shield heights: low (knees/thighs), middle (chest + face), high (a roof over the head, for things coming down)
+const SH_LOW = { s1: 15, s2: 80 }, SH_MID = { s1: 80, s2: 88 }, SH_HIGH = { s1: 165, s2: 128 }, SHK = { s1: 1, s2: 1 };
+function shieldAngles(h) { const b = h < 0 ? SH_LOW : SH_HIGH, u = Math.abs(h); return { s1: lerp(SH_MID.s1, b.s1, u), s2: lerp(SH_MID.s2, b.s2, u) }; }
+function blockBody(h) { const lo = Math.max(0, -h), hi = Math.max(0, h); return { sh: 18, el: 62, w: 112, bl: 1, lean: -4 + lo * 22 - hi * 6, crouch: 0.1 + lo * 0.25, step: -0.05, ...shieldAngles(h) }; }
+const POSE_BLOCK_SH = { sh: 18, el: 62, w: 112, bl: 1, lean: -4, crouch: 0.1, step: -0.05, s1: 110, s2: 82 };   // shield up, weapon held low and ready
+function poseAt(A, t) {
+  const K = A.keys;
+  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) {
+    const u = ease((t - K[i][0]) / (K[i + 1][0] - K[i][0])), a = K[i][1], b = K[i + 1][1], o = {};
+    for (const k in a) if (k in b) o[k] = lerp(a[k], b[k], u);   // parts a key doesn't mention keep their last pose
+    return o;
+  }
+  return { ...K[K.length - 1][1] };
+}
+// the LEVEL swings come in 3 heights (sword row): high = at the head, mid = chest (as built), low = legs (sinks and leans in)
+const LEVEL_KINDS = new Set(['slash', 'back', 'backhand', 'thrust', 'pommel']);
+const HEIGHT_MOD = { 1: { sh: 30, el: 30, lean: -8, crouch: 0 }, '-1': { sh: -35, el: -35, lean: 18, crouch: 0.3 } };
+const HEIGHT_KIND = { slash: { 1: { sh: 60, el: 60, lean: -10, crouch: 0 } },   // per-swing changes where the plain one doesn't reach the right height
+  thrust: { 1: { sh: 72, el: 72, lean: -10, crouch: 0 } },
+  backhand: { 0: { sh: -18, el: -18, lean: 4, crouch: 0.04 } },
+  pommel: { 1: { sh: 24, el: 24, lean: -8, crouch: 0 }, 0: { sh: -16, el: -16, lean: 4, crouch: 0.04 } } };
+function atHeight(A, h, kind) {
+  const m = (HEIGHT_KIND[kind] || {})[h] || HEIGHT_MOD[h], n = A.keys.length;
+  if (!m) return { ...A, aim: h };
+  return { ...A, aim: h, keys: A.keys.map(([t, k], i) => i === 0 || i === n - 1 ? [t, k] : [t, { ...k, sh: k.sh + m.sh, el: k.el + m.el, lean: (k.lean || 0) + m.lean, crouch: (k.crouch || 0) + m.crouch }]) };
+}
+
+function ik(S, T, a, b, f) {   // two-bone reach: elbow bends down and back
+  let dx = T.x - S.x, dy = T.y - S.y, d = Math.hypot(dx, dy); const dd = clamp(d, 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + dd * dd - b * b) / (2 * a * dd), -1, 1));
+  const e1 = { x: S.x + Math.cos(base + off) * a, y: S.y + Math.sin(base + off) * a }, e2 = { x: S.x + Math.cos(base - off) * a, y: S.y + Math.sin(base - off) * a };
+  return e1.y < e2.y ? e1 : e2;
+}
+function ikKnee(S, T, a, b, f) {   // two-bone reach where the joint bends forward (knees)
+  const dx = T.x - S.x, dy = T.y - S.y, d = clamp(Math.hypot(dx, dy), 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const e1 = { x: S.x + Math.cos(base + off) * a, y: S.y + Math.sin(base + off) * a }, e2 = { x: S.x + Math.cos(base - off) * a, y: S.y + Math.sin(base - off) * a };
+  return e1.x * f > e2.x * f ? e1 : e2;
+}
+// ---------- levels, kits, the randomiser (Craig) ----------
+const LEVELS = [{ lv: 1, n: 'LV1', hp: 0.8, dmg: 0.85, spd: 0.92, skill: 0.6 }, { lv: 2, n: 'LV2', hp: 1, dmg: 1, spd: 1, skill: 1 }, { lv: 3, n: 'LV3', hp: 1.25, dmg: 1.15, spd: 1.06, skill: 1.35 }];
+const TIER = { slash: 1, thrust: 1, chop: 1, leg: 1, back: 2, backhand: 2, rise: 2, pommel: 2, bash: 2, rdiag: 3, diag: 3, draw: 3, bhOut: 3, dropcut: 3, liftcut: 3 };
+const PERFECT = [0.15, 0.5, 0.8];   // chance a move / shot comes out perfect: same level as you / 1 below / 2 below
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const KIT_CHANCE = (lv, t) => t > lv ? 0 : t === lv ? 0.6 : 0.85;   // lower level never gets a higher special; higher may still miss it
+function rollFighterKit(L) {
+  const kit = new Set(); for (const k in TIER) if (TIER[k] === 1 || Math.random() < KIT_CHANCE(L.lv, TIER[k])) kit.add(k);
+  if (kit.has('bhOut')) { kit.add('dropcut'); kit.add('liftcut'); } else { kit.delete('dropcut'); kit.delete('liftcut'); }
+  return kit;
+}
+// special arrows: level (tier), load time, uses per fight
+const ARROWS = { plain: { t: 1, load: 0.6, uses: 99 }, web: { t: 1, load: 0.85, uses: 3 }, heavy: { t: 2, load: 1.1, uses: 3 }, volley: { t: 2, load: 1.0, uses: 3 }, tornado: { t: 3, load: 1.6, uses: 2 } };
+function rollArrows(L) { const kit = { plain: 99 }; for (const k in ARROWS) if (k !== 'plain' && Math.random() < KIT_CHANCE(L.lv, ARROWS[k].t)) kit[k] = ARROWS[k].uses; return kit; }
+const SHOT = {
+  plain: { spd: 24, g: 9.8, dmg: 11, col: '#e8d2a0' },
+  web: { spd: 21, g: 9.8, dmg: 4, slow: 2.6, col: '#ffffff' },
+  heavy: { spd: 26, g: 9.8, dmg: 30, push: 0.9, col: '#ffb070', w: 1.7 },
+  volley: { spd: 23, g: 9.8, dmg: 11, n: 3, col: '#e8d2a0' },
+  tornado: { spd: 20, g: 9.8, dmg: 7, zone: 'tornado', col: '#7fe0d0' }
+};
+const TUNE = { runF: 5.0, walk: 1.6, meleeDmg: 14, hpF: 120, hpA: 70, arrowR: 0.28 };
+// ---------- characters ----------
+let chars = [], shots = [], zones = [], state = 'play', tEnd = 0, stats;
+function mk(cls, team, x, L, name) {
+  const c = { cls, team, x, px: x, vx: 0, y: 0, vy: 0, f: team ? -1 : 1, lv: L, name, hp: (cls === 'fighter' ? TUNE.hpF : TUNE.hpA) * L.hp,
+    pose: { ...POSE_GUARD }, atk: null, blockH: null, blockT: 0, holdT: 0, guardBroken: 0, gbDir: '', stun: 0, down: false, hurtT: 0, foe: null,
+    think: 0.3 + Math.random() * 0.5, phase: Math.random() * 6, run: 0, react: null, seen: null, queue: [], held: 0, trail: [],
+    slowT: 0, duckT: 0, dodgeT: 0, dodgeDir: 0, airT: 0, load: null, cd: 0.4 + Math.random() * 0.6, waitT: 0, stuck: 0, shown: new Set() };
+  c.maxHp = c.hp;
+  if (cls === 'fighter') c.kit = rollFighterKit(L); else c.arrows = rollArrows(L);
+  return c;
+}
+function reset() {
+  const R = () => { const r = Math.random(); return LEVELS[r < 0.6 ? 0 : r < 0.9 ? 1 : 2]; };   // enemy levels: mostly LV1, some LV2, rarely LV3 (your side is LV3)
+  chars = [mk('fighter', 0, 3, LEVELS[2], 'fighter'), mk('archer', 0, 0.5, LEVELS[2], 'archer'),
+    mk('fighter', 1, 33.5 + Math.random(), R()), mk('fighter', 1, 35 + Math.random(), R()), mk('archer', 1, 38.6, R()), mk('archer', 1, 39.6, R())];
+  chars[0].kit = new Set(Object.keys(TIER)); chars[1].arrows = { plain: 99, web: 3, heavy: 3, volley: 3, tornado: 2 };   // your side: full kit
+  shots = []; zones = []; fx = []; state = 'play'; tEnd = now;
+  stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
+}
+const foesOf = c => chars.filter(o => o.team !== c.team && !o.down);
+const mates = c => chars.filter(o => o.team === c.team && o !== c && !o.down);
+const topOf = c => c.y + (c.duckT > 0 ? 1.05 : c.dodgeT > 0 ? 0.9 : 1.85);
+function say(who, n, col) { stats.events[n] = (stats.events[n] || 0) + 1; fx.push({ x: who.x, y: who.y + 2.4, t: 0, life: 1.0, n, col: col || '#ff9a5a' }); }
+function hurt(who, dmg, label, src) {
+  if (who.down) return;
+  if (who.dodgeT > 0) { say(who, 'MISS', '#dfe6f0'); return; }
+  dmg = Math.round(dmg); who.hp -= dmg; who.hurtT = 0.3; stats.hits++;
+  if (src) { const key = (who.team ? 'enemy ' : 'our ') + who.cls + ' <- ' + (src.cls || 'zone'); stats.dmg = stats.dmg || {}; stats.dmg[key] = (stats.dmg[key] || 0) + dmg; }
+  if (who.hp - 0 <= 0 && !who.down) { stats.deaths = stats.deaths || []; stats.deaths.push((who.team ? 'E-' : 'O-') + who.cls + '@' + now.toFixed(1)); }
+  if (src && src.team === who.team && src !== who) { stats.ff++; stats.ffBy = stats.ffBy || {}; stats.ffBy[label || 'arrow'] = (stats.ffBy[label || 'arrow'] || 0) + 1; label = 'FRIENDLY FIRE -' + dmg; }
+  fx.push({ x: who.x, y: who.y + 2.1, t: 0, life: 0.8, n: label || '-' + dmg, col: who.team === 0 ? '#7ad7ff' : '#ff6b5a' });
+  if (who.cls === 'archer' && who.load && dmg >= 8) who.load.t = 0;   // hit while drawing: start the draw again
+  if (who.hp <= 0) { who.down = true; who.atk = null; who.foe = null; who.load = null; for (const o of chars) if (o.foe === who) o.foe = null; }
+}
+// ---------- fighter: the Fighter Lab moves ----------
+function fStart(e, kind, h) {
+  let A = ATTACKS[kind], from = 0;
+  if (h !== undefined && LEVEL_KINDS.has(kind)) A = atHeight(A, h, kind);
+  if (A.fromHeld) { const P = { ...e.pose }; from = P.step || 0; A = { ...A, keys: [[0, P], ...A.keys.slice(1)] }; }
+  e.blockH = null; e.blockT = 0; e.react = null; e.held = 0;
+  const perfect = Math.random() < PERFECT[clamp(e.lv.lv - (TIER[kind] || 1), 0, 2)];
+  e.atk = { kind, A, t: 0, T: A.time / e.lv.spd * (perfect ? 0.82 : 1), stepDone: from, done1: false, done2: false, perfect };
+  stats.moves[kind] = (stats.moves[kind] || 0) + 1;
+}
+function landHit(e, a) {
+  const o = e.foe; if (!o || o.down) return false;
+  const A = a.A, d = (o.x - e.x) * e.f, reach = A.shield ? 1.05 : A.pommel ? 1.0 : A.stab ? 1.75 : 1.6;
+  if (d < -0.2 || d > reach || o.y > 1.2) return false;
+  const guard = o.cls === 'fighter' && o.blockH !== null && !o.atk && o.f === -e.f;
+  if (guard) {
+    if (A.breaks) { o.blockH = null; o.blockT = 0; o.guardBroken = 1.5; o.gbDir = A.breaks; say(o, A.breaks === 'down' ? 'GUARD DOWN!' : 'GUARD UP!'); return true; }
+    if (A.shield) { o.x += e.f * 0.45; say(o, 'SHOVED', '#dfe6f0'); return true; }
+    if (Math.abs(o.blockH - A.aim) < 0.45) { say(o, 'BLOCKED', '#dfe6f0'); if (!A.holdEnd) { e.atk = null; e.stun = 0.3; e.x -= e.f * 0.15; e.queue = []; } return true; }
+  }
+  if (A.shield) { o.x += e.f * 0.6; o.stun = 0.8; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; if (o.load) o.load.t = 0; hurt(o, 3, 'DAZED', e); stats.bash++; return true; }
+  let dmg = TUNE.meleeDmg * (A.mul || 1) * e.lv.dmg;
+  if (o.guardBroken > 0) dmg *= 1.5;
+  if (A.aim === 1) dmg *= 1.15;
+  if (a.perfect) dmg *= 1.3;
+  if (o.cls !== 'fighter') dmg *= 1.4;   // devastating up close against archers
+  hurt(o, dmg, null, e);
+  if (!o.down) { o.atk = null; o.stun = Math.max(o.stun, 0.22); o.blockH = null; o.queue = []; o.held = 0; }
+  return true;
+}
+function physics(c, dt) {   // jumps, dodge rolls, tornado lifts
+  if (c.airT > 0) { c.airT -= dt; c.y = Math.max(0, Math.sin(Math.PI * (1 - c.airT / 1.1)) * 1.4); c.stun = Math.max(c.stun, 0.15); if (Math.random() < dt * 6) c.f = -c.f; if (c.airT <= 0) { c.y = 0; c.f = c.team ? -1 : 1; } return; }
+  if (c.y > 0 || c.vy > 0) { c.vy -= 14 * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; } }
+  if (c.dodgeT > 0) { c.dodgeT -= dt; c.x += c.dodgeDir * 8 * dt; }
+  c.duckT = Math.max(0, c.duckT - dt); c.slowT = Math.max(0, c.slowT - dt);
+  c.x = clamp(c.x, -1, 41);
+}
+function updFighter(c, dt) {
+  c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.guardBroken = Math.max(0, c.guardBroken - dt);
+  physics(c, dt); if (c.airT > 0) { c.pose = { ...POSE_GUARD, lean: -20, crouch: 0.1 }; return; }
+  const foes = foesOf(c);
+  if (c.foe && (c.foe.down || Math.abs(c.foe.x - c.x) > 2.4)) c.foe = null;
+  if (!c.foe) for (const t of foes.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))) if (Math.abs(t.x - c.x) < 2.0) {
+    const busy = chars.filter(o => o.foe === t && !o.down && o.cls === 'fighter').length;
+    if (t.cls !== 'fighter' || busy < 2) { c.foe = t; break; }
+  }
+  const o = c.foe, dist = o ? Math.abs(o.x - c.x) : 99;
+  // run at the nearest enemy (an enemy fighter in the way first); slowed by a web
+  const tgt = o || foes.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+  if (tgt && !c.atk && c.dodgeT <= 0 && c.airT <= 0 && c.y === 0) c.f = Math.sign(tgt.x - c.x) || c.f;
+  const sp = c.slowT > 0 ? 0.2 : 1;
+  let mv = 0;
+  if (c.stun > 0 || c.atk || c.dodgeT > 0) mv = 0;
+  else if (!o && tgt) mv = c.f * TUNE.runF * c.lv.spd * (c.duckT > 0 ? 0.45 : 1);
+  else if (o && dist > 1.45) mv = c.f * TUNE.walk;
+  else if (o && dist < 0.8) mv = -c.f * TUNE.walk * 0.7;
+  if (c.blockH !== null) mv *= 0.4;
+  mv *= sp; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+  if (c.atk) {
+    const a = c.atk, A = a.A; a.t += dt; const u = Math.min(1, a.t / a.T);
+    c.pose = poseAt(A, u);
+    const st = c.pose.step || 0; c.x += (st - a.stepDone) * c.f * 0.9; a.stepDone = st;
+    if (!a.done1 && u >= A.hit[0]) { if (u > A.hit[1] || landHit(c, a)) a.done1 = true; }
+    if (c.atk && A.hit2 && !a.done2 && u >= A.hit2[0]) { if (u > A.hit2[1] || landHit(c, a)) a.done2 = true; }
+    if (c.atk && u >= 1) { c.atk = null; c.held = A.holdEnd ? 0.25 + Math.random() * 0.25 : c.queue.length ? 0.04 : 0; }
+  } else if (c.stun > 0) c.pose = { ...POSE_GUARD, sh: 8, el: 55, w: 140, lean: -16, crouch: 0.1, s1: 20, s2: 70 };
+  else if (c.guardBroken > 0) c.pose = { ...POSE_GUARD, lean: -10, crouch: 0.06, ...(c.gbDir === 'down' ? { s1: 5, s2: 15 } : { s1: 175, s2: 190 }) };
+  else if (c.dodgeT > 0) c.pose = { ...POSE_GUARD, crouch: 0.5, lean: 45, s1: 60, s2: 120 };
+  else if (c.duckT > 0) c.pose = { ...blockBody(0), crouch: 0.5, lean: 30 };
+  else if (c.held > 0) { c.held -= dt; if (c.held <= 0) { c.held = 0; const q = c.queue.shift(); if (q) fStart(c, q.k, q.h); } }
+  else if (c.blockH !== null) { c.blockT += dt; if (!(o && (o.atk || o.held > 0))) c.holdT -= dt; c.pose = blockBody(c.blockH); if (c.holdT <= 0) { c.blockH = null; c.blockT = 0; } }
+  else c.pose = { ...POSE_GUARD };
+  if (c.y > 0) c.pose = { ...c.pose, crouch: 0.25, lean: 15 };
+  dodgeArrows(c);
+  if (o && c.stun <= 0 && o.cls === 'fighter') duelAI(c, o, dist, dt);
+  else if (o && c.stun <= 0 && !c.atk && c.held <= 0) { c.think -= dt; if (c.think <= 0 && dist < 1.6) { c.think = 0.35 + Math.random() * 0.35; const h = pick([1, 0, -1]); const k = pick(['slash', 'chop', 'thrust', 'leg', 'backhand', 'rdiag'].filter(m => c.kit.has(m))); fStart(c, k, LEVEL_KINDS.has(k) ? h : undefined); } }
+}
+// the fighter sees an arrow coming: duck it, jump it, roll under it toward them, or take it on the shield
+function dodgeArrows(c) {
+  if (c.stun > 0 || c.atk || c.y > 0 || c.dodgeT > 0 || c.guardBroken > 0) return;
+  for (const s of shots) {
+    if (!s.live || s.team === c.team || s.seen.has(c)) continue;
+    const dx = c.x - s.x; if (Math.sign(dx) !== Math.sign(s.vx) || Math.abs(dx) > 10) continue;
+    const t = Math.abs(dx / s.vx); if (t > 0.5) continue;
+    s.seen.add(c);
+    const yAt = s.y + s.vy * t - 0.5 * s.g * t * t;
+    if (yAt < -0.1 || yAt > 2.0) continue;
+    if (Math.random() > 0.25 + 0.4 * c.lv.skill) continue;   // didn't see it in time
+    const r = Math.random(), slowed = c.slowT > 0;
+    if (SHOT[s.k].zone && !slowed) { c.dodgeT = 0.35; c.dodgeDir = c.f; stats.dodges++; say(c, 'ROLL', '#dfe6f0'); }
+    else if (yAt > 1.0 && r < 0.55) { c.duckT = 0.45; stats.ducks++; }
+    else if (yAt < 0.85 && !slowed) { c.vy = 5.6; c.y = 0.01; stats.jumps++; }
+    else if (r < 0.8) { c.blockH = yAt > 1.45 ? 1 : yAt < 0.85 ? -1 : 0; c.holdT = 0.45; c.blockT = 0; }
+    else if (!slowed) { c.dodgeT = 0.35; c.dodgeDir = c.f; stats.dodges++; say(c, 'ROLL', '#dfe6f0'); }
+    return;
+  }
+}
+// duel AI (fighter v fighter): same as you — block at the height it sees, guard-breakers on a held shield, punish open guards
+function duelAI(e, o, dist, dt) {
+  const sk = e.lv.skill;
+  const swinger = foesOf(e).filter(p => p.cls === 'fighter' && p.atk && Math.abs(p.x - e.x) < 2 && p.atk !== e.seen).sort((p, q) => q.atk.t - p.atk.t)[0];   // defend against whoever is swinging, not just your own foe
+  if (swinger) { const o = swinger; if (Math.sign(o.x - e.x) && !e.atk) e.f = Math.sign(o.x - e.x); e.seen = o.atk; if (!e.atk && e.guardBroken <= 0 && Math.random() < Math.min(0.85, 0.5 * sk) * (o.atk.perfect ? 0.5 : 1)) e.react = { t: 0.1 + Math.random() * 0.12 / sk, h: o.atk.A.breaks ? (e.blockH ?? 0) : o.atk.A.aim }; }
+  if (e.react) { e.react.t -= dt; if (e.react.t <= 0) { if (!e.atk && e.guardBroken <= 0) { e.blockH = e.react.h; e.holdT = 0.45 + Math.random() * 0.3; e.blockT = 0; } e.react = null; } }
+  if (e.atk || e.held > 0 || e.guardBroken > 0) return;
+  e.think -= dt; if (e.think > 0 || dist > 1.6) return;
+  e.think = 0.45 + Math.random() * 0.5 / sk;
+  if ((o.atk || o.held > 0) && e.blockH !== null) return;
+  const r = Math.random();
+  if (o.guardBroken > 0) { fStart(e, o.gbDir === 'down' ? 'chop' : 'leg'); return; }
+  if (e.kit.has('bhOut') && o.blockH !== null && o.blockT > 0.3 && r < 0.6 * sk) { fStart(e, 'bhOut'); e.queue = [{ k: pick(['dropcut', 'liftcut']) }]; return; }
+  if (r < 0.16) { e.blockH = pick([-1, 0, 1]); e.holdT = 0.8 + Math.random() * 0.6; e.blockT = 0; return; }
+  if (e.kit.has('bash') && dist < 1.05 && r < 0.32) { fStart(e, 'bash'); return; }
+  const open = o.blockH !== null && Math.random() < 0.5 * sk ? [-1, 0, 1].filter(h => Math.abs(h - o.blockH) > 0.5) : [-1, 0, 1];
+  const h = pick(open), BY_H = { 1: ['chop', 'rdiag', 'backhand', 'slash', 'thrust', 'pommel'], 0: ['slash', 'thrust', 'back', 'backhand', 'pommel'], '-1': ['leg', 'diag', 'rise', 'slash', 'thrust', 'draw'] };
+  const k = pick(BY_H[h].filter(m => e.kit.has(m)));
+  fStart(e, k, LEVEL_KINDS.has(k) ? h : undefined);
+  if (k === 'slash' && e.kit.has('back') && Math.random() < 0.35) e.queue = [{ k: 'back', h }];
+}
+// ---------- archer ----------
+const BOW = c => ({ x: c.x + c.f * 0.3, y: c.y + 1.35 });
+function aimAt(c, tg, k, high) {   // solve the bow angle to land on where the target will be
+  const sh = SHOT[k], b = BOW(c), v = sh.spd * (c.load && c.load.perfect ? 1.08 : 1);
+  let tx = tg.x; let res = null;
+  for (let i = 0; i < 3; i++) {
+    const dx = tx - b.x, dy = tg.y + 1.15 - b.y, g = sh.g, ax = Math.abs(dx);
+    const disc = v ** 4 - g * (g * ax * ax + 2 * dy * v * v); if (disc < 0) return null;
+    const th = Math.atan((v * v + (high ? 1 : -1) * Math.sqrt(disc)) / (g * ax));
+    const t = ax / (v * Math.cos(th));
+    const err = (1 - c.lv.skill * 0.5) * 0.5 * (Math.random() - 0.5);
+    tx = tg.x + tg.vx * t * (0.6 + 0.3 * c.lv.skill) + err;
+    res = { x: Math.sign(dx) * v * Math.cos(th), y: v * Math.sin(th), t };
+  }
+  return res;
+}
+function predict(c, v, k) {   // who the shot would hit first
+  const sh = SHOT[k], b = BOW(c); let x = b.x, y = b.y, vx = v.x, vy = v.y;
+  for (let i = 0; i < 200; i++) {
+    const h = 0.02; vy -= sh.g * h; x += vx * h; y += vy * h;
+    for (const o of chars) if (!o.down && o !== c && Math.abs(x - o.x) < (o.team === c.team ? 0.6 : TUNE.arrowR) && y > o.y - 0.1 && y < topOf(o) + 0.15) return { who: o, x, y };
+    if (y <= 0) return { who: null, x, y: 0 };
+  }
+  return { who: null, x, y };
+}
+function pickArrow(c, foes) {
+  const has = k => (c.arrows[k] || 0) > 0;
+  const rushers = foes.filter(o => o.cls === 'fighter' && !o.foe && Math.abs(o.x - c.x) > 4);
+  const near = Math.min(...foes.map(o => Math.abs(o.x - c.x)));
+  const bunch = foes.find(o => foes.filter(p => Math.abs(p.x - o.x) < 1.4).length >= 2);
+  if (has('tornado') && bunch && (near < 6 || Math.random() < 0.3)) return 'tornado';
+  if (has('web') && rushers.some(o => o.slowT <= 0 && Math.abs(o.x - c.x) > 7) && Math.random() < 0.7) return 'web';
+  if (has('volley') && rushers.length && Math.random() < 0.4) return 'volley';
+  if (has('heavy') && foes.some(o => o.foe) && Math.random() < 0.35) return 'heavy';
+  return 'plain';
+}
+function chooseTarget(c, foes, k) {
+  if (k === 'tornado') { const b = foes.find(o => foes.filter(p => Math.abs(p.x - o.x) < 1.4).length >= 2); if (b) return b; }
+  const rush = foes.filter(o => o.cls === 'fighter' && !o.foe).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x));
+  if (rush.length && (k === 'web' || k === 'volley' || k === 'plain')) return rush.find(o => k !== 'web' || o.slowT <= 0) || rush[0];
+  return foes.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+}
+function fire(c, k, v) {
+  const sh = SHOT[k], b = BOW(c), n = sh.n || 1, perfect = c.load && c.load.perfect;
+  for (let i = 0; i < n; i++) {
+    const a = (i - (n - 1) / 2) * 0.05, ca = Math.cos(a), sa = Math.sin(a);
+    shots.push({ k, x: b.x, y: b.y, vx: v.x * ca - v.y * sa, vy: v.x * sa + v.y * ca, g: sh.g, team: c.team, owner: c, live: true, t: 0, seen: new Set(), perfect });
+  }
+  if (k !== 'plain') { c.arrows[k]--; if (!c.shown.has(k)) { c.shown.add(k); say(c, k.toUpperCase() + '!', c.team ? '#ff9a5a' : '#7ad7ff'); } }
+  stats.arrows[k] = (stats.arrows[k] || 0) + 1;
+  c.aimV = v; c.shotT = 0.25; c.recover = 0.35;
+}
+function updArcher(c, dt) {
+  c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.cd = Math.max(0, c.cd - dt); c.shotT = Math.max(0, (c.shotT || 0) - dt);
+  physics(c, dt); if (c.airT > 0 || c.stun > 0) { c.run = 0; return; }
+  const foes = foesOf(c); if (!foes.length) return;
+  const near = foes.slice().sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0], nd = Math.abs(near.x - c.x);
+  c.f = Math.sign(near.x - c.x) || c.f;
+  // weak up close: bow bash, or back away
+  if (nd < 1.15 && c.cd <= 0) { near.x += c.f * 0.6; near.stun = Math.max(near.stun || 0, 0.4); near.atk = null; hurt(near, 4, 'BOW BASH', c); c.cd = 1.6; stats.bash++; }
+  const edge = c.team ? 40.5 : -0.5, room = Math.abs(edge - c.x) > 0.4;
+  const mv = nd < 3.2 && room ? -c.f * 2.4 : 0; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+  // draw and loose
+  if (c.recover > 0) { c.recover -= dt; return; }
+  if (!c.load) { const k = pickArrow(c, foes); c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd, perfect: Math.random() < PERFECT[clamp(c.lv.lv - ARROWS[k].t, 0, 2)] }; c.waitT = 0; }
+  const L = c.load; L.t += dt; if (L.t < L.T) return;
+  const first = chooseTarget(c, foes, L.k); if (!first) return;
+  const tangled = o => mates(c).some(m => Math.abs(m.x - o.x) < 1.0);   // right on top of one of yours: too risky
+  const order = [first, ...foes.filter(o => o !== first).sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))].filter(o => L.k === 'tornado' || !tangled(o));
+  let v = null, P = null, tgt = null;
+  for (const tg of order) {   // first clear shot: low, or lobbed over your own fighter
+    for (const high of mates(c).some(m => Math.abs(m.x - tg.x) < 1.8) ? [true] : [false, true]) {   // near your own fighter: only a lob, dropping down on them
+     { const w = aimAt(c, tg, L.k, high), Q = w && predict(c, w, L.k); if (w && !(Q.who && Q.who.team === c.team)) { v = w; P = Q; tgt = tg; break; } } }
+    if (v) break;
+    if (L.k === 'tornado' || L.k === 'web') break;   // these only make sense on the chosen target
+  }
+  if (!v) {   // a friend is in the way of every shot: hold — or take the risk when it's desperate
+    c.waitT += dt; c.aimV = aimAt(c, first, L.k, false) || c.aimV;
+    const desperate = nd < 6 && (L.k === 'tornado' || c.waitT > 2.5);
+    if (!desperate) return;
+    v = c.aimV; if (!v) return;
+    if (!c.shown.has('risk')) { c.shown.add('risk'); say(c, 'RISKY SHOT!', '#ffd27a'); }
+  }
+  c.aimV = v;
+  fire(c, L.k, v); c.load = null;
+}
+// ---------- arrows in flight ----------
+function updShots(dt) {
+  for (const s of shots) {
+    if (!s.live) continue;
+    const steps = 4;
+    for (let i = 0; i < steps && s.live; i++) {
+      const h = dt / steps; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.t += h;
+      for (const o of chars) {
+        if (o.down || o === s.owner || Math.abs(s.x - o.x) > TUNE.arrowR || s.y < o.y || s.y > topOf(o)) continue;
+        if (o.dodgeT > 0) continue;
+        s.live = false;
+        // a shield up at the right height, facing the arrow, stops it
+        if (o.cls === 'fighter' && o.blockH !== null && Math.sign(s.vx) === -o.f) {
+          const rel = s.y - o.y, okH = o.blockH === 1 ? rel > 1.3 : o.blockH === -1 ? rel < 1.0 : rel > 0.7 && rel < 1.75;
+          if (okH && s.k !== 'tornado') { say(o, 'SHIELD', '#dfe6f0'); stats.shieldStops++; break; }
+        }
+        hitBy(o, s); break;
+      }
+      if (s.live && s.y <= 0) { s.live = false; s.ground = true; s.y = 0; s.gt = now; if (SHOT[s.k].zone) zones.push({ k: 'tornado', x: s.x, t: 0, T: 1.2, team: s.team, owner: s.owner, caught: new Set() }); }
+    }
+  }
+  shots = shots.filter(s => s.live || (s.ground && now - s.gt < 3));
+}
+function hitBy(o, s) {
+  const sh = SHOT[s.k]; let dmg = sh.dmg * s.owner.lv.dmg * (s.perfect ? 1.3 : 1);
+  hurt(o, dmg, s.perfect ? 'PERFECT -' + Math.round(dmg) : null, s.owner);
+  if (sh.slow && !o.down) { o.slowT = sh.slow * (s.perfect ? 1.3 : 1); say(o, 'WEBBED', '#ffffff'); }
+  if (sh.push && !o.down) { o.x += Math.sign(s.vx) * sh.push; o.stun = Math.max(o.stun, 0.35); o.atk = null; }
+  if (sh.zone) zones.push({ k: 'tornado', x: o.x, t: 0, T: 1.2, team: s.team, owner: s.owner, caught: new Set() });
+  if (!o.down && s.k !== 'tornado') o.stuck = Math.min(4, (o.stuck || 0) + 1);
+}
+function updZones(dt) {
+  for (const z of zones) {
+    z.t += dt;
+    if (z.k === 'tornado') for (const o of chars) if (!o.down && !z.caught.has(o) && Math.abs(o.x - z.x) < 1.5 && z.t < z.T) {   // everyone near it — your own side too
+      z.caught.add(o); o.airT = 1.1; o.atk = null; o.blockH = null; o.load = null; o.queue = []; hurt(o, SHOT.tornado.dmg * 2, 'TORNADO', z.owner);
+    }
+  }
+  zones = zones.filter(z => z.t < z.T + 0.4);
+}
+function update(dt) {
+  now += dt;
+  if (state !== 'play') { if (now - tEnd > 3) reset(); return; }
+  for (const c of chars) { c.px = c.x; }
+  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? updFighter : updArcher)(c, dt);
+  for (const c of chars) c.vx = lerp(c.vx, (c.x - c.px) / Math.max(dt, 1e-3), 0.2);
+  updShots(dt); updZones(dt);
+  for (const p of fx) p.t += dt; fx = fx.filter(p => p.t < p.life);
+  if (!foesOf(chars[0]).length && !foesOf(chars[1]).length) { state = 'win'; tEnd = now; }
+  else if (!chars.some(c => c.team === 0 && !c.down)) { state = 'lose'; tEnd = now; }
+}
+// ---------- drawing ----------
+function rigF(e) {
+  const f = e.f, p = e.pose, run = clamp(e.run / 6.5, 0, 1), ph = e.phase;
+  const bob = run * Math.abs(Math.sin(ph)) * 0.05;
+  const hip = { x: e.x, y: 0.95 - (p.crouch || 0) - run * 0.06 + bob + e.y };
+  const lean = (p.lean || 0) + run * 12, up = dirv(180 - lean, f);
+  const neck = { x: hip.x + up.x * 0.55, y: hip.y + up.y * 0.55 }, head = { x: neck.x + up.x * 0.16, y: neck.y + up.y * 0.16 }, sh = { x: hip.x + up.x * 0.5, y: hip.y + up.y * 0.5 };
+  const sw = Math.sin(ph), st = p.step || 0, air = e.y > 0.02;
+  let hf = 14 + run * 38 * sw + st * 30, hb = -12 - run * 38 * sw - st * 18;
+  let kf = hf - 6 - run * 40 * Math.max(0, -sw) - (air ? 50 : 0), kb = hb - 14 - run * 55 * Math.max(0, sw) - (air ? 40 : 0);
+  if (air) { hf += 30; hb += 10; }
+  const leg = (h, k) => { const kn = { x: hip.x + dirv(h, f).x * 0.45, y: hip.y + dirv(h, f).y * 0.45 }; return [kn, { x: kn.x + dirv(k, f).x * 0.43, y: kn.y + dirv(k, f).y * 0.43 }]; };
+  let [knF, anF] = leg(hf, kf), [knB, anB] = leg(hb, kb);
+  if (!air) {
+    const lift = Math.min(anF.y, anB.y) - 0.06; if (lift > 0) for (const q of [hip, neck, head, sh, knF, anF, knB, anB]) q.y -= lift;
+    if (anF.y < 0.06) { anF = { x: anF.x, y: 0.06 }; knF = ikKnee(hip, anF, 0.45, 0.43, f); }
+    if (anB.y < 0.06) { anB = { x: anB.x, y: 0.06 }; knB = ikKnee(hip, anB, 0.45, 0.43, f); }
+  }
+  const el = { x: sh.x + dirv(p.sh, f).x * 0.28, y: sh.y + dirv(p.sh, f).y * 0.28 };
+  const hand = { x: el.x + dirv(p.el, f).x * 0.27, y: el.y + dirv(p.el, f).y * 0.27 };
+  const wd = dirv(p.w, f), bl = clamp(p.bl ?? 1, 0.15, 1), L = 0.95, G = 0.12;
+  const pommel = { x: hand.x - wd.x * G * bl, y: hand.y - wd.y * G * bl };
+  const tip = { x: hand.x + wd.x * (L - G) * bl, y: hand.y + wd.y * (L - G) * bl };
+  const hiltBlade = { x: hand.x + wd.x * 0.1 * bl, y: hand.y + wd.y * 0.1 * bl };
+  const s1 = p.s1 ?? 45, s2 = p.s2 ?? 105, sh2 = { x: sh.x - f * 0.04, y: sh.y };
+  const el2 = { x: sh2.x + dirv(s1, f).x * 0.28, y: sh2.y + dirv(s1, f).y * 0.28 }, hand2 = { x: el2.x + dirv(s2, f).x * 0.27, y: el2.y + dirv(s2, f).y * 0.27 };
+  const sd = dirv(s2 + 90, f), shC = { x: hand2.x + dirv(s2, f).x * 0.03, y: hand2.y + dirv(s2, f).y * 0.03 };
+  return { hip, neck, head, sh, el, hand, sh2, el2, hand2, knF, anF, knB, anB, pommel, tip, hiltBlade, wd, shC, sd };
+}
+const COL = [['#7ab8ff', '#4f7bb0'], ['#ff6b5a', '#a8483e']];
+function down(c, col) { line({ x: c.x - 0.8, y: 0.1 }, { x: c.x + 0.8, y: 0.1 }, 0.16 * S, col); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(c.x + 0.95 * c.f), SY(0.12), 0.12 * S, 0, 7); ctx.fill(); }
+function webbed(c) { if (c.slowT <= 0) return; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; for (let i = 0; i < 6; i++) { const a = i * 1.05 + now * 0.3; ctx.beginPath(); ctx.moveTo(SX(c.x + Math.cos(a) * 0.45), SY(c.y + 0.5 + Math.sin(a) * 0.45)); ctx.lineTo(SX(c.x - Math.cos(a) * 0.45), SY(c.y + 0.5 - Math.sin(a) * 0.45)); ctx.stroke(); } }
+function tagBar(c, col) {
+  const bx = SX(c.x), by = SY(c.y + 2.2);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx - 24, by, 48, 6); ctx.fillStyle = col; ctx.fillRect(bx - 24, by, 48 * clamp(c.hp / c.maxHp, 0, 1), 6);
+  const tag = c.guardBroken > 0 ? (c.gbDir === 'down' ? 'GUARD DOWN' : 'GUARD UP') : c.stun > 0.35 && c.airT <= 0 ? 'DAZED' : c.team ? c.lv.n : '';
+  if (tag) { ctx.fillStyle = tag.startsWith('LV') ? ['#a79fbd', '#f6eedf', '#ffd27a'][c.lv.lv - 1] : '#ff9a5a'; ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(tag, bx, by - 5); }
+}
+function drawFighter(c) {
+  const [col, back] = COL[c.team]; if (c.down) return down(c, col);
+  const r = rigF(c), ink = c.hurtT > 0 ? '#ffffff' : col, T = 0.09 * S, f = c.f;
+  if (c.dodgeT > 0) ctx.globalAlpha = 0.55;
+  line(r.hip, r.knB, T, back); line(r.knB, r.anB, T * 0.8, back); line(r.anB, { x: r.anB.x + f * 0.13, y: r.anB.y }, T * 0.6, back);
+  line(r.sh2, r.el2, T * 0.75, back); line(r.el2, r.hand2, T * 0.7, back);
+  line(r.hip, r.neck, 0.2 * S, ink);
+  line(r.hip, r.knF, T, ink); line(r.knF, r.anF, T * 0.8, ink); line(r.anF, { x: r.anF.x + f * 0.13, y: r.anF.y }, T * 0.6, ink);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(SX(r.head.x), SY(r.head.y), 0.12 * S, 0, 7); ctx.fill();
+  ctx.fillStyle = '#141022'; ctx.beginPath(); ctx.arc(SX(r.head.x + f * 0.05), SY(r.head.y + 0.02), 0.022 * S, 0, 7); ctx.fill();
+  for (let i = 0; i < (c.stuck || 0); i++) line({ x: c.x + f * 0.05, y: c.y + 1.1 + i * 0.12 }, { x: c.x - f * 0.35, y: c.y + 1.25 + i * 0.12 }, 0.025 * S, '#c8a060');
+  const a = Math.atan2(-r.sd.y, r.sd.x);
+  ctx.save(); ctx.translate(SX(r.shC.x), SY(r.shC.y)); ctx.rotate(a); ctx.fillStyle = '#7a4f2e'; ctx.strokeStyle = '#c9ced8'; ctx.lineWidth = Math.max(2, 0.03 * S);
+  ctx.beginPath(); ctx.ellipse(0, 0, 0.32 * S, 0.11 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  if (c.atk) { const A = c.atk.A, u = c.atk.t / c.atk.T; if ((u > A.hit[0] - 0.05 && u < A.hit[1] + 0.05) || (A.hit2 && u > A.hit2[0] - 0.05 && u < A.hit2[1] + 0.05)) { if (c.trailT !== now) { c.trail.push({ a: { ...r.hiltBlade }, b: { ...r.tip }, t: now }); c.trailT = now; } } }
+  c.trail = c.trail.filter(q => now - q.t < 0.09);
+  if (c.trail.length > 1) { ctx.fillStyle = 'rgba(255,240,210,.25)'; ctx.beginPath(); ctx.moveTo(SX(c.trail[0].a.x), SY(c.trail[0].a.y)); for (const q of c.trail) ctx.lineTo(SX(q.b.x), SY(q.b.y)); for (let i = c.trail.length - 1; i >= 0; i--) ctx.lineTo(SX(c.trail[i].a.x), SY(c.trail[i].a.y)); ctx.fill(); }
+  const nx = -r.wd.y, ny = r.wd.x;
+  line(r.pommel, r.hand, 0.045 * S, '#7a5534');
+  line({ x: r.hand.x + nx * 0.09, y: r.hand.y + ny * 0.09 }, { x: r.hand.x - nx * 0.09, y: r.hand.y - ny * 0.09 }, 0.035 * S, '#ffd27a');
+  if (c.atk && c.atk.perfect) { ctx.save(); ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 18; line(r.hiltBlade, r.tip, 0.05 * S, '#fff6c8'); ctx.restore(); } else line(r.hiltBlade, r.tip, 0.05 * S, '#dfe6f0');
+  line(r.sh, r.el, T * 0.8, ink); line(r.el, r.hand, T * 0.75, ink);
+  ctx.globalAlpha = 1; webbed(c); tagBar(c, col);
+}
+function drawArcher(c) {
+  const [col, back] = COL[c.team]; if (c.down) return down(c, col);
+  const x = c.x, y = c.y, f = c.f, ink = c.hurtT > 0 ? '#fff' : col, run = clamp(c.run / 3, 0, 1), s = Math.sin(c.phase) * run;
+  line({ x, y: y + 0.95 }, { x: x + s * 0.3 - f * 0.12, y: y + 0.5 }, 0.08 * S, back); line({ x: x + s * 0.3 - f * 0.12, y: y + 0.5 }, { x: x + s * 0.4 - f * 0.15, y: y + 0.06 }, 0.07 * S, back);
+  line({ x, y: y + 0.95 }, { x: x - s * 0.3 + f * 0.12, y: y + 0.5 }, 0.08 * S, ink); line({ x: x - s * 0.3 + f * 0.12, y: y + 0.5 }, { x: x - s * 0.4 + f * 0.18, y: y + 0.06 }, 0.07 * S, ink);
+  line({ x, y: y + 0.95 }, { x, y: y + 1.5 }, 0.17 * S, ink);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(SX(x + f * 0.03), SY(y + 1.68), 0.13 * S, 0, 7); ctx.fill();
+  const b = BOW(c), v = c.aimV, ang = v ? Math.atan2(v.y, v.x * f) : 0.25, L = c.load, ready = L && L.t >= L.T;
+  const bx = b.x - f * 0.1 * Math.cos(ang), by = b.y - 0.1 * Math.sin(ang);
+  ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 0.04 * S; ctx.beginPath();
+  if (f > 0) ctx.arc(SX(bx), SY(by), 0.45 * S, -ang - 1.2, -ang + 1.2); else ctx.arc(SX(bx), SY(by), 0.45 * S, Math.PI + ang - 1.2, Math.PI + ang + 1.2); ctx.stroke();
+  line({ x, y: y + 1.42 }, b, 0.06 * S, ink);
+  if (L) {   // the arrow on the string, glowing by type while it loads
+    const k = L.k, p = clamp(L.t / L.T, 0, 1), dx = f * Math.cos(ang), dy = Math.sin(ang), pull = 0.15 + 0.3 * p;
+    if (k !== 'plain' || p > 0.5) { ctx.save(); if (k !== 'plain') { ctx.shadowColor = SHOT[k].col; ctx.shadowBlur = ready ? 16 : 8; } line({ x: b.x - dx * pull, y: b.y - dy * pull }, { x: b.x - dx * pull + dx * 0.7, y: b.y - dy * pull + dy * 0.7 }, 0.03 * S, SHOT[k].col); ctx.restore(); }
+  }
+  webbed(c); tagBar(c, col);
+}
+function drawShot(s) {
+  const sp = Math.hypot(s.vx, s.vy) || 1, L = 0.55, w = SHOT[s.k].w || 1;
+  const tail = s.ground ? { x: s.x - Math.sign(s.vx) * 0.35, y: 0.3 } : { x: s.x - s.vx / sp * L, y: s.y - s.vy / sp * L };
+  if (s.k === 'web' && !s.ground) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(SX(s.x), SY(s.y), 0.18 * S, 0, 7); ctx.fill(); }
+  if (s.k === 'tornado' && !s.ground) { ctx.save(); ctx.shadowColor = '#7fe0d0'; ctx.shadowBlur = 12; }
+  line(tail, s, Math.max(2, 0.03 * S * w), SHOT[s.k].col);
+  if (s.k === 'tornado' && !s.ground) ctx.restore();
+}
+function drawZone(z) {
+  const a = 1 - clamp((z.t - z.T) / 0.4, 0, 1);
+  ctx.strokeStyle = `rgba(127,224,208,${0.75 * a})`; ctx.lineWidth = 2.5;
+  for (let i = 0; i < 7; i++) { const yy = i * 0.38, w = 0.25 + i * 0.2, o = Math.sin(now * 9 + i) * 0.15; ctx.beginPath(); ctx.ellipse(SX(z.x + o), SY(yy + 0.1), w * S, 0.07 * S, 0, 0, 7); ctx.stroke(); }
+}
+function drawWorld() {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(246,238,223,.25)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+  for (let m = 0; m <= 40; m += 5) ctx.fillText(m + ' m', SX(m), GY + 18);
+  for (const z of zones) drawZone(z);
+  for (const s of shots) drawShot(s);
+  for (const c of chars) if (c.down) (c.cls === 'fighter' ? drawFighter : drawArcher)(c);
+  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? drawFighter : drawArcher)(c);
+  for (const p of fx) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y + p.t * 0.8)); ctx.globalAlpha = 1; }
+}
+function bg(x0, w) { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d1636'); g.addColorStop(0.78, '#2b2147'); g.addColorStop(0.78, '#3a2c22'); g.addColorStop(1, '#241a14'); ctx.fillStyle = g; ctx.fillRect(x0, 0, w, H); }
+function hud(c, x0, w, title, col) {
+  const L = x0 + 16, T = 62, mw = Math.min(240, w * 0.45);
+  ctx.textAlign = 'left'; ctx.font = '800 12px system-ui';
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T, mw, 10); ctx.fillStyle = col; ctx.fillRect(L, T, mw * clamp(c.hp / c.maxHp, 0, 1), 10);
+  ctx.fillStyle = 'rgba(246,238,223,.85)'; ctx.fillText(c.down ? 'DOWN' : 'HEALTH', L + mw + 6, T + 10);
+  if (c.cls === 'archer') {
+    let xx = L; ctx.font = '700 12px system-ui';
+    for (const k of ['web', 'heavy', 'volley', 'tornado']) { const n = c.arrows[k] || 0, on = c.load && c.load.k === k; ctx.fillStyle = on ? SHOT[k].col : n ? 'rgba(246,238,223,.75)' : 'rgba(246,238,223,.25)'; const t = k + ' ×' + n; ctx.fillText(t, xx, T + 30); xx += ctx.measureText(t).width + 14; }
+    if (c.load) { const p = clamp(c.load.t / c.load.T, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T + 38, mw, 6); ctx.fillStyle = SHOT[c.load.k].col; ctx.fillRect(L, T + 38, mw * p, 6); }
+  } else {
+    const st = c.slowT > 0 ? 'WEBBED — stuck!' : c.airT > 0 ? 'THROWN UP!' : c.foe ? 'FIGHTING' : c.duckT > 0 ? 'DUCK' : c.dodgeT > 0 ? 'ROLL' : c.y > 0 ? 'JUMP' : 'RUSH — close the gap';
+    ctx.fillStyle = c.slowT > 0 || c.airT > 0 ? '#ff9a5a' : 'rgba(246,238,223,.8)'; ctx.fillText(st, L, T + 30);
+  }
+  ctx.fillStyle = col; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(title, x0 + w / 2, H - 18);
+}
+let fCam = 3;
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const hw = W / 2, A = chars[1], F = chars[0];
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, hw, H); ctx.clip();   // left: the archer's screen — wide, the whole field
+  S = hw / 43; CAMX = -1.5; bg(0, hw); drawWorld(); hud(A, 0, hw, "ARCHER'S SCREEN", '#7ab8ff'); ctx.restore();
+  fCam = lerp(fCam, F.x - 4.5 * (F.down ? 1 : 1), 0.08);
+  ctx.save(); ctx.beginPath(); ctx.rect(hw, 0, hw, H); ctx.clip();   // right: the fighter's screen — close, following him
+  S = hw / 11; CAMX = fCam - hw / S; ctx.translate(hw, 0); CAMX = fCam; bg(0, hw); drawWorld(); hud(F, 0, hw, "FIGHTER'S SCREEN", '#7ab8ff'); ctx.restore();
+  ctx.fillStyle = '#f6eedf'; ctx.fillRect(hw - 2, 0, 4, H);
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('new random enemies coming…', W / 2, H / 2 + 30); }
+}
+reset();
+let last = performance.now(), started = false;
+function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+$('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
+$('bNew').onclick = () => reset();
+$('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
+window.__st = { get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, reset, step: dt => update(dt) };
+</script>
+</body></html>
