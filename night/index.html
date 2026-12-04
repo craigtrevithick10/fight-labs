@@ -26,7 +26,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #help b{color:var(--gold)} #help p{margin:7px 0} #help button{margin-top:8px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div class="bar"><button id="bMode">⚔ Duel</button><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
+<div class="bar"><button id="bMode">⚔ Duel</button><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bSpeed">🐢 Slow</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
 <div class="kit" id="kit" style="display:none;left:auto;right:max(10px,env(safe-area-inset-right))"></div>
 <div id="craft"><div class="card" id="craftCard"></div></div>
 <div id="start"><button id="bGo">START</button></div>
@@ -39,6 +39,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>✨ The mage (night build).</b> <b>Draw a shape</b> anywhere right of the move circle = load that spell (it takes a moment — get hit while casting and you LOSE it). When it's ready, <b>flick left or right</b> = throw it that way. <b>—</b> line = bolt (quick) · <b>)</b> curve = push wave (shoves everyone in front of you back) · <b>|</b> line down = shield wall (stops arrows and runners) · <b>Λ</b> peak = ice spikes under him (trips) · <b>○</b> circle = fireball (bursts — hurts friends too) · <b>✓</b> tick = blink away · <b>⚡</b> zig-zag = lightning (slow to charge, 2 per fight — the finisher). Frost or storm marks on the ground = something is about to hit there: roll out. PC: keys 1–7 load, Enter throws.</p>
   <p><b>⚔ Modes</b> (top-left button): Duel 1 v 1 · 1 v 2 · Battle 2 v 4 · Battle 3 v 4 with mages. Playing the mage or archer in a duel = you against a fighter who has to cross the gap.</p>
   <p><b>BIND</b>: when two even blades lock, tap the sword fast (J on the PC) to win the push — the winner shoves him off balance.</p>
+  <p><b>🐢 Speed.</b> The speed button changes how fast the fights run: Normal, Slow or Very slow. Walking on the journey stays at normal speed.</p>
   <p><b>☠ Hardcore.</b> An arrow either kills or badly hurts (weaker, slower). A sword strike that gets through takes a limb or kills: a leg = limping, the shield arm = no shield, a second wound finishes him.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -1675,11 +1676,14 @@ function drawJourney() {
   ctx.fillStyle = 'rgba(246,238,223,.5)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 JOURNEY — ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins, W / 2, H - 18);
   if (PLAY) drawMovePad();
 }
+const SPEEDS = [{ k: 1, t: '⏩ Normal speed' }, { k: 0.65, t: '🐢 Slow' }, { k: 0.45, t: '🐌 Very slow' }];
+let SPD = 1; try { const v = localStorage.getItem('night_speed'); if (v !== null) SPD = +v || 0; } catch (e) {}
 let last = performance.now(), started = false;
 reset();
 function frame(ms) {
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
-  if (started) { if (hitStop > 0) hitStop -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); update(dt * k); } }
+  const sp = MODE === 'journey' && J && !J.inFight ? 1 : SPEEDS[SPD].k;   // slow mode only slows the fights, not the walk
+  if (started) { if (hitStop > 0) hitStop -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); update(dt * k * sp); } }
   shake = Math.max(0, shake - dt * 1.6); updSparks(dt); draw(); kitUI(); requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -1693,7 +1697,9 @@ $('bPlay').onclick = () => setRole(ROLES[(ROLES.indexOf(ROLE) + 1) % ROLES.lengt
 for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => b.blur());   // Space must not press a button
 const hardBtn = () => $('bHard').classList.toggle('on', HARD); hardBtn();
 $('bHard').onclick = () => { HARD = !HARD; try { localStorage.setItem('sit_hard', HARD ? '1' : '0'); } catch (e) {} hardBtn(); reset(); };
+const spdBtn = () => { $('bSpeed').textContent = SPEEDS[SPD].t; $('bSpeed').classList.toggle('on', SPD > 0); }; spdBtn();
+$('bSpeed').onclick = () => { SPD = (SPD + 1) % SPEEDS.length; try { localStorage.setItem('night_speed', SPD); } catch (e) {} spdBtn(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { get J() { return J; }, set J(v) { J = v; }, journeyEnter, endFight, startFight, newJourney, LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => setRole(v ? 'fighter' : 'watch'), setRole, setMode: m => { MODE = m; modeBtn(); reset(); }, get MODE() { return MODE; }, mLoad, mThrow, mClassify, get zones() { return zones; }, aDraw, aLoose, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
+window.__st = { setSpeed: i => { SPD = i; spdBtn(); }, get now() { return now; }, get J() { return J; }, set J(v) { J = v; }, journeyEnter, endFight, startFight, newJourney, LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => setRole(v ? 'fighter' : 'watch'), setRole, setMode: m => { MODE = m; modeBtn(); reset(); }, get MODE() { return MODE; }, mLoad, mThrow, mClassify, get zones() { return zones; }, aDraw, aLoose, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
 </script>
 </body></html>
