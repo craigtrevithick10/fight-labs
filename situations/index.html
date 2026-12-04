@@ -266,7 +266,7 @@ function landHit(e, a) {
 }
 function physics(c, dt) {   // jumps, dodge rolls, tornado lifts
   if (c.airT > 0) { c.airT -= dt; c.y = Math.max(0, Math.sin(Math.PI * (1 - c.airT / 1.1)) * 1.4); c.stun = Math.max(c.stun, 0.15); if (Math.random() < dt * 6) c.f = -c.f; if (c.airT <= 0) { c.y = 0; c.f = c.team ? -1 : 1; } return; }
-  if (c.y > 0 || c.vy > 0) { c.vy -= 14 * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; } }
+  if (c.y > 0 || c.vy > 0) { c.vy -= 14 * dt; c.y += c.vy * dt; c.x += (c.jx || 0) * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; c.jx = 0; } }
   if (c.dodgeT > 0) { c.dodgeT -= dt; c.x += c.dodgeDir * 8 * dt; }
   c.duckT = Math.max(0, c.duckT - dt); c.slowT = Math.max(0, c.slowT - dt);
   c.x = clamp(c.x, -1, 41);
@@ -280,7 +280,31 @@ function updFighter(c, dt) {
     const busy = chars.filter(o => o.foe === t && !o.down && o.cls === 'fighter').length;
     if (t.cls !== 'fighter' || busy < 2) { c.foe = t; break; }
   }
+  // --- one against two (Craig: a skilled fighter can beat two) — same tactics for both sides ---
+  const crowd = foes.filter(p => p.cls === 'fighter' && Math.abs(p.x - c.x) < 3.2 && p.airT <= 0);
+  c.tacT = Math.max(0, (c.tacT || 0) - dt);
+  let tacMv = null;
+  if (crowd.length >= 2 && c.stun <= 0 && !c.atk && c.dodgeT <= 0 && c.y === 0) {
+    const Ls = crowd.filter(p => p.x < c.x), Rs = crowd.filter(p => p.x > c.x);
+    if (Ls.length && Rs.length) {   // one on each side: roll THROUGH one so both are in front again
+      if (c.tacT <= 0 && c.slowT <= 0 && Math.random() < dt * 4 * c.lv.skill) {
+        const near = crowd.slice().sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+        c.dodgeDir = Math.sign(near.x - c.x) || 1; c.dodgeT = 0.42; c.blockH = null; c.tacT = 1.5; stats.rollThrough = (stats.rollThrough || 0) + 1; say(c, 'ROLL THROUGH', '#dfe6f0');
+      }
+    } else {   // both on one side: line them up — back off so the second one can't reach past the first
+      const byD = (Ls.length ? Ls : Rs).slice().sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x));
+      if (byD[1] && Math.abs(byD[1].x - c.x) < 1.85 && Math.random() < 0.6 + 0.3 * c.lv.skill) tacMv = Math.sign(c.x - byD[0].x) * TUNE.walk * 1.1;
+    }
+    const open = crowd.find(p => Math.abs(p.x - c.x) < 1.6 && (p.stun > 0.3 || p.guardBroken > 0));   // whoever is dazed or open: hit them
+    if (open) c.foe = open;
+  }
   const o = c.foe, dist = o ? Math.abs(o.x - c.x) : 99;
+  // two on one: the one stuck behind his own teammate jumps over to get round (flank)
+  if (o && o.cls === 'fighter' && c.y === 0 && c.stun <= 0 && !c.atk && c.dodgeT <= 0 && c.slowT <= 0) {
+    const between = chars.some(p => p !== c && p.team === c.team && p.cls === 'fighter' && !p.down && (p.x - c.x) * (o.x - p.x) > 0);
+    if (between && dist > 1.6) { c.flankT = (c.flankT || 0) + dt; if (c.flankT > 1.2 + 1.5 / c.lv.skill) { c.flankT = 0; c.vy = 6.5; c.y = 0.01; c.jx = Math.sign(o.x - c.x) * 4.4; stats.flanks = (stats.flanks || 0) + 1; say(c, 'FLANK!', '#ff9a5a'); } }
+    else c.flankT = 0;
+  }
   // run at the nearest enemy (an enemy fighter in the way first); slowed by a web
   const tgt = o || foes.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
   if (tgt && !c.atk && c.dodgeT <= 0 && c.airT <= 0 && c.y === 0) c.f = Math.sign(tgt.x - c.x) || c.f;
@@ -290,6 +314,7 @@ function updFighter(c, dt) {
   else if (!o && tgt) mv = c.f * TUNE.runF * c.lv.spd * (c.duckT > 0 ? 0.45 : 1);
   else if (o && dist > 1.45) mv = c.f * TUNE.walk;
   else if (o && dist < 0.8) mv = -c.f * TUNE.walk * 0.7;
+  if (tacMv !== null && !(c.stun > 0 || c.atk || c.dodgeT > 0)) mv = tacMv;
   if (c.blockH !== null) mv *= 0.4;
   mv *= sp; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
   if (c.atk) {
@@ -343,9 +368,11 @@ function duelAI(e, o, dist, dt) {
   if ((o.atk || o.held > 0) && e.blockH !== null) return;
   const r = Math.random();
   if (o.guardBroken > 0) { fStart(e, o.gbDir === 'down' ? 'chop' : 'leg'); return; }
+  if (o.stun > 0.3) { fStart(e, 'chop'); return; }   // dazed: a free heavy hit
+  const many = foesOf(e).filter(p => p.cls === 'fighter' && Math.abs(p.x - e.x) < 3.2).length >= 2;
   if (e.kit.has('bhOut') && o.blockH !== null && o.blockT > 0.3 && r < 0.6 * sk) { fStart(e, 'bhOut'); e.queue = [{ k: pick(['dropcut', 'liftcut']) }]; return; }
   if (r < 0.16) { e.blockH = pick([-1, 0, 1]); e.holdT = 0.8 + Math.random() * 0.6; e.blockT = 0; return; }
-  if (e.kit.has('bash') && dist < 1.05 && r < 0.32) { fStart(e, 'bash'); return; }
+  if (e.kit.has('bash') && dist < 1.05 && r < (many ? 0.55 : 0.32)) { fStart(e, 'bash'); return; }
   const open = o.blockH !== null && Math.random() < 0.5 * sk ? [-1, 0, 1].filter(h => Math.abs(h - o.blockH) > 0.5) : [-1, 0, 1];
   const h = pick(open), BY_H = { 1: ['chop', 'rdiag', 'backhand', 'slash', 'thrust', 'pommel'], 0: ['slash', 'thrust', 'back', 'backhand', 'pommel'], '-1': ['leg', 'diag', 'rise', 'slash', 'thrust', 'draw'] };
   const k = pick(BY_H[h].filter(m => e.kit.has(m)));
@@ -419,7 +446,7 @@ function updArcher(c, dt) {
   if (!c.load) { const k = pickArrow(c, foes); c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd, perfect: Math.random() < PERFECT[clamp(c.lv.lv - ARROWS[k].t, 0, 2)] }; c.waitT = 0; }
   const L = c.load; L.t += dt; if (L.t < L.T) return;
   const first = chooseTarget(c, foes, L.k); if (!first) return;
-  const tangled = o => mates(c).some(m => Math.abs(m.x - o.x) < 1.0);   // right on top of one of yours: too risky
+  const tangled = o => mates(c).some(m => Math.abs(m.x - o.x) < 1.4);   // right on top of one of yours: too risky
   const order = [first, ...foes.filter(o => o !== first).sort((p, q) => Math.abs(p.x - c.x) - Math.abs(q.x - c.x))].filter(o => L.k === 'tornado' || !tangled(o));
   let v = null, P = null, tgt = null;
   for (const tg of order) {   // first clear shot: low, or lobbed over your own fighter
@@ -483,6 +510,8 @@ function update(dt) {
   if (state !== 'play') { if (now - tEnd > 3) reset(); return; }
   for (const c of chars) { c.px = c.x; }
   for (const c of chars) if (!c.down) (c.cls === 'fighter' ? updFighter : updArcher)(c, dt);
+  const FB = chars.filter(c => c.cls === 'fighter' && !c.down && c.y < 0.3 && c.dodgeT <= 0 && c.airT <= 0);
+  for (let i = 0; i < FB.length; i++) for (let j = i + 1; j < FB.length; j++) { const a = FB[i], b = FB[j], d = b.x - a.x; if (Math.abs(d) < 0.6) { const p = (0.6 - Math.abs(d)) / 2 * (Math.sign(d) || 1); a.x -= p; b.x += p; } }
   for (const c of chars) c.vx = lerp(c.vx, (c.x - c.px) / Math.max(dt, 1e-3), 0.2);
   updShots(dt); updZones(dt);
   for (const p of fx) p.t += dt; fx = fx.filter(p => p.t < p.life);
@@ -627,6 +656,6 @@ requestAnimationFrame(frame);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
 $('bNew').onclick = () => reset();
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, reset, step: dt => update(dt) };
+window.__st = { LEVELS, rollFighterKit, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, reset, step: dt => update(dt) };
 </script>
 </body></html>
