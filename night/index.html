@@ -935,7 +935,12 @@ function update(dt) {
   if (MODE === 'journey' && J && !J.inFight) return updJourney(dt);
   if (state !== 'play') { if (MODE === 'journey' && J && J.inFight) { if (now - tEnd > 2.5) endFight(); return; } if (now - tEnd > 3) reset(); return; }
   for (const c of chars) { c.px = c.x; }
-  for (const c of chars) if (!c.down) (c.cls === 'fighter' ? updFighter : c.cls === 'mage' ? updMage : updArcher)(c, dt);
+  for (const c of chars) if (c.unaware && !c.down) {   // a camp that hasn't seen you yet
+    const near = foesOf(c).some(o => Math.abs(o.x - c.x) < 9), hit = c.hp < c.maxHp, loud = chars.some(m => m.team === c.team && !m.unaware && !m.down);
+    if (near || hit || loud || (c.wakeT -= dt) <= 0) { c.unaware = false; c.stun = 0.35; say(c, '!', '#ff6b5a'); }
+    else { c.pose = { ...POSE_GUARD, sh: -10, el: 30, w: 100, lean: -4, crouch: 0.32, step: 0 }; c.run = 0; }
+  }
+  for (const c of chars) if (!c.down && !c.unaware) (c.cls === 'fighter' ? updFighter : c.cls === 'mage' ? updMage : updArcher)(c, dt);
   const FB = chars.filter(c => c.cls === 'fighter' && !c.down && c.y < 0.3 && c.dodgeT <= 0 && c.airT <= 0);
   for (let i = 0; i < FB.length; i++) for (let j = i + 1; j < FB.length; j++) { const a = FB[i], b = FB[j], d = b.x - a.x; if (Math.abs(d) < 0.6) { const p = (0.6 - Math.abs(d)) / 2 * (Math.sign(d) || 1); a.x -= p; b.x += p; } }
   for (const c of chars) c.vx = lerp(c.vx, (c.x - c.px) / Math.max(dt, 1e-3), 0.2);
@@ -1523,7 +1528,7 @@ function drawMovePad() {
 const MATS = { wood: '🪵', feather: '🪶', herb: '🌿', stone: '🪨', iron: '⛓️', crystal: '💎' };
 const MAT_COL = { wood: '#b08a5a', feather: '#f6eedf', herb: '#5cff8a', stone: '#a7a29a', iron: '#9fb4c8', crystal: '#c9a8ff' };
 const GROUPS = { 1: [['fighter', 0]], 2: [['fighter', 0], ['fighter', 0]], 3: [['fighter', 1], ['archer', 0]], 4: [['fighter', 1], ['fighter', 0], ['archer', 1]],
-  5: [['fighter', 1], ['fighter', 1], ['archer', 1], ['mage', 1]], boss: [['fighter', 2], ['fighter', 2], ['fighter', 1], ['archer', 2], ['mage', 2]] };
+  5: [['fighter', 1], ['fighter', 1], ['archer', 1], ['mage', 1]], boss: [['fighter', 2], ['fighter', 1], ['fighter', 1], ['archer', 1], ['mage', 1]] };
 const RECIPES = [
   { id: 'potion', name: '🧪 Healing potion (+50% health)', need: { herb: 2 }, cls: 'all', make: J => J.potions++ },
   { id: 'bandage', name: '🩹 Patch up your friends (+50%)', need: { herb: 1, wood: 1 }, cls: 'all', ok: J => J.party.some(p => p.hp < 1), make: J => J.party.forEach(p => p.hp = Math.min(1, p.hp + 0.5)) },
@@ -1600,11 +1605,12 @@ function startFight(o) {
   if (J.cls === 'mage') { hero.spells = { bolt: 99, wave: 99 }; for (const k of J.learned) hero.spells[k] = J.spells[k]; }
   chars = [hero];
   J.party.forEach((p, i) => { const c = mk(p.cls, 0, ranged && p.cls === 'fighter' ? 8 + i * 0.8 : 7 - i * 1.6, LEVELS[1], p.cls); c.friendIdx = i; c.hp = Math.max(1, Math.round(c.maxHp * p.hp)); if (p.cls === 'archer') c.arrows = { plain: 99, web: 2, heavy: 1 }; chars.push(c); });
-  let fi = 0, ai = 0; for (const [cls, lv] of G) { const x = cls === 'fighter' ? (ranged ? 25 : 22) + fi++ * 1.7 : cls === 'archer' ? 34 + ai++ * 1.2 : 31.5; chars.push(mk(cls, 1, x, LEVELS[lv])); }
+  let fi = 0, ai = 0; const sneak = ranged || Math.random() < 0.35;   // sometimes you catch them sitting round their fire: the first shot is yours
+  for (const [cls, lv] of G) { const x = cls === 'fighter' ? (ranged ? 25 : 22) + fi++ * 1.7 : cls === 'archer' ? 34 + ai++ * 1.2 : 31.5, e = mk(cls, 1, x, LEVELS[lv]); if (sneak && o.tier !== 'boss') { e.unaware = true; e.wakeT = 6 + Math.random() * 4; } chars.push(e); }
   for (const c of chars) c.player = PLAY && c === hero; ROLE_EFF = J.cls;
   hitStop = 0; slowMo = 0; sparks = []; shots = []; zones = []; fx = []; state = 'play'; tEnd = now; pCam = 0;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
-  say(hero, o.tier === 'boss' ? 'THE WARLORD\'S CAMP!' : 'AMBUSH!', '#ff6b5a');
+  say(hero, o.tier === 'boss' ? 'THE WARLORD\'S CAMP!' : sneak && o.tier !== 'boss' ? 'THEY HAVEN\'T SEEN YOU…' : 'AMBUSH!', sneak ? '#7ad7ff' : '#ff6b5a');
 }
 function endFight() {
   const F = J.inFight, hero = chars.find(c => c.hero), won = state === 'win';
