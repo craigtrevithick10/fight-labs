@@ -332,7 +332,7 @@ function hardStrike(o, e, a, glance) {   // the blade got through: a limb, or de
 let hitStop = 0, slowMo = 0, shake = 0, sparks = [], AC = null, NOISE = null;
 const hY = h => h === 1 ? 1.7 : h === -1 ? 0.55 : 1.25;   // where on the body a cut at that height meets
 function audioOn() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} }
-function hearVol(x) { const me = chars.find(c => c.player) || chars[0]; return clamp(1 - Math.abs(x - me.x) / 18, 0.1, 1); }
+function hearVol(x) { const me = chars.find(c => c.player) || chars[0] || (J && J.hero); if (!me || !isFinite(x)) return 1; return clamp(1 - Math.abs(x - me.x) / 18, 0.1, 1); }
 function tone(f, t0, dur, type, vol, f2) { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur); o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.03); }
 function hiss(t0, dur, vol, lo, hi) {
   if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * 0.6, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -340,8 +340,8 @@ function hiss(t0, dur, vol, lo, hi) {
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur); src.connect(fl); fl.connect(g); g.connect(AC.destination); src.start(t0, Math.random() * 0.3); src.stop(t0 + dur + 0.03);
 }
 function sfx(kind, x) {
-  if (!AC || !started || AC.state !== 'running') return; const v = hearVol(x) * 0.55, t = AC.currentTime;
-  try {
+  if (!AC || !started || AC.state !== 'running') return;
+  try { const v = hearVol(x) * 0.55, t = AC.currentTime;
     if (kind === 'clang') { const b = 850 + Math.random() * 450; tone(b, t, 0.45, 'triangle', v * 0.45); tone(b * 2.76, t, 0.3, 'sine', v * 0.22); tone(b * 5.4, t, 0.16, 'sine', v * 0.12); hiss(t, 0.06, v * 0.6, 2500, 8000); }
     else if (kind === 'parry') { const b = 1250; tone(b, t, 0.8, 'triangle', v * 0.55); tone(b * 2.02, t, 0.55, 'sine', v * 0.3); tone(b * 3.9, t, 0.3, 'sine', v * 0.15); hiss(t, 0.07, v * 0.8, 3000, 9000); }
     else if (kind === 'block') { tone(300 + Math.random() * 90, t, 0.13, 'triangle', v * 0.5, 180); tone(1700, t, 0.12, 'sine', v * 0.12); hiss(t, 0.09, v * 0.7, 500, 2600); }
@@ -1683,8 +1683,11 @@ reset();
 function frame(ms) {
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
   const sp = MODE === 'journey' && J && !J.inFight ? 1 : SPEEDS[SPD].k;   // slow mode only slows the fights, not the walk
-  if (started) { if (hitStop > 0) hitStop -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); update(dt * k * sp); } }
-  shake = Math.max(0, shake - dt * 1.6); updSparks(dt); draw(); kitUI(); requestAnimationFrame(frame);
+  requestAnimationFrame(frame);   // ask for the next frame first: one bad frame must never freeze the game
+  try {
+    if (started) { if (hitStop > 0) hitStop -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); update(dt * k * sp); } }
+    shake = Math.max(0, shake - dt * 1.6); updSparks(dt); draw(); kitUI();
+  } catch (e) { if (!frame.errN) console.error(e); frame.errN = (frame.errN || 0) + 1; }
 }
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { audioOn(); $('start').style.display = 'none'; started = true; reset(); };
