@@ -211,7 +211,7 @@ const SHOT = {
   volley: { spd: 23, g: 9.8, dmg: 11, n: 3, col: '#e8d2a0' },
   tornado: { spd: 20, g: 9.8, dmg: 7, zone: 'tornado', col: '#7fe0d0' }
 };
-const TUNE = { berserkChance: 0.12, runF: 5.0, walk: 1.6, meleeDmg: 14, hpF: 120, hpA: 70, arrowR: 0.28 };
+const TUNE = { moveSlow: 1.5, berserkChance: 0.12, runF: 5.0, walk: 1.6, meleeDmg: 14, hpF: 120, hpA: 70, arrowR: 0.28 };
 // ---------- characters ----------
 let chars = [], shots = [], zones = [], state = 'play', tEnd = 0, stats;
 function mk(cls, team, x, L, name) {
@@ -293,7 +293,7 @@ function fStart(e, kind, h) {
   if (A.fromHeld) { const P = { ...e.pose }; from = P.step || 0; A = { ...A, keys: [[0, P], ...A.keys.slice(1)] }; }
   e.blockH = null; e.blockT = 0; e.react = null; e.held = 0;
   const perfect = Math.random() < PERFECT[clamp(e.lv.lv - (TIER[kind] || 1), 0, 2)];
-  e.atk = { kind, A, t: 0, T: A.time / e.lv.spd * (perfect ? 0.82 : 1) / (e.weak ? 0.8 : 1), stepDone: from, done1: false, done2: false, perfect };
+  e.atk = { kind, A, t: 0, T: A.time * TUNE.moveSlow / e.lv.spd * (perfect ? 0.82 : 1) / (e.weak ? 0.8 : 1), stepDone: from, done1: false, done2: false, perfect };
   stats.moves[kind] = (stats.moves[kind] || 0) + 1;
 }
 // the sword hits the FIRST body in its path — friend or foe (Craig: fighters can inflict friendly fire too)
