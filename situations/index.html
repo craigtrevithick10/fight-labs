@@ -24,12 +24,13 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div class="bar"><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
+<div class="kit" id="kit" style="display:none;left:auto;right:max(10px,env(safe-area-inset-right))"></div>
 <div id="start"><button id="bGo">START</button></div>
 <div id="help"><div class="card">
   <p><b>All AI.</b> Your side (blue): a fighter + an archer. The enemy (red): 2 fighters + 2 archers, each with a random level and hidden special arrows — you only see what they have when they use it.</p>
   <p><b>Left = the archer's screen</b> (the whole field). <b>Right = the fighter's screen</b> (close, following him).</p>
   <p>Fighters rush across the gap: duck, jump, roll or shield-block the arrows, then fight with the full Fighter Lab moves. Archers fire plain arrows straight away, load specials (web = stuck, heavy, volley, tornado = throws up everyone near it, friends too), hold fire when a friend is in the way, lob over him, or take the risk. Archers are weak up close (bow bash, back away).</p>
-  <p><b>🎮 Play = you are the blue fighter</b> (your archer is AI). <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
+  <p><b>Top button picks who you are: 🗡 Fighter → 🏹 Archer → 👁 Watch.</b> <b>As the archer:</b> touch anywhere, pull back, let go — wait until the bow is fully drawn; letting go right as it fills = PERFECT. Pick the arrow with the buttons bottom right; left circle = step / duck. <b>As the fighter</b> (your archer is AI): <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
   <p><b>☠ Hardcore.</b> An arrow either kills or badly hurts (weaker, slower). A sword strike that gets through takes a limb or kills: a leg = limping, the shield arm = no shield, a second wound finishes him.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -228,7 +229,7 @@ function reset() {
   chars = [mk('fighter', 0, 3, LEVELS[2], 'fighter'), mk('archer', 0, 0.5, LEVELS[2], 'archer'),
     mk('fighter', 1, 33.5 + Math.random(), R()), mk('fighter', 1, 35 + Math.random(), R()), mk('archer', 1, 38.6, R()), mk('archer', 1, 39.6, R())];
   chars[0].kit = new Set(Object.keys(TIER)); chars[1].arrows = { plain: 99, web: 3, heavy: 3, volley: 3, tornado: 2 };   // your side: full kit
-  chars[0].player = PLAY; chars[0].name = PLAY ? 'you' : 'fighter';
+  chars[0].player = ROLE === 'fighter'; chars[1].player = ROLE === 'archer'; SEL = 'plain';
   shots = []; zones = []; fx = []; state = 'play'; tEnd = now;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
 }
@@ -563,6 +564,7 @@ function fire(c, k, v) {
   c.aimV = v; c.shotT = 0.25; c.recover = 0.35;
 }
 function updArcher(c, dt) {
+  if (c.player) { c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.cd = Math.max(0, c.cd - dt); c.shotT = Math.max(0, (c.shotT || 0) - dt); return updPlayerA(c, dt); }
   c.hurtT = Math.max(0, c.hurtT - dt); c.stun = Math.max(0, c.stun - dt); c.cd = Math.max(0, c.cd - dt); c.shotT = Math.max(0, (c.shotT || 0) - dt);
   physics(c, dt); if (c.kd > 0) { c.kd -= dt; c.run = 0; return; }
   if (c.airT > 0 || c.stun > 0) { c.run = 0; return; }
@@ -828,7 +830,7 @@ let fCam = 3;
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   GY = PLAY ? H * 0.6 : H * 0.78;
-  if (PLAY) return drawPlay();
+  if (PLAY) return ROLE === 'archer' ? drawPlayA() : drawPlay();
   const hw = W / 2, A = chars[1], F = chars[0];
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, hw, H); ctx.clip();   // left: the archer's screen — wide, the whole field
   S = hw / 43; CAMX = -1.5; bg(0, hw); drawWorld(); hud(A, 0, hw, "ARCHER'S SCREEN", '#7ab8ff'); ctx.restore();
@@ -841,7 +843,9 @@ function draw() {
 
 // ================= YOU PLAY THE FIGHTER (Craig 2026-12-04: "let me control the fighter") =================
 // Same thumb circles as the Fighter Lab: left = move; right = arms (left half SHIELD, right half SWORD, rows HIGH / MID / LOW).
-let PLAY = (() => { try { return localStorage.getItem('sit_play') !== '0'; } catch (e) { return true; } })();
+const ROLES = ['fighter', 'archer', 'watch'];
+let ROLE = (() => { try { const r = localStorage.getItem('sit_role'); return ROLES.includes(r) ? r : 'fighter'; } catch (e) { return 'fighter'; } })();
+let PLAY = ROLE !== 'watch', SEL = 'plain';
 const touches = new Map(), keys = {}; let lastMoveTap = 0, pCam = 0;
 function padRects() { const R = Math.min(H * 0.19, W * 0.125), m = 26, cy = H - R - m; return { mv: { cx: R + m, cy, R }, ar: { cx: W - R - m, cy, R } }; }
 const BAND = 0.3;
@@ -849,7 +853,7 @@ function rowOf(y) { const A = padRects().ar, d = (y - A.cy) / A.R; return d < -B
 const meF = () => chars[0];
 function nearFoe(c) { let b = null, bd = 99; for (const o of foesOf(c)) { const d = Math.abs(o.x - c.x); if (d < bd) { bd = d; b = o; } } return [b, bd]; }
 function pStart(kind, h, opt = {}) {   // the player's swing (queued if he's mid-swing)
-  const c = meF(); if (!PLAY || state !== 'play' || c.down || c.kd > 0 || c.stun > 0 || c.airT > 0 || c.dodgeT > 0) return;
+  const c = meF(); if (!c.player || state !== 'play' || c.down || c.kd > 0 || c.stun > 0 || c.airT > 0 || c.dodgeT > 0) return;
   if ((kind === 'bash') && c.noShield) return;
   if (c.atk) { if (c.atk.t / c.atk.T > 0.55 && !c.queue.length) c.queue = [{ k: kind, h }]; return; }
   const [n, nd] = nearFoe(c); if (n && nd < 3) c.f = Math.sign(n.x - c.x) || c.f;
@@ -902,18 +906,19 @@ function updPlayerF(c, dt) {
 cv.addEventListener('pointerdown', e => {
   if (!PLAY || !started) return;
   const Z = padRects(), inC = P => Math.hypot(e.clientX - P.cx, e.clientY - P.cy) < P.R * 1.12;
-  const zone = inC(Z.mv) ? 'move' : inC(Z.ar) ? (e.clientX < Z.ar.cx ? 'shield' : 'act') : null;
+  const zone = ROLE === 'archer' ? (inC(Z.mv) ? 'move' : 'aim') : inC(Z.mv) ? 'move' : inC(Z.ar) ? (e.clientX < Z.ar.cx ? 'shield' : 'act') : null;
   if (!zone) return;
   cv.setPointerCapture(e.pointerId); e.preventDefault();
   const t = performance.now();
   touches.set(e.pointerId, { zone, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: t, hist: [{ x: e.clientX, y: e.clientY, t }] });
-  if (zone === 'move') { if (t - lastMoveTap < 300) { pRoll(e.clientX < Z.mv.cx ? -1 : 1); lastMoveTap = 0; } }
+  if (zone === 'aim') aDraw(chars[1]);
+  if (zone === 'move' && ROLE === 'fighter') { if (t - lastMoveTap < 300) { pRoll(e.clientX < Z.mv.cx ? -1 : 1); lastMoveTap = 0; } }
 });
 cv.addEventListener('pointermove', e => {
   const T = touches.get(e.pointerId); if (!T) return; T.x = e.clientX; T.y = e.clientY;
   const tn = performance.now();
   if (T.zone === 'act') { (T.pts = T.pts || [[T.x0, T.y0]]).push([T.x, T.y]); T.maxX = Math.max(T.maxX ?? T.x0, T.x); if (!T.moveT && Math.hypot(T.x - T.x0, T.y - T.y0) > 16) T.moveT = tn; return; }
-  if (T.zone !== 'move') return;
+  if (T.zone !== 'move' || ROLE !== 'fighter') return;
   T.hist.push({ x: T.x, y: T.y, t: tn }); while (T.hist.length > 2 && tn - T.hist[0].t > 160) T.hist.shift();
   const h0 = T.hist[0], up = h0.y - T.y;
   if (up > 55 && !T.jumped) { T.jumped = true; pJump((T.x - h0.x) / up); }
@@ -922,7 +927,8 @@ cv.addEventListener('pointermove', e => {
 const endTouch = e => {
   const T = touches.get(e.pointerId); if (!T) return; touches.delete(e.pointerId);
   const dx = T.x - T.x0, dy = T.y - T.y0, dist = Math.hypot(dx, dy), dt = performance.now() - T.t0;
-  if (T.zone === 'move') { if (dist < 14 && dt < 220) lastMoveTap = lastMoveTap ? lastMoveTap : performance.now(); return; }
+  if (T.zone === 'aim') return aLoose(chars[1], T);
+  if (T.zone === 'move') { if (ROLE !== 'fighter') return; if (dist < 14 && dt < 220) lastMoveTap = lastMoveTap ? lastMoveTap : performance.now(); return; }
   if (T.zone === 'shield') { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) pStart('bash'); else if (dist < 16 && dt < 220) pStart('kick'); return; }
   const charged = dt - ((T.moveT || performance.now()) - T.t0) > 450 || (!T.moveT && dt > 450);
   const opt = { charged, h: rowOf(T.y0) };
@@ -945,6 +951,8 @@ function readSword(T, dx, dy) {
 // keyboard (for the PC): A/D run, W jump, S duck, Space/Q/Z shield mid/high/low, J slash K chop L stab U rise I leg, F kick, B bash, Shift roll
 addEventListener('keydown', e => {
   if (e.repeat || !PLAY) return; keys[e.code] = true; const k = e.code, c = meF();
+  if (k === 'Space') e.preventDefault();
+  if (ROLE === 'archer') { const a = ['plain', 'web', 'heavy', 'volley', 'tornado'][+k.replace('Digit', '') - 1]; if (a) pickSel(a); if (k === 'KeyB') aBash(chars[1]); return; }
   if (k === 'KeyW' || k === 'ArrowUp') pJump(((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0));
   const h = keys.KeyQ ? 1 : keys.KeyZ ? -1 : 0;
   const m = { KeyJ: 'slash', KeyK: 'chop', KeyL: 'thrust', KeyU: 'rise', KeyI: 'leg', KeyF: 'kick', KeyB: 'bash' }[k]; if (m) pStart(m, h, { charged: e.altKey });
@@ -997,17 +1005,97 @@ function drawPads() {
     else { ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(T.x0, T.y0); ctx.lineTo(T.x, T.y); ctx.stroke(); }
   }
 }
+
+// ================= YOU PLAY THE ARCHER =================
+// Touch anywhere (not the move circle), pull back like a bow and release. Holding draws the bow; let go once it's fully drawn —
+// right as it fills (gold flash) = a PERFECT shot. Let go early = the arrow stays half-drawn for the next pull. Pick the arrow below.
+const KIT = ['plain', 'web', 'heavy', 'volley', 'tornado'];
+function aVel(c, T) {
+  const dx = T.x0 - T.x, dy = T.y0 - T.y, L = Math.hypot(dx, dy); if (L < 18) return null;
+  const k = c.load ? c.load.k : SEL, sp = clamp(L / (W * 0.2), 0.45, 1) * SHOT[k].spd;
+  return { x: dx / L * sp, y: -dy / L * sp };
+}
+function aDraw(c) {   // start (or carry on) drawing the bow
+  if (!c.player || c.down || state !== 'play') return;
+  if (!c.load && (c.recover || 0) <= 0) { const k = (c.arrows[SEL] || 0) > 0 ? SEL : 'plain'; c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd / pwrMul(c), perfect: false }; }
+}
+function aLoose(c, T) {
+  const v = aVel(c, T); if (!c.load || !v || c.down) return;
+  const L = c.load; if (L.t < L.T) { say(c, 'NOT DRAWN', '#dfe6f0'); return; }
+  L.perfect = L.t - L.T < 0.3; if (L.perfect) say(c, 'PERFECT', '#ffd27a');
+  fire(c, L.k, v); c.load = null;
+  if ((c.arrows[SEL] || 0) <= 0) pickSel('plain');
+}
+function aBash(c) {
+  const [n, nd] = nearFoe(c); if (!n || nd > 1.3 || c.cd > 0 || c.down) return;
+  c.f = Math.sign(n.x - c.x) || c.f; n.x += c.f * 0.6; n.stun = Math.max(n.stun || 0, 0.4); n.atk = null; hurt(n, 4, 'BOW BASH', c); c.cd = 1.6; stats.bash++;
+}
+function updPlayerA(c, dt) {
+  physics(c, dt); if (c.kd > 0) { c.kd -= dt; c.run = 0; return; }
+  if (c.airT > 0 || c.stun > 0) { c.run = 0; return; }
+  let want = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0), mT = null, aT = null;
+  for (const T of touches.values()) { if (T.zone === 'move') mT = T; else if (T.zone === 'aim') aT = T; }
+  if (mT) want = clamp((mT.x - mT.x0) / 70, -1, 1); if (Math.abs(want) < 0.12) want = 0;
+  if (keys.KeyS || keys.ArrowDown || (mT && mT.y - mT.y0 > 45)) c.duckT = Math.max(c.duckT, 0.06);
+  const [n] = nearFoe(c), v = aT && aVel(c, aT);
+  if (v) { c.aimV = v; c.f = Math.sign(v.x) || c.f; } else if (n) c.f = Math.sign(n.x - c.x) || c.f;
+  if (c.recover > 0) c.recover -= dt;
+  if (aT && !c.load) aDraw(c);
+  if (aT && c.load && c.duckT <= 0) c.load.t += dt;
+  const mv = want * 2.4 * (aT ? 0.4 : 1) * (c.duckT > 0 ? 0.4 : 1) * (c.slowT > 0 ? 0.2 : 1) * spdMul(c);
+  c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
+}
+function pickSel(k) { SEL = k; const c = chars[1]; if (c.load && c.load.t === 0) c.load = null; kitUI(); }
+function kitUI() {
+  const el = $('kit'), on = ROLE === 'archer' && started; el.style.display = on ? 'flex' : 'none'; if (!on) return;
+  const c = chars[1];
+  if (el.children.length !== KIT.length + 1) { el.innerHTML = KIT.map(k => `<button data-k="${k}"></button>`).join('') + '<button data-k="bash">Bow<small>bash</small></button>';
+    for (const b of el.children) b.onpointerdown = ev => { ev.preventDefault(); const k = b.dataset.k; k === 'bash' ? aBash(chars[1]) : pickSel(k); }; }
+  for (const b of el.children) { const k = b.dataset.k; if (k === 'bash') continue; const n = k === 'plain' ? '∞' : (c.arrows[k] || 0);
+    const html = k[0].toUpperCase() + k.slice(1) + `<small>${n === '∞' ? 'any' : '×' + n}</small>`; if (b.innerHTML !== html) b.innerHTML = html;
+    b.classList.toggle('on', SEL === k); b.disabled = n !== '∞' && n <= 0; }
+}
+function drawPlayA() {
+  const A = chars[1]; S = W / 43; CAMX = -1.5; GY = H * 0.62;
+  bg(0, W); drawWorld();
+  let aT = null; for (const T of touches.values()) if (T.zone === 'aim') aT = T;
+  const v = aT && aVel(A, aT);
+  if (v && !A.down) {   // where it will fly
+    const k = A.load ? A.load.k : SEL, g = SHOT[k].g, b = BOW(A); let x = b.x, y = b.y, vx = v.x, vy = v.y;
+    ctx.fillStyle = SHOT[k].col;
+    for (let i = 0; i < 90; i++) { const h = 0.03; vy -= g * h; x += vx * h; y += vy * h; if (y <= 0) break; if (i % 2 === 0) { ctx.globalAlpha = 0.75 * (1 - i / 90); ctx.beginPath(); ctx.arc(SX(x), SY(y), 2.5, 0, 7); ctx.fill(); } }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(aT.x0, aT.y0); ctx.lineTo(aT.x, aT.y); ctx.stroke();
+  }
+  hud(A, 0, W, 'YOU — ARCHER', '#7ab8ff', 62);
+  if (A.load) { const L = A.load, full = L.t >= L.T, hot = full && L.t - L.T < 0.3; ctx.font = '800 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = hot ? '#ffd27a' : full ? '#5cff8a' : 'rgba(246,238,223,.8)'; ctx.fillText(hot ? 'LET GO NOW = PERFECT' : full ? 'DRAWN — let go' : 'DRAWING…', 16, 62 + 62); }
+  const F = chars[0]; ctx.font = '800 12px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(246,238,223,.7)';
+  ctx.fillText('YOUR FIGHTER (AI): ' + (F.down ? 'DOWN' : Math.round(100 * F.hp / F.maxHp) + '%'), 16, 62 + 82);
+  ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('TOUCH ANYWHERE · PULL BACK · LET GO TO SHOOT', W / 2, H - 110);
+  drawMovePad();
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ENEMY GROUP DOWN' : 'YOUR TEAM IS DOWN', W / 2, H / 2 - 40); }
+  else if (A.down) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU ARE DOWN — your fighter fights on', W / 2, H * 0.3); }
+}
+function drawMovePad() {
+  const M = padRects().mv;
+  ctx.fillStyle = 'rgba(110,190,255,.13)'; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R + 3, 0, 7); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.font = '800 15px system-ui'; ctx.fillStyle = 'rgba(140,200,255,.8)'; ctx.fillText('MOVE', M.cx, M.cy - M.R * 0.55);
+  ctx.font = '700 10px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.fillText('SLIDE = STEP · DOWN = DUCK', M.cx, M.cy + M.R * 0.55);
+  for (const T of touches.values()) if (T.zone === 'move') { ctx.fillStyle = 'rgba(255,210,122,.45)'; ctx.beginPath(); ctx.arc(T.x0 + clamp(T.x - T.x0, -70, 70), T.y0 + clamp(T.y - T.y0, -70, 70), 18, 0, 7); ctx.fill(); }
+}
 let last = performance.now(), started = false;
 reset();
-function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
+function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); kitUI(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
 $('bNew').onclick = () => reset();
-const playBtn = () => { $('bPlay').classList.toggle('on', PLAY); $('bPlay').textContent = PLAY ? '🎮 Playing' : '👁 Watching'; }; playBtn();
-$('bPlay').onclick = () => { PLAY = !PLAY; try { localStorage.setItem('sit_play', PLAY ? '1' : '0'); } catch (e) {} playBtn(); touches.clear(); reset(); };
+const playBtn = () => { $('bPlay').classList.toggle('on', PLAY); $('bPlay').textContent = { fighter: '🗡 You: Fighter', archer: '🏹 You: Archer', watch: '👁 Watch (all AI)' }[ROLE]; }; playBtn();
+const setRole = r => { ROLE = r; PLAY = r !== 'watch'; try { localStorage.setItem('sit_role', r); } catch (e) {} playBtn(); touches.clear(); reset(); };
+$('bPlay').onclick = () => setRole(ROLES[(ROLES.indexOf(ROLE) + 1) % 3]);
+for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => b.blur());   // Space must not press a button
 const hardBtn = () => $('bHard').classList.toggle('on', HARD); hardBtn();
 $('bHard').onclick = () => { HARD = !HARD; try { localStorage.setItem('sit_hard', HARD ? '1' : '0'); } catch (e) {} hardBtn(); reset(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => { PLAY = !!v; playBtn(); reset(); }, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
+window.__st = { LEVELS, rollFighterKit, mk, TUNE, get chars() { return chars; }, get shots() { return shots; }, get stats() { return stats; }, get state() { return state; }, get hard() { return HARD; }, setPlay: v => setRole(v ? 'fighter' : 'watch'), setRole, aDraw, aLoose, pStart, pJump, pRoll, get touches() { return touches; }, setHard: v => { HARD = !!v; hardBtn(); }, reset, step: dt => update(dt) };
 </script>
 </body></html>
