@@ -236,7 +236,14 @@ const mates = c => chars.filter(o => o.team === c.team && o !== c && !o.down);
 const topOf = c => c.y + (c.kd > 0.35 ? 0.45 : c.atk && c.atk.A.low ? 0.8 : c.duckT > 0 ? 1.05 : c.dodgeT > 0 ? 0.9 : 1.85);
 function say(who, n, col) { stats.events[n] = (stats.events[n] || 0) + 1; fx.push({ x: who.x, y: who.y + 2.4, t: 0, life: 1.0, n, col: col || '#ff9a5a' }); }
 // knocked down (Craig: stop, daze or knock down the other enemy so it's one on one): on the ground a moment, then back up
-function knockDown(o, t, label) { if (o.down) return; o.kd = t; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; o.load = null; o.stun = 0; o.foe = null; o.y = 0; o.vy = 0; say(o, label || 'KNOCKED DOWN', '#ff9a5a'); stats.knockdowns = (stats.knockdowns || 0) + 1; }
+function knockDown(o, t, label, src) { if (o.down) return; if (src) isolate(src); o.kd = t; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; o.load = null; o.stun = 0; o.foe = null; o.y = 0; o.vy = 0; say(o, label || 'KNOCKED DOWN', '#ff9a5a'); stats.knockdowns = (stats.knockdowns || 0) + 1; }
+// Craig's rhythm: disrupt one (daze / knock down) -> step back so the other comes forward -> one on one for a moment, go all out
+function isolate(f) {
+  if (!f || f.cls !== 'fighter' || f.down) return;
+  const near = foesOf(f).filter(p => p.cls === 'fighter' && Math.abs(p.x - f.x) < 3.4).length;
+  if (near < 2) return;
+  f.backT = 0.32; f.isoT = 1.8; say(f, '1 v 1', '#ffd27a'); stats.isolations = (stats.isolations || 0) + 1;
+}
 function hurt(who, dmg, label, src) {
   if (who.down) return;
   if (who.dodgeT > 0) { say(who, 'MISS', '#dfe6f0'); return; }
@@ -290,11 +297,11 @@ function landHit(e, a) {
   if (A.kick) {   // pushed back; if his mate is right behind him, he's knocked into him
     const b = chars.find(p => p !== o && !p.down && p.team === o.team && (p.x - o.x) * e.f > -0.2 && Math.abs(p.x - o.x) < 1.6);   // who is right behind him (before he flies back)
     o.x += e.f * (b ? 0.6 : 1.2); if (o.cls === 'fighter') { o.stun = 0.45; o.atk = null; o.blockH = null; o.queue = []; } hurt(o, 4, 'KICKED', e); stats.kicks = (stats.kicks || 0) + 1;
-    if (b) { b.x += e.f * 0.4; knockDown(b, 1.6, 'KNOCKED DOWN'); stats.knockInto = (stats.knockInto || 0) + 1; }
+    if (b) { b.x += e.f * 0.4; knockDown(b, 1.6, 'KNOCKED DOWN', e); stats.knockInto = (stats.knockInto || 0) + 1; }
     return true;
   }
-  if (A.shield && e.carry > 2 && o.cls === 'fighter') { o.x += e.f * 0.8; hurt(o, 4, null, e); knockDown(o, 1.4, 'BOWLED OVER'); stats.bash++; return true; }   // running shield bash
-  if (A.shield) { o.x += e.f * 0.6; o.stun = 0.8; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; if (o.load) o.load.t = 0; hurt(o, 3, 'DAZED', e); stats.bash++; return true; }
+  if (A.shield && e.carry > 2 && o.cls === 'fighter') { o.x += e.f * 0.8; hurt(o, 4, null, e); knockDown(o, 1.4, 'BOWLED OVER', e); stats.bash++; return true; }   // running shield bash
+  if (A.shield) { o.x += e.f * 0.6; o.stun = 0.8; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; if (o.load) o.load.t = 0; hurt(o, 3, 'DAZED', e); stats.bash++; isolate(e); return true; }
   let dmg = TUNE.meleeDmg * (A.mul || 1) * e.lv.dmg;
   if (o.guardBroken > 0) dmg *= 1.5;
   if (A.aim === 1) dmg *= 1.15;
@@ -303,8 +310,8 @@ function landHit(e, a) {
   if (o.cls !== 'fighter') dmg *= 1.4;   // devastating up close against archers
   hurt(o, dmg, a.finisher ? 'FINISHER -' + Math.round(dmg) : null, e);
   if (!o.down) { o.atk = null; o.stun = Math.max(o.stun, 0.22); o.blockH = null; o.queue = []; o.held = 0; }
-  if (!o.down && o.kd <= 0 && (A.low || (a.kind === 'leg' && a.perfect))) knockDown(o, A.low ? 1.4 : 1.2, 'SWEPT');   // legs taken out
-  if (!o.down && !e.queue.length && (e.chain || 0) < 2 && Math.random() < 0.3 + 0.25 * e.lv.skill) {   // it landed: chain the next swing
+  if (!o.down && o.kd <= 0 && (A.low || (a.kind === 'leg' && a.perfect))) knockDown(o, A.low ? 1.4 : 1.2, 'SWEPT', e);   // legs taken out
+  if (!o.down && !e.queue.length && (e.chain || 0) < 2 && Math.random() < 0.3 + 0.25 * e.lv.skill + (e.isoT > 0 ? 0.25 : 0)) {   // it landed: chain the next swing
     const nx = COMBO[a.kind]; if (nx && e.kit.has(nx)) { e.queue.push({ k: nx, h: LEVEL_KINDS.has(nx) ? (A.aim ?? 0) : undefined }); e.chain = (e.chain || 0) + 1; stats.combos = (stats.combos || 0) + 1; }
   }
   return true;
@@ -384,6 +391,8 @@ function updFighter(c, dt) {
   else if (o && dist > 1.45) mv = c.f * TUNE.walk;
   else if (o && dist < 0.8) mv = -c.f * TUNE.walk * 0.7;
   if (tacMv !== null && !(c.stun > 0 || c.atk || c.dodgeT > 0)) mv = tacMv;
+  c.isoT = Math.max(0, (c.isoT || 0) - dt);
+  if (c.backT > 0 && !c.atk && c.stun <= 0) { mv = -c.f * 3.2; c.backT -= dt; }   // step back: let one come forward
   if (c.blockH !== null) mv *= !o ? 0.65 : 0.4;   // shield run: still moving behind the shield
   c.cutT = Math.max(0, (c.cutT || 0) - dt);
   mv *= sp; c.x += mv * dt; c.run = Math.abs(mv); c.phase += Math.abs(mv) * dt * 2.4;
@@ -442,6 +451,7 @@ function duelAI(e, o, dist, dt) {
   e.think -= dt; if (e.think > 0 || dist > 1.6) return;
   if (!e.berserk && mateInWay(e, o) && Math.random() > 0.12 * (1.4 - e.lv.skill)) { e.think = 0.2; return; }   // a mate is in the way: wait for a gap
   e.think = e.berserk ? 0.15 + Math.random() * 0.2 : 0.45 + Math.random() * 0.5 / sk;
+  if (e.isoT > 0) e.think *= 0.55;   // one on one for a moment: go all out
   if (e.berserk && !e.shown.has('b')) { e.shown.add('b'); say(e, 'BERSERK!', '#ff3b2f'); }
   if ((o.atk || o.held > 0) && e.blockH !== null) return;
   const r = Math.random();
