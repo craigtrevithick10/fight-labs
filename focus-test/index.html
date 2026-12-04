@@ -25,6 +25,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>You are the archer</b> (gold, left). Your co-player fighter (blue) rushes 4 enemy fighters (red).</p>
   <p><b>Aim:</b> touch anywhere, pull back, release to shoot. While you hold your aim time slows and you see where the arrow lands.</p>
   <p><b>Slow button:</b> <b>Enemies only</b> = only the red fighters slow, you and your friend stay at full speed (idea 2) · <b>Everyone</b> = your friend slows too · <b>Off</b> = no slow.</p>
+  <p>The fighters (your friend and the enemies) all have the Fighter Lab moves: swings at 3 heights, shield blocks, bash, guard-breakers. Each round every enemy gets a random level (LV1–3); the level decides which special moves it can have, then a random roll picks which ones it gets (shown as "sp"). Moves below a fighter's level often come out PERFECT (glowing sword: faster, harder, harder to block).</p>
   <p>Arrows hit whoever is in the way — including your friend. The focus meter (top) drains while you aim.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -40,15 +41,14 @@ addEventListener('resize', resize); resize();
 const SX = x => VX0 + (x - CAMX) * S, SY = y => GY - y * S;
 const MODES = [['enemies', 'Slow: Enemies only'], ['all', 'Slow: Everyone'], ['off', 'Slow: Off']];
 let modeI = 0;
-const TUNE = { slow: 0.25, focusDrain: 0.4, focusFill: 0.16, enemySpeed: 4.2, friendSpeed: 5.2, arrowDmg: 34, arrowMax: 24, enemyHp: 60, friendHp: 120, archerHp: 100 };
+const TUNE = { friendDmg: 13, enemyDmg: 9, walk: 1.6, slow: 0.25, focusDrain: 0.4, focusFill: 0.16, enemySpeed: 4.2, friendSpeed: 5.2, arrowDmg: 34, arrowMax: 24, enemyHp: 60, friendHp: 120, archerHp: 100 };
 let archer, friend, enemies, arrows, fx, focus, aim, state, tEnd, now = 0;
 function reset() {
   archer = { x: 0.8, hp: TUNE.archerHp, hurtT: 0 };
-  friend = { x: 2.2, hp: TUNE.friendHp, foe: null, swingT: 0, ph: 0, hurtT: 0, down: false, f: 1 };
-  enemies = [0, 1, 2, 3].map(i => ({ x: 19 + i * 1.9 + Math.random() * 0.6, hp: TUNE.enemyHp, foe: null, swingT: 0.4 + Math.random() * 0.5, ph: Math.random() * 6, hurtT: 0, down: false, f: -1, arrows: [] }));
+  friend = mkFighter(2.2, 1, 'friend');
+  enemies = [0, 1, 2, 3].map(i => mkFighter(19 + i * 1.9 + Math.random() * 0.6, -1, 'enemy', pick(LEVELS)));
   arrows = []; fx = []; focus = 1; aim = null; state = 'play'; tEnd = 0;
 }
-reset();
 // ---------- input: touch anywhere, pull back, release ----------
 let two = false;
 cv.addEventListener('pointerdown', e => { if (state !== 'play' || two) return; cv.setPointerCapture(e.pointerId); aim = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
@@ -68,29 +68,331 @@ function shoot(v) { const b = BOW(); arrows.push({ x: b.x, y: b.y, vx: v.x, vy: 
 const aiming = () => !!aim && aimVel() && focus > 0.01 && MODES[modeI][0] !== 'off';
 const kEnemy = () => aiming() ? TUNE.slow : 1;
 const kFriend = () => aiming() && MODES[modeI][0] === 'all' ? TUNE.slow : 1;
-// ---------- fighters ----------
-const alive = a => a.filter(e => !e.down);
-function hurt(who, dmg, label) {
-  who.hp -= dmg; who.hurtT = 0.3; fx.push({ x: who.x, y: 2.1, t: 0, life: 0.8, n: label || '-' + dmg, col: who === friend ? '#7ad7ff' : who === archer ? '#ffd27a' : '#ff6b5a' });
-  if (who.hp <= 0 && who !== archer) { who.down = true; if (who.foe) { who.foe.foe = null; who.foe = null; } }
+// ---------- the Fighter Lab move set (copied from fighter-lab/index.html; same moves for friend and enemies) ----------
+const D2R = Math.PI / 180, ease = t => t * t * (3 - 2 * t);
+const dirv = (g, f) => ({ x: f * Math.sin(g * D2R), y: -Math.cos(g * D2R) });
+// poses use "forward" degrees from straight down (0 = down, 90 = straight ahead, 180 = straight up)
+// s1 / s2 = the shield arm (upper arm / forearm), same degrees
+const POSE_GUARD = { sh: 25, el: 95, w: 125, bl: 1, lean: 6, crouch: 0.03, step: 0, s1: 45, s2: 105 };
+// bl = how much of the blade shows (1 = side-on, ~0.25 = pointing at or away from the camera): lets a LEVEL cut read as level
+const ACROSS = { sh: 60, el: 200, w: 92, bl: 0.3, lean: 12, crouch: 0.06, step: 0.25 };   // blade folded across the chest / far side
+const ATTACKS = {
+  slash: { time: 0.58, hit: [0.4, 0.68], keys: [   // FLAT slash: blade back at hip height, swings round level at chest height, ends across the body
+    [0, POSE_GUARD], [0.12, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0 }], [0.13, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 0, crouch: 0.04, step: -0.02 }],
+    [0.28, { sh: -40, el: -80, w: 268, bl: 1, lean: -6, crouch: 0.05, step: -0.05 }],
+    [0.4, { sh: 20, el: 40, w: 268, bl: 0.25, lean: 6, crouch: 0.06, step: 0.1 }], [0.41, { sh: 22, el: 42, w: 92, bl: 0.25, lean: 7, crouch: 0.06, step: 0.11 }],
+    [0.53, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }], [0.68, { ...ACROSS, lean: 26, step: 0.36 }], [0.76, { ...ACROSS, sh: 58, lean: 24, step: 0.36 }],
+    [1, POSE_GUARD]] },
+  back: { time: 0.52, hit: [0.08, 0.46], keys: [   // return cut (2nd quick slash / hook): from across the body, level, out and round to the back
+    [0, { ...ACROSS, lean: 22, step: 0.35 }], [0.3, { sh: 70, el: 85, w: 92, bl: 1, lean: 18, crouch: 0.08, step: 0.3 }],
+    [0.45, { sh: 40, el: 10, w: 92, bl: 0.25, lean: 8, crouch: 0.06, step: 0.25 }], [0.46, { sh: 39, el: 8, w: 268, bl: 0.25, lean: 8, crouch: 0.06, step: 0.25 }],
+    [0.66, { sh: -40, el: -80, w: 268, bl: 1, lean: -4, crouch: 0.04, step: 0.2 }], [0.82, { sh: 0, el: 40, w: 268, bl: 0.25, lean: 2, crouch: 0.04, step: 0.1 }], [0.83, { sh: 1, el: 41, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0.1 }], [1, POSE_GUARD]] },
+  chop: { time: 0.85, hit: [0.5, 0.74], mul: 1.3, keys: [   // overhead chop: straight up, a beat at the top, slammed down into a deep bend
+    [0, POSE_GUARD], [0.3, { sh: 178, el: 182, w: 182, bl: 1, lean: -16, crouch: 0, step: -0.05 }], [0.44, { sh: 178, el: 184, w: 184, bl: 1, lean: -18, crouch: 0, step: -0.05 }],
+    [0.57, { sh: 125, el: 115, w: 110, bl: 1, lean: 20, crouch: 0.08, step: 0.25 }], [0.72, { sh: 55, el: 25, w: 12, bl: 1, lean: 42, crouch: 0.28, step: 0.45 }],
+    [1, POSE_GUARD]] },
+  rise: { time: 0.62, hit: [0.34, 0.66], up: 0.55, hop: 2.4, keys: [   // rising cut: crouched, tip by the ground, straight up the middle; a little hop
+    [0, POSE_GUARD], [0.3, { sh: 20, el: 10, w: 5, bl: 1, lean: 20, crouch: 0.3, step: 0 }],
+    [0.5, { sh: 90, el: 120, w: 140, bl: 1, lean: 2, crouch: 0.06, step: 0.15 }], [0.66, { sh: 168, el: 176, w: 178, bl: 1, lean: -10, crouch: 0, step: 0.2 }],
+    [1, POSE_GUARD]] },
+  bash: { time: 0.48, hit: [0.36, 0.7], shield: true, keys: [   // shield bash: pull the shield in, then drive it forward with a step
+    [0, { sh: 18, el: 62, w: 112, lean: -4, crouch: 0.1, step: -0.05, s1: 110, s2: 82 }], [0.3, { sh: 15, el: 55, w: 105, lean: -10, crouch: 0.12, step: -0.12, s1: 35, s2: 95 }],
+    [0.5, { sh: 20, el: 60, w: 110, lean: 26, crouch: 0.1, step: 0.6, s1: 88, s2: 88 }], [0.66, { sh: 20, el: 60, w: 110, lean: 26, crouch: 0.1, step: 0.6, s1: 88, s2: 88 }],
+    [1, POSE_GUARD]] },
+  // --- Craig's start set (2026-12-04, sword-gestures.html #3 #6 #7 #8 #9) ---
+  backhand: { time: 0.62, hit: [0.4, 0.66], keys: [   // #3 BACKHAND v4 (Craig 2026-12-04): wind-up = the tip goes AWAY into the screen, so the viewer only
+    // sees the blade get shorter while the hand comes across the chest (coil, lean back, sink, HOLD); then the blade grows back out to
+    // full length as it lashes out LEVEL at neck height with the lean and step; the arm stays out as it sweeps through
+    [0, POSE_GUARD], [0.2, { sh: 30, el: 165, w: 112, bl: 0.15, lean: -12, crouch: 0.1, step: -0.08 }], [0.34, { sh: 29, el: 170, w: 110, bl: 0.15, lean: -15, crouch: 0.13, step: -0.1 }],
+    [0.42, { sh: 62, el: 140, w: 100, bl: 0.35, lean: -2, crouch: 0.1, step: 0.02 }], [0.52, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }],
+    [0.62, { sh: 96, el: 96, w: 98, bl: 0.5, lean: 24, crouch: 0.06, step: 0.36 }], [0.72, { sh: 92, el: 100, w: 104, bl: 0.3, lean: 21, crouch: 0.06, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  // #6 and #7 (Craig 2026-12-04): circular whips like a hook kick. The tip loops up, round the back and comes in.
+  // w goes past 360 on purpose (= keeps turning the same way); it is wrapped back when the attack ends.
+  diag: { time: 0.62, hit: [0.48, 0.74], mul: 0.75, keys: [   // LOW HOOK (like a hook kick to the leg): coil, hold, loop round the back, whip in low, sweep through
+    [0, POSE_GUARD], [0.16, { sh: 45, el: 125, w: 175, bl: 0.55, lean: -6, crouch: 0.1, step: -0.04 }], [0.28, { sh: 48, el: 130, w: 180, bl: 0.5, lean: -8, crouch: 0.12, step: -0.05 }],
+    [0.37, { sh: 20, el: 60, w: 250, bl: 0.35, lean: 4, crouch: 0.12, step: -0.03 }], [0.45, { sh: 0, el: 20, w: 305, bl: 0.6, lean: 18, crouch: 0.15, step: 0.05 }], [0.54, { sh: 35, el: 50, w: 420, bl: 1, lean: 32, crouch: 0.2, step: 0.32 }],
+    [0.63, { sh: 42, el: 58, w: 445, bl: 0.6, lean: 34, crouch: 0.2, step: 0.36 }], [0.74, { sh: 40, el: 55, w: 452, bl: 0.3, lean: 30, crouch: 0.17, step: 0.34 }], [1, { ...POSE_GUARD, w: 485 }]] },
+  rdiag: { time: 0.44, hit: [0.44, 0.7], keys: [   // HEAD HOOK (snappy, like a hook kick to the head): small coil, short hold, whip in at head height, fast retract
+    [0, POSE_GUARD], [0.2, { sh: 75, el: 150, w: 205, bl: 0.55, lean: -8, crouch: 0.06, step: -0.04 }], [0.3, { sh: 78, el: 152, w: 210, bl: 0.5, lean: -10, crouch: 0.07, step: -0.05 }],
+    [0.38, { sh: 95, el: 165, w: 245, bl: 0.35, lean: -4, crouch: 0.05, step: 0 }], [0.53, { sh: 120, el: 110, w: 100, bl: 1, lean: 20, crouch: 0.03, step: 0.28 }], [0.6, { sh: 118, el: 112, w: 112, bl: 0.6, lean: 22, crouch: 0.03, step: 0.3 }],
+    [0.68, { sh: 115, el: 112, w: 106, bl: 0.3, lean: 18, crouch: 0.04, step: 0.28 }], [1, POSE_GUARD]] },
+  leg: { time: 0.66, hit: [0.42, 0.72], keys: [   // leg cut: down on one knee, flat sweep along the ground at shin height
+    [0, POSE_GUARD], [0.12, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 20, crouch: 0.25, step: 0 }], [0.13, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 22, crouch: 0.27, step: 0 }],
+    [0.28, { sh: -30, el: -60, w: 268, bl: 1, lean: 36, crouch: 0.45, step: 0 }],
+    [0.42, { sh: 0, el: 10, w: 268, bl: 0.25, lean: 38, crouch: 0.48, step: 0.1 }], [0.43, { sh: 1, el: 11, w: 92, bl: 0.25, lean: 38, crouch: 0.48, step: 0.1 }],
+    [0.56, { sh: 15, el: 40, w: 92, bl: 1, lean: 40, crouch: 0.5, step: 0.3 }], [0.72, { sh: 30, el: 60, w: 92, bl: 0.3, lean: 38, crouch: 0.48, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  pommel: { time: 0.4, hit: [0.36, 0.7], pommel: true, keys: [   // handle strike: blade flipped back, punch the handle into the face
+    [0, POSE_GUARD], [0.3, { sh: 55, el: 70, w: 205, lean: -4, crouch: 0.04, step: -0.05 }],
+    [0.55, { sh: 100, el: 100, w: 215, lean: 18, crouch: 0.04, step: 0.35 }], [0.72, { sh: 100, el: 100, w: 215, lean: 18, crouch: 0.04, step: 0.35 }],
+    [1, POSE_GUARD]] },
+  // ---- sword HELD OUT straight + follow-ups (ideas for Craig, 2026-12-04: sword-out-ideas.html G1-G3, F1-F6) ----
+  // holdEnd: the move ends on its OUT pose; while player.holdOut is on, the sword stays there (player.heldPose).
+  // fromHeld: a follow-up starts from whatever pose the fighter is in now (so it flows on from the held sword).
+  bhOut: { time: 0.55, hit: [0.62, 0.95], holdEnd: true, keys: [   // G1: the backhand, but it stops with the sword OUT at neck height
+    [0, POSE_GUARD], [0.3, { sh: 30, el: 165, w: 112, bl: 0.15, lean: -12, crouch: 0.1, step: -0.08 }], [0.52, { sh: 29, el: 170, w: 110, bl: 0.15, lean: -15, crouch: 0.13, step: -0.1 }],
+    [0.66, { sh: 62, el: 140, w: 100, bl: 0.35, lean: -2, crouch: 0.1, step: 0.02 }], [0.84, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }], [1, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }]] },
+  pokeOut: { time: 0.42, hit: [0.5, 0.95], stab: true, holdEnd: true, keys: [   // G2: a stab that stays out at chest height
+    [0, POSE_GUARD], [0.42, { sh: 45, el: 25, w: 90, bl: 1, lean: -6, crouch: 0.05, step: -0.1 }], [0.72, { sh: 88, el: 90, w: 90, bl: 1, lean: 24, crouch: 0.08, step: 0.5 }], [1, { sh: 88, el: 90, w: 90, bl: 1, lean: 24, crouch: 0.08, step: 0.5 }]] },
+  slashOut: { time: 0.48, hit: [0.58, 0.95], holdEnd: true, keys: [   // G3: the flat slash, but it stops pointing at them
+    [0, POSE_GUARD], [0.16, { sh: 10, el: 60, w: 125, bl: 0.25, lean: 2, crouch: 0.04, step: 0 }], [0.17, { sh: 5, el: 50, w: 268, bl: 0.25, lean: 0, crouch: 0.04, step: -0.02 }],
+    [0.38, { sh: -40, el: -80, w: 268, bl: 1, lean: -6, crouch: 0.05, step: -0.05 }], [0.56, { sh: 20, el: 40, w: 268, bl: 0.25, lean: 6, crouch: 0.06, step: 0.1 }], [0.57, { sh: 22, el: 42, w: 92, bl: 0.25, lean: 7, crouch: 0.06, step: 0.11 }],
+    [0.8, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }], [1, { sh: 70, el: 85, w: 92, bl: 1, lean: 24, crouch: 0.08, step: 0.32 }]] },
+  dropcut: { time: 0.38, hit: [0.3, 0.75], mul: 1.1, fromHeld: true, keys: [   // F1: from out straight, a short lift then the blade drops onto the arm / shoulder
+    [0, POSE_GUARD], [0.25, { sh: 105, el: 118, w: 128, bl: 1, lean: 16, crouch: 0.06, step: 0.5 }], [0.6, { sh: 70, el: 46, w: 34, bl: 1, lean: 36, crouch: 0.17, step: 0.9 }], [1, { ...POSE_GUARD, step: 0.9 }]] },   // steps in and STAYS close: pushes their shield DOWN (Craig: F1 beats a straight shield down)
+  liftcut: { time: 0.38, hit: [0.3, 0.72], up: 0.5, fromHeld: true, keys: [   // F2: dip, then flick the tip up under the chin
+    [0, POSE_GUARD], [0.22, { sh: 80, el: 70, w: 70, bl: 1, lean: 24, crouch: 0.12, step: 0.55 }], [0.6, { sh: 135, el: 155, w: 168, bl: 1, lean: -6, crouch: 0.02, step: 0.85 }], [1, { ...POSE_GUARD, step: 0.85 }]] },   // steps in and STAYS close: knocks their shield UP (Craig: F2 opens them low)
+  drive: { time: 0.42, hit: [0.25, 0.72], stab: true, mul: 1.2, fromHeld: true, keys: [   // F3: pull in a touch, then lunge the point deeper
+    [0, POSE_GUARD], [0.2, { sh: 80, el: 80, w: 90, bl: 1, lean: 14, crouch: 0.1, step: 0.25 }], [0.55, { sh: 90, el: 90, w: 90, bl: 1, lean: 36, crouch: 0.15, step: 1.1 }], [0.72, { sh: 90, el: 90, w: 90, bl: 1, lean: 36, crouch: 0.15, step: 1.1 }], [1, POSE_GUARD]] },
+  draw: { time: 0.78, hit: [0.05, 0.5], hit2: [0.72, 0.9], fromHeld: true, keys: [   // F4 (Craig: "end with a swipe down to clip the legs"):
+    // drag the blade back along them while stepping away, quick lift, then lean in and swipe DOWN to clip the legs (2nd hit)
+    [0, POSE_GUARD], [0.28, { sh: 60, el: 78, w: 98, bl: 1, lean: 4, crouch: 0.1, step: -0.15 }], [0.5, { sh: 35, el: 70, w: 104, bl: 1, lean: -4, crouch: 0.1, step: -0.35 }],
+    [0.62, { sh: 65, el: 105, w: 125, bl: 1, lean: 4, crouch: 0.14, step: -0.3 }], [0.8, { sh: 58, el: 42, w: 48, bl: 1, lean: 38, crouch: 0.3, step: 0.35 }], [0.88, { sh: 52, el: 36, w: 40, bl: 1, lean: 36, crouch: 0.3, step: 0.35 }], [1, POSE_GUARD]] },
+  twist: { time: 0.66, hit: [0.12, 0.88], fromHeld: true, keys: [   // F5: the tip draws a wide circle (up, away into the screen, down, back out) to knock their weapon aside
+    [0, POSE_GUARD], [0.2, { sh: 108, el: 104, w: 128, bl: 0.75, lean: 20, crouch: 0.06, step: 0.32 }], [0.4, { sh: 100, el: 96, w: 98, bl: 0.3, lean: 22, crouch: 0.06, step: 0.34 }], [0.6, { sh: 86, el: 82, w: 62, bl: 0.75, lean: 22, crouch: 0.08, step: 0.34 }],
+    [0.8, { sh: 95, el: 92, w: 94, bl: 1, lean: 20, crouch: 0.06, step: 0.32 }], [1, POSE_GUARD]] },
+  jab: { time: 0.24, hit: [0.25, 0.8], stab: true, fromHeld: true, backToHeld: true, keys: [   // F6 fence: something runs onto the held sword -> quick jab, back to held
+    [0, POSE_GUARD], [0.45, { sh: 92, el: 92, w: 92, bl: 1, lean: 30, crouch: 0.08, step: 0.62 }], [1, POSE_GUARD]] },
+  thrust: { time: 0.5, hit: [0.4, 0.62], stab: true, keys: [
+    [0, POSE_GUARD], [0.34, { sh: 45, el: 25, w: 90, lean: -6, crouch: 0.05, step: -0.1 }],
+    [0.5, { sh: 88, el: 90, w: 90, lean: 24, crouch: 0.08, step: 0.5 }], [0.62, { sh: 88, el: 90, w: 90, lean: 24, crouch: 0.08, step: 0.5 }],
+    [1, POSE_GUARD]] }
+};
+// which height a shielded foe meets each attack at (1 = high, 0 = middle, -1 = low); F1/F2 break the guard instead
+const AIM = { chop: 1, rdiag: 1, backhand: 1, bhOut: 1, rise: -1, diag: -1, leg: -1, draw: -1 };
+for (const k in ATTACKS) ATTACKS[k].aim = AIM[k] || 0;
+ATTACKS.dropcut.breaks = 'down'; ATTACKS.liftcut.breaks = 'up';
+const POSE_BLOCK = { sh: 62, el: 150, w: 172, bl: 1, lean: -6, crouch: 0.08, step: -0.05, s1: 45, s2: 105 };
+// shield heights: low (knees/thighs), middle (chest + face), high (a roof over the head, for things coming down)
+const SH_LOW = { s1: 15, s2: 80 }, SH_MID = { s1: 80, s2: 88 }, SH_HIGH = { s1: 165, s2: 128 }, SHK = { s1: 1, s2: 1 };
+function shieldAngles(h) { const b = h < 0 ? SH_LOW : SH_HIGH, u = Math.abs(h); return { s1: lerp(SH_MID.s1, b.s1, u), s2: lerp(SH_MID.s2, b.s2, u) }; }
+function blockBody(h) { const lo = Math.max(0, -h), hi = Math.max(0, h); return { sh: 18, el: 62, w: 112, bl: 1, lean: -4 + lo * 22 - hi * 6, crouch: 0.1 + lo * 0.25, step: -0.05, ...shieldAngles(h) }; }
+const POSE_BLOCK_SH = { sh: 18, el: 62, w: 112, bl: 1, lean: -4, crouch: 0.1, step: -0.05, s1: 110, s2: 82 };   // shield up, weapon held low and ready
+function poseAt(A, t) {
+  const K = A.keys;
+  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) {
+    const u = ease((t - K[i][0]) / (K[i + 1][0] - K[i][0])), a = K[i][1], b = K[i + 1][1], o = {};
+    for (const k in a) if (k in b) o[k] = lerp(a[k], b[k], u);   // parts a key doesn't mention keep their last pose
+    return o;
+  }
+  return { ...K[K.length - 1][1] };
 }
-function updFighter(e, dt, speed, targets) {
-  if (e.down) return;
-  e.hurtT = Math.max(0, e.hurtT - dt);
-  if (e.foe && (e.foe.down || Math.abs(e.foe.x - e.x) > 1.2)) e.foe = null;
-  if (!e.foe) {   // pick a fight with the first target in reach that isn't already busy with 2
-    for (const t of targets) if (!t.down && Math.abs(t.x - e.x) < 0.95) {
-      const busy = t === archer ? 0 : enemies.concat([friend]).filter(o => o.foe === t && !o.down).length;
-      if (t === archer || busy < 2) { e.foe = t; if (t !== archer && !t.foe) t.foe = e; break; }
+// the LEVEL swings come in 3 heights (sword row): high = at the head, mid = chest (as built), low = legs (sinks and leans in)
+const LEVEL_KINDS = new Set(['slash', 'back', 'backhand', 'thrust', 'pommel']);
+const HEIGHT_MOD = { 1: { sh: 30, el: 30, lean: -8, crouch: 0 }, '-1': { sh: -35, el: -35, lean: 18, crouch: 0.3 } };
+const HEIGHT_KIND = { slash: { 1: { sh: 60, el: 60, lean: -10, crouch: 0 } },   // per-swing changes where the plain one doesn't reach the right height
+  thrust: { 1: { sh: 72, el: 72, lean: -10, crouch: 0 } },
+  backhand: { 0: { sh: -18, el: -18, lean: 4, crouch: 0.04 } },
+  pommel: { 1: { sh: 24, el: 24, lean: -8, crouch: 0 }, 0: { sh: -16, el: -16, lean: 4, crouch: 0.04 } } };
+function atHeight(A, h, kind) {
+  const m = (HEIGHT_KIND[kind] || {})[h] || HEIGHT_MOD[h], n = A.keys.length;
+  if (!m) return { ...A, aim: h };
+  return { ...A, aim: h, keys: A.keys.map(([t, k], i) => i === 0 || i === n - 1 ? [t, k] : [t, { ...k, sh: k.sh + m.sh, el: k.el + m.el, lean: (k.lean || 0) + m.lean, crouch: (k.crouch || 0) + m.crouch }]) };
+}
+
+function ik(S, T, a, b, f) {   // two-bone reach: elbow bends down and back
+  let dx = T.x - S.x, dy = T.y - S.y, d = Math.hypot(dx, dy); const dd = clamp(d, 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + dd * dd - b * b) / (2 * a * dd), -1, 1));
+  const e1 = { x: S.x + Math.cos(base + off) * a, y: S.y + Math.sin(base + off) * a }, e2 = { x: S.x + Math.cos(base - off) * a, y: S.y + Math.sin(base - off) * a };
+  return e1.y < e2.y ? e1 : e2;
+}
+function ikKnee(S, T, a, b, f) {   // two-bone reach where the joint bends forward (knees)
+  const dx = T.x - S.x, dy = T.y - S.y, d = clamp(Math.hypot(dx, dy), 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const e1 = { x: S.x + Math.cos(base + off) * a, y: S.y + Math.sin(base + off) * a }, e2 = { x: S.x + Math.cos(base - off) * a, y: S.y + Math.sin(base - off) * a };
+  return e1.x * f > e2.x * f ? e1 : e2;
+}
+// ---------- fighters: the full Fighter Lab move set for your co-player AND the enemies ----------
+// Same moves on both sides (Craig 2026-12-04). THE RANDOMISER (Craig): pick the enemy's LEVEL first; the level says which
+// special moves it MAY have (never above its level); then each one is rolled, so a high level usually has more but may miss some.
+// A move BELOW the fighter's level is much more likely to come out PERFECT (faster, harder, harder to block).
+const LEVELS = [{ lv: 1, n: 'LV1', hp: 0.75, dmg: 0.85, spd: 0.9, skill: 0.6 }, { lv: 2, n: 'LV2', hp: 1, dmg: 1, spd: 1, skill: 1 }, { lv: 3, n: 'LV3', hp: 1.3, dmg: 1.15, spd: 1.08, skill: 1.35 }];
+const TIER = { slash: 1, thrust: 1, chop: 1, leg: 1, back: 2, backhand: 2, rise: 2, pommel: 2, bash: 2, rdiag: 3, diag: 3, draw: 3, bhOut: 3, dropcut: 3, liftcut: 3 };
+const KIT_CHANCE = { 2: { 2: 0.6 }, 3: { 2: 0.85, 3: 0.6 } };   // [fighter level][move tier] = chance to have it (tier 1 = always)
+const PERFECT = [0.15, 0.5, 0.8];   // chance a move comes out perfect: same level as the fighter / 1 below / 2 below
+function rollKit(L) {
+  const kit = new Set();
+  for (const k in TIER) { const t = TIER[k]; if (t === 1 || (t <= L.lv && Math.random() < KIT_CHANCE[L.lv][t])) kit.add(k); }
+  if (kit.has('bhOut')) { kit.add('dropcut'); kit.add('liftcut'); } else { kit.delete('dropcut'); kit.delete('liftcut'); }   // guard-breakers come as one set
+  return kit;
+}
+const stats = { moves: {}, perfect: 0, events: {} };
+const SWORD = { len: 0.95, grip: 0.12, col: '#dfe6f0' };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function mkFighter(x, f, side, lv) {
+  const L = lv || LEVELS[1], kit = side === 'friend' ? new Set(Object.keys(TIER)) : rollKit(L), hp = (side === 'friend' ? TUNE.friendHp : TUNE.enemyHp) * L.hp;
+  return { x, f, side, lv: L, kit, hp, maxHp: hp, pose: { ...POSE_GUARD }, atk: null, blockH: null, blockT: 0, holdT: 0, guardBroken: 0, gbDir: '',
+    stun: 0, down: false, hurtT: 0, foe: null, think: 0.3 + Math.random() * 0.5, phase: Math.random() * 6, run: 0, react: null, seen: null,
+    queue: [], held: 0, stuck: 0, trail: [] };
+}
+const allF = () => [friend, ...enemies];
+const alive = a => a.filter(e => !e.down);
+function say(who, n, col) { stats.events[n] = (stats.events[n] || 0) + 1; fx.push({ x: who.x, y: 2.35, t: 0, life: 0.9, n, col: col || '#ff9a5a' }); }
+function hurt(who, dmg, label) {
+  dmg = Math.round(dmg); who.hp -= dmg; who.hurtT = 0.3;
+  fx.push({ x: who.x, y: 2.1, t: 0, life: 0.8, n: label || '-' + dmg, col: who === friend ? '#7ad7ff' : who === archer ? '#ffd27a' : '#ff6b5a' });
+  if (who.hp <= 0 && who !== archer) { who.down = true; who.atk = null; who.foe = null; for (const o of allF()) if (o.foe === who) o.foe = null; }
+}
+function fStart(e, kind, h) {
+  let A = ATTACKS[kind], from = 0;
+  if (h !== undefined && LEVEL_KINDS.has(kind)) A = atHeight(A, h, kind);
+  if (A.fromHeld) { const P = { ...e.pose }; from = P.step || 0; A = { ...A, keys: [[0, P], ...A.keys.slice(1)] }; }
+  e.blockH = null; e.blockT = 0; e.react = null; e.held = 0;
+  const perfect = Math.random() < PERFECT[clamp(e.lv.lv - (TIER[kind] || 1), 0, 2)];
+  e.atk = { kind, A, t: 0, T: A.time / e.lv.spd * (e.side === 'enemy' ? 1.1 : 1) * (perfect ? 0.82 : 1), stepDone: from, done1: false, done2: false, perfect };
+  stats.moves[kind] = (stats.moves[kind] || 0) + 1; if (perfect) stats.perfect++;
+}
+// a swing reaching its hit window: blocked, guard broken, shoved, or a hit
+function landHit(e, a) {
+  const o = e.foe; if (!o || o.down) return false;
+  const A = a.A, d = (o.x - e.x) * e.f, reach = A.shield ? 1.05 : A.pommel ? 1.0 : A.stab ? 1.75 : 1.6;
+  if (d < -0.2 || d > reach) return false;
+  const guard = o !== archer && o.blockH !== null && !o.atk && o.f === -e.f;
+  if (guard) {
+    if (A.breaks) { o.blockH = null; o.blockT = 0; o.guardBroken = 1.5; o.gbDir = A.breaks; say(o, A.breaks === 'down' ? 'GUARD DOWN!' : 'GUARD UP!'); return true; }
+    if (A.shield) { o.x += e.f * 0.45; say(o, 'SHOVED', '#dfe6f0'); return true; }
+    if (Math.abs(o.blockH - A.aim) < 0.45) {
+      say(o, 'BLOCKED', '#dfe6f0');
+      if (!A.holdEnd) { e.atk = null; e.stun = 0.3; e.x -= e.f * 0.15; e.queue = []; }   // bounces off (a held-out sword just rests on it)
+      return true;
     }
   }
-  if (e.foe) {   // duel: stand and swing
-    e.swingT -= dt; e.ph += dt * 2;
-    if (e.swingT <= 0) { e.swingT = 0.85 + Math.random() * 0.4; e.swing = 0.25; if (Math.random() < 0.7) hurt(e.foe, e === friend ? 14 : 9); }
-  } else {
-    e.x += e.f * speed * dt; e.ph += speed * dt * 2.4;
+  if (A.shield) {   // bash into an open body: dazed and pushed back
+    o.x += e.f * 0.6; if (o !== archer) { o.stun = 0.8; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; }
+    hurt(o, 3, 'DAZED'); return true;
   }
-  e.swing = Math.max(0, (e.swing || 0) - dt);
+  let dmg = (e.side === 'friend' ? TUNE.friendDmg : TUNE.enemyDmg) * (A.mul || 1) * e.lv.dmg;
+  if (o.guardBroken > 0) dmg *= 1.5;
+  if (A.aim === 1) dmg *= 1.15;
+  if (a.perfect) dmg *= 1.3;
+  hurt(o, dmg);
+  stats.events.hit = (stats.events.hit || 0) + 1;
+  if (o !== archer && !o.down) { o.atk = null; o.stun = Math.max(o.stun, 0.22); o.blockH = null; o.queue = []; o.held = 0; }
+  return true;
+}
+function updF(e, dt, foes) {
+  if (e.down) return;
+  e.hurtT = Math.max(0, e.hurtT - dt); e.stun = Math.max(0, e.stun - dt); e.guardBroken = Math.max(0, e.guardBroken - dt);
+  // pick / keep a foe (at most 2 on one fighter; the archer can take any number)
+  if (e.foe && (e.foe.down || Math.abs(e.foe.x - e.x) > 2.4)) e.foe = null;
+  if (!e.foe) for (const t of foes) if (!t.down && Math.abs(t.x - e.x) < 2.0) {
+    const busy = t === archer ? 0 : allF().filter(o => o.foe === t && !o.down).length;
+    if (t === archer || busy < 2) { e.foe = t; break; }
+  }
+  const o = e.foe, dist = o ? Math.abs(o.x - e.x) : 99;
+  if (o && !e.atk) e.f = Math.sign(o.x - e.x) || e.f;
+  // feet: run in, close to sword range, back off if too close
+  let mv = 0;
+  if (e.stun > 0 || e.atk) mv = 0;
+  else if (!o) mv = e.f * (e.side === 'friend' ? TUNE.friendSpeed : TUNE.enemySpeed) * e.lv.spd;
+  else if (dist > 1.45) mv = e.f * TUNE.walk;
+  else if (dist < 0.8) mv = -e.f * TUNE.walk * 0.7;
+  if (e.blockH !== null) mv *= 0.4;
+  e.x += mv * dt; e.run = Math.abs(mv); e.phase += Math.abs(mv) * dt * 2.4;
+  // the move in progress (poses straight from the Fighter Lab)
+  if (e.atk) {
+    const a = e.atk, A = a.A; a.t += dt; const u = Math.min(1, a.t / a.T);
+    e.pose = poseAt(A, u);
+    const st = e.pose.step || 0; e.x += (st - a.stepDone) * e.f * 0.9; a.stepDone = st;
+    if (!a.done1 && u >= A.hit[0]) { if (u > A.hit[1] || landHit(e, a)) a.done1 = true; }
+    if (e.atk && A.hit2 && !a.done2 && u >= A.hit2[0]) { if (u > A.hit2[1] || landHit(e, a)) a.done2 = true; }
+    if (e.atk && u >= 1) { e.atk = null; e.held = A.holdEnd ? 0.25 + Math.random() * 0.25 : e.queue.length ? 0.04 : 0; }
+  } else if (e.stun > 0) e.pose = { ...POSE_GUARD, sh: 8, el: 55, w: 140, lean: -16, crouch: 0.1, s1: 20, s2: 70 };
+  else if (e.guardBroken > 0) e.pose = { ...POSE_GUARD, lean: -10, crouch: 0.06, ...(e.gbDir === 'down' ? { s1: 5, s2: 15 } : { s1: 175, s2: 190 }) };
+  else if (e.held > 0) { e.held -= dt; if (e.held <= 0) { e.held = 0; const q = e.queue.shift(); if (q) fStart(e, q.k, q.h); } }
+  else if (e.blockH !== null) { e.blockT += dt; if (!(o && (o.atk || o.held > 0))) e.holdT -= dt;   // shield stays up while their sword is out
+    e.pose = blockBody(e.blockH); if (e.holdT <= 0) { e.blockH = null; e.blockT = 0; } }
+  else e.pose = { ...POSE_GUARD };
+  if (o && e.stun <= 0) aiF(e, o, dist, dt);
+}
+// the AI uses the same moves as you: blocks at the height it sees coming, breaks a held shield with G1 + F1/F2,
+// punishes an open guard, bashes up close, aims where the shield isn't
+function aiF(e, o, dist, dt) {
+  const sk = e.lv.skill;
+  if (o.atk && o.atk !== e.seen) {   // their swing starts: see it, then block at its height (better fighters more often)
+    e.seen = o.atk;
+    if (!e.atk && e.guardBroken <= 0 && Math.random() < Math.min(0.85, (e.side === 'friend' ? 0.55 : 0.45) * sk) * (o.atk.perfect ? 0.5 : 1))
+      e.react = { t: 0.1 + Math.random() * 0.12 / sk, h: o.atk.A.breaks ? (e.blockH ?? 0) : o.atk.A.aim };
+  }
+  if (e.react) { e.react.t -= dt; if (e.react.t <= 0) { if (!e.atk && e.guardBroken <= 0) { e.blockH = e.react.h; e.holdT = 0.45 + Math.random() * 0.3; e.blockT = 0; } e.react = null; } }
+  if (e.atk || e.held > 0 || e.guardBroken > 0) return;
+  e.think -= dt; if (e.think > 0 || dist > 1.6) return;
+  e.think = (e.side === 'enemy' ? 0.55 : 0.4) + Math.random() * 0.5 / sk;
+  if ((o.atk || o.held > 0) && e.blockH !== null) return;   // keep the shield up while their swing is coming / their sword is out
+  const r = Math.random();
+  if (o.guardBroken > 0) { fStart(e, o.gbDir === 'down' ? 'chop' : 'leg'); return; }   // guard knocked open: the follow-up
+  if (e.kit.has('bhOut') && o !== archer && o.blockH !== null && o.blockT > 0.3 && r < 0.6 * sk) {   // hiding behind the shield: sword out (G1), then F1 / F2
+    fStart(e, 'bhOut'); e.queue = [{ k: pick(['dropcut', 'liftcut']) }]; return;
+  }
+  if (o !== archer && r < 0.16) { e.blockH = pick([-1, 0, 1]); e.holdT = 0.8 + Math.random() * 0.6; e.blockT = 0; return; }   // turtle up
+  if (e.kit.has('bash') && dist < 1.05 && r < 0.32) { fStart(e, 'bash'); return; }
+  const open = o !== archer && o.blockH !== null && Math.random() < 0.5 * sk ? [-1, 0, 1].filter(h => Math.abs(h - o.blockH) > 0.5) : [-1, 0, 1];
+  const h = pick(open), BY_H = { 1: ['chop', 'rdiag', 'backhand', 'slash', 'thrust', 'pommel'], 0: ['slash', 'thrust', 'back', 'backhand', 'pommel'], '-1': ['leg', 'diag', 'rise', 'slash', 'thrust', 'draw'] };
+  const k = pick(BY_H[h].filter(m => e.kit.has(m)));
+  fStart(e, k, LEVEL_KINDS.has(k) ? h : undefined);
+  if (k === 'slash' && e.kit.has('back') && Math.random() < 0.35) e.queue = [{ k: 'back', h }];   // hook: slash then the return cut
+}
+// ---------- fighter rig + drawing (Fighter Lab shapes) ----------
+function rigF(e) {
+  const f = e.f, p = e.pose, run = clamp(e.run / 6.5, 0, 1), ph = e.phase;
+  const bob = run * Math.abs(Math.sin(ph)) * 0.05;
+  const hip = { x: e.x, y: 0.95 - (p.crouch || 0) - run * 0.06 + bob };
+  const lean = (p.lean || 0) + run * 12, up = dirv(180 - lean, f);
+  const neck = { x: hip.x + up.x * 0.55, y: hip.y + up.y * 0.55 }, head = { x: neck.x + up.x * 0.16, y: neck.y + up.y * 0.16 }, sh = { x: hip.x + up.x * 0.5, y: hip.y + up.y * 0.5 };
+  const sw = Math.sin(ph), st = p.step || 0;
+  const hf = 14 + run * 38 * sw + st * 30, hb = -12 - run * 38 * sw - st * 18;
+  const kf = hf - 6 - run * 40 * Math.max(0, -sw), kb = hb - 14 - run * 55 * Math.max(0, sw);
+  const leg = (h, k) => { const kn = { x: hip.x + dirv(h, f).x * 0.45, y: hip.y + dirv(h, f).y * 0.45 }; return [kn, { x: kn.x + dirv(k, f).x * 0.43, y: kn.y + dirv(k, f).y * 0.43 }]; };
+  let [knF, anF] = leg(hf, kf), [knB, anB] = leg(hb, kb);
+  const lift = Math.min(anF.y, anB.y) - 0.06; if (lift > 0) for (const q of [hip, neck, head, sh, knF, anF, knB, anB]) q.y -= lift;
+  if (anF.y < 0.06) { anF = { x: anF.x, y: 0.06 }; knF = ikKnee(hip, anF, 0.45, 0.43, f); }
+  if (anB.y < 0.06) { anB = { x: anB.x, y: 0.06 }; knB = ikKnee(hip, anB, 0.45, 0.43, f); }
+  const el = { x: sh.x + dirv(p.sh, f).x * 0.28, y: sh.y + dirv(p.sh, f).y * 0.28 };
+  const hand = { x: el.x + dirv(p.el, f).x * 0.27, y: el.y + dirv(p.el, f).y * 0.27 };
+  const wd = dirv(p.w, f), bl = clamp(p.bl ?? 1, 0.15, 1);
+  const pommel = { x: hand.x - wd.x * SWORD.grip * bl, y: hand.y - wd.y * SWORD.grip * bl };
+  const tip = { x: hand.x + wd.x * (SWORD.len - SWORD.grip) * bl, y: hand.y + wd.y * (SWORD.len - SWORD.grip) * bl };
+  const hiltBlade = { x: hand.x + wd.x * 0.1 * bl, y: hand.y + wd.y * 0.1 * bl };
+  const s1 = p.s1 ?? 45, s2 = p.s2 ?? 105, sh2 = { x: sh.x - f * 0.04, y: sh.y };
+  const el2 = { x: sh2.x + dirv(s1, f).x * 0.28, y: sh2.y + dirv(s1, f).y * 0.28 }, hand2 = { x: el2.x + dirv(s2, f).x * 0.27, y: el2.y + dirv(s2, f).y * 0.27 };
+  const sd = dirv(s2 + 90, f), shC = { x: hand2.x + dirv(s2, f).x * 0.03, y: hand2.y + dirv(s2, f).y * 0.03 };
+  return { hip, neck, head, sh, el, hand, sh2, el2, hand2, knF, anF, knB, anB, pommel, tip, hiltBlade, wd, shC, sd };
+}
+function drawShieldF(r) {
+  const a = Math.atan2(-r.sd.y, r.sd.x);
+  ctx.save(); ctx.translate(SX(r.shC.x), SY(r.shC.y)); ctx.rotate(a);
+  ctx.fillStyle = '#7a4f2e'; ctx.strokeStyle = '#c9ced8'; ctx.lineWidth = Math.max(2, 0.03 * S);
+  ctx.beginPath(); ctx.ellipse(0, 0, 0.32 * S, 0.11 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#dfe6f0'; ctx.beginPath(); ctx.arc(0, 0, 0.045 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawF(e, col, backCol, slow) {
+  const x = e.x, f = e.f;
+  if (e.down) { line({ x: x - 0.8, y: 0.1 }, { x: x + 0.8, y: 0.1 }, 0.16 * S, col); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(x + 0.95 * f), SY(0.12), 0.12 * S, 0, 7); ctx.fill(); return; }
+  const r = rigF(e), ink = e.hurtT > 0 ? '#ffffff' : col, T = 0.09 * S;
+  line(r.hip, r.knB, T, backCol); line(r.knB, r.anB, T * 0.8, backCol); line(r.anB, { x: r.anB.x + f * 0.13, y: r.anB.y }, T * 0.6, backCol);
+  line(r.sh2, r.el2, T * 0.75, backCol); line(r.el2, r.hand2, T * 0.7, backCol);
+  line(r.hip, r.neck, 0.2 * S, ink);
+  line(r.hip, r.knF, T, ink); line(r.knF, r.anF, T * 0.8, ink); line(r.anF, { x: r.anF.x + f * 0.13, y: r.anF.y }, T * 0.6, ink);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(SX(r.head.x), SY(r.head.y), 0.12 * S, 0, 7); ctx.fill();
+  ctx.fillStyle = '#141022'; ctx.beginPath(); ctx.arc(SX(r.head.x + f * 0.05), SY(r.head.y + 0.02), 0.022 * S, 0, 7); ctx.fill();
+  for (let i = 0; i < (e.stuck || 0); i++) line({ x: x + f * 0.05, y: 1.1 + i * 0.12 }, { x: x - f * 0.35, y: 1.25 + i * 0.12 }, 0.025 * S, '#c8a060');
+  drawShieldF(r);
+  // swing trail while the hit window is open
+  if (e.atk) { const A = e.atk.A, u = e.atk.t / e.atk.T; if ((u > A.hit[0] - 0.05 && u < A.hit[1] + 0.05) || (A.hit2 && u > A.hit2[0] - 0.05 && u < A.hit2[1] + 0.05)) { if (e.trailT !== now) { e.trail.push({ a: { ...r.hiltBlade }, b: { ...r.tip }, t: now }); e.trailT = now; } } }
+  e.trail = e.trail.filter(q => now - q.t < 0.09 / Math.max(0.25, e.side === 'enemy' ? kEnemy() : kFriend()));
+  if (e.trail.length > 1) { ctx.fillStyle = 'rgba(255,240,210,.25)'; ctx.beginPath(); ctx.moveTo(SX(e.trail[0].a.x), SY(e.trail[0].a.y)); for (const q of e.trail) ctx.lineTo(SX(q.b.x), SY(q.b.y)); for (let i = e.trail.length - 1; i >= 0; i--) ctx.lineTo(SX(e.trail[i].a.x), SY(e.trail[i].a.y)); ctx.fill(); }
+  const nx = -r.wd.y, ny = r.wd.x;
+  line(r.pommel, r.hand, 0.045 * S, '#7a5534');
+  line({ x: r.hand.x + nx * 0.09, y: r.hand.y + ny * 0.09 }, { x: r.hand.x - nx * 0.09, y: r.hand.y - ny * 0.09 }, 0.035 * S, '#ffd27a');
+  if (e.atk && e.atk.perfect) { ctx.save(); ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 18; line(r.hiltBlade, r.tip, 0.05 * S, '#fff6c8'); ctx.restore(); } else line(r.hiltBlade, r.tip, 0.05 * S, SWORD.col);
+  line(r.sh, r.el, T * 0.8, ink); line(r.el, r.hand, T * 0.75, ink);
+  if (slow) { ctx.strokeStyle = 'rgba(122,215,255,.7)'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(SX(x), SY(1), 1.05 * S, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  const bx = SX(x), by = SY(2.15);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx - 24, by, 48, 6); ctx.fillStyle = col; ctx.fillRect(bx - 24, by, 48 * clamp(e.hp / e.maxHp, 0, 1), 6);
+  const tag = e.guardBroken > 0 ? (e.gbDir === 'down' ? 'GUARD DOWN' : 'GUARD UP') : e.stun > 0.35 ? 'DAZED' : e.side === 'enemy' ? e.lv.n + ' · ' + (e.kit.size - 4) + ' sp' : '';
+  if (tag) { ctx.fillStyle = tag.startsWith('LV') ? ['#a79fbd', '#f6eedf', '#ffd27a'][e.lv.lv - 1] : '#ff9a5a'; ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(tag, bx, by - 5); }
 }
 let aiT = 1.2;
 function archerAI(dt) {
@@ -119,9 +421,10 @@ function update(dt) {
   if (aiming()) focus = Math.max(0, focus - dt * TUNE.focusDrain); else focus = Math.min(1, focus + dt * TUNE.focusFill);
   const de = dt * kEnemy(), df = dt * kFriend();
   // friend: rush the nearest enemy
-  if (!friend.down) { const tg = alive(enemies).sort((a, b) => a.x - b.x)[0]; if (tg) friend.f = Math.sign(tg.x - friend.x) || 1; updFighter(friend, df, TUNE.friendSpeed, alive(enemies)); }
-  // enemies: run at you; fight your friend if he blocks the way (max 2 on him), otherwise get past him to the archer
-  for (const e of enemies) updFighter(e, de, TUNE.enemySpeed, [friend, archer]);
+  if (!friend.down && !friend.foe) { const tg = alive(enemies).sort((a, b) => Math.abs(a.x - friend.x) - Math.abs(b.x - friend.x))[0]; if (tg) friend.f = Math.sign(tg.x - friend.x) || 1; }
+  updF(friend, df, alive(enemies));
+  // enemies: run at the archer; fight your friend if he is in the way (max 2 on him), otherwise get past him to the archer
+  for (const e of enemies) { if (!e.foe && !e.down) e.f = Math.sign(archer.x - e.x) || -1; updF(e, de, [friend, archer]); }
   archer.hurtT = Math.max(0, archer.hurtT - dt);
   // arrows (the archer's own: full speed) — hit whoever is in the way, friend included
   for (const a of arrows) {
@@ -153,30 +456,13 @@ function predict(v) {
 }
 // ---------- drawing ----------
 function line(a, b, w, col) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(SX(a.x), SY(a.y)); ctx.lineTo(SX(b.x), SY(b.y)); ctx.stroke(); }
-function stick(e, col, slow, weapon) {
-  const x = e.x, f = e.f, run = e.foe || e.down ? 0 : 1, s = Math.sin(e.ph) * run;
-  if (e.down) { line({ x: x - 0.8, y: 0.1 }, { x: x + 0.8, y: 0.1 }, 0.16 * S, col); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(x + 0.95 * f), SY(0.12), 0.12 * S, 0, 7); ctx.fill(); return; }
-  const c = e.hurtT > 0 ? '#ffffff' : col, hip = { x, y: 0.95 }, neck = { x: x + f * 0.08 * run, y: 1.5 };
-  line(hip, { x: x + s * 0.3, y: 0.5 }, 0.08 * S, c); line({ x: x + s * 0.3, y: 0.5 }, { x: x + s * 0.4, y: 0.06 }, 0.07 * S, c);
-  line(hip, { x: x - s * 0.3, y: 0.5 }, 0.08 * S, c); line({ x: x - s * 0.3, y: 0.5 }, { x: x - s * 0.4, y: 0.06 }, 0.07 * S, c);
-  line(hip, neck, 0.17 * S, c);
-  ctx.fillStyle = c; ctx.beginPath(); ctx.arc(SX(neck.x + f * 0.03), SY(1.68), 0.13 * S, 0, 7); ctx.fill();
-  const sw = e.swing > 0 ? 1 - e.swing / 0.25 : 0, ang = e.foe ? (e.swing > 0 ? lerp(150, 40, sw) : 150) : 120;
-  const hand = { x: neck.x + f * 0.38, y: 1.25 }, rad = ang * Math.PI / 180;
-  line({ x: neck.x, y: 1.42 }, hand, 0.06 * S, c);
-  if (weapon) line(hand, { x: hand.x + f * Math.sin(rad) * 0.85, y: hand.y - Math.cos(rad) * 0.85 }, 0.045 * S, '#dfe6f0');
-  if (slow) { ctx.strokeStyle = 'rgba(122,215,255,.7)'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(SX(x), SY(1), 1.05 * S, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-  for (let i = 0; i < (e.stuck || 0); i++) line({ x: x + f * 0.05, y: 1.1 + i * 0.12 }, { x: x - f * 0.35, y: 1.25 + i * 0.12 }, 0.025 * S, '#c8a060');
-  const hp = e.hp / (e === friend ? TUNE.friendHp : TUNE.enemyHp);
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(SX(x) - 24, SY(2.1), 48, 6); ctx.fillStyle = col; ctx.fillRect(SX(x) - 24, SY(2.1), 48 * clamp(hp, 0, 1), 6);
-}
 function drawWorld(role) {
   const slowE = aiming(), mode = MODES[modeI][0];
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (let m = 0; m <= 26; m += (role === 'fighter' ? 1 : 5)) { ctx.fillStyle = 'rgba(246,238,223,.25)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; if (m % 5 === 0 || role === 'fighter') ctx.fillText(m % 5 === 0 ? m + ' m' : '·', SX(m), GY + 18); }
   for (const a of arrows) { const L = 0.5, sp = Math.hypot(a.vx, a.vy) || 1; line({ x: a.x - a.vx / sp * L, y: a.y - a.vy / sp * L }, a, Math.max(2, 0.03 * S), '#e8d2a0'); }
-  for (const e of enemies) stick(e, '#ff6b5a', slowE && !e.down, true);
-  stick(friend, '#7ab8ff', slowE && mode === 'all' && !friend.down, true);
+  for (const e of enemies) drawF(e, '#ff6b5a', '#a8483e', slowE && !e.down);
+  drawF(friend, '#7ab8ff', '#4f7bb0', slowE && mode === 'all' && !friend.down);
   const ax = archer.x, c = archer.hurtT > 0 ? '#fff' : '#ffd27a';
   line({ x: ax, y: 0.95 }, { x: ax - 0.15, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax + 0.18, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax, y: 1.5 }, 0.17 * S, c);
   ctx.fillStyle = c; ctx.beginPath(); ctx.arc(SX(ax + 0.03), SY(1.68), 0.13 * S, 0, 7); ctx.fill();
@@ -233,6 +519,7 @@ function draw() {
   }
   if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.6)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ALL 4 DOWN' : 'THEY GOT YOU', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText(two ? 'next round starting…' : 'tap ↺ Again', W / 2, H / 2 + 30); }
 }
+reset();
 let last = performance.now(), started = false;
 function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
@@ -241,6 +528,6 @@ $('bAgain').onclick = () => reset();
 $('bTwo').onclick = () => { two = !two; $('bTwo').classList.toggle('on', two); aim = null; reset(); };
 $('bMode').onclick = () => { modeI = (modeI + 1) % MODES.length; $('bMode').textContent = MODES[modeI][1]; reset(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__ft = { get enemies() { return enemies; }, friend: () => friend, archer: () => archer, get focus() { return focus; }, get state() { return state; }, setTwo: v => { two = v; reset(); }, get aim() { return aim; }, kEnemy, kFriend, TUNE, setMode: i => { modeI = i; } };
+window.__ft = { get enemies() { return enemies; }, friend: () => friend, archer: () => archer, get focus() { return focus; }, get state() { return state; }, setTwo: v => { two = v; reset(); }, get aim() { return aim; }, kEnemy, kFriend, TUNE, setMode: i => { modeI = i; }, fStart, LEVELS, allF, mkFighter, setEnemies: a => { enemies = a; }, get fx() { return fx; }, stats, rollKit };
 </script>
 </body></html>
