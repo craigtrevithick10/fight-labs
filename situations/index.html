@@ -254,6 +254,7 @@ function landHit(e, a) {
     if (A.shield) { o.x += e.f * 0.45; say(o, 'SHOVED', '#dfe6f0'); return true; }
     if (Math.abs(o.blockH - A.aim) < 0.45) { say(o, 'BLOCKED', '#dfe6f0'); if (!A.holdEnd) { e.atk = null; e.stun = 0.3; e.x -= e.f * 0.15; e.queue = []; } return true; }
   }
+  if (e.carry > 0.2) { stats.runHits = (stats.runHits || 0) + 1; }
   if (A.shield) { o.x += e.f * 0.6; o.stun = 0.8; o.atk = null; o.blockH = null; o.queue = []; o.held = 0; if (o.load) o.load.t = 0; hurt(o, 3, 'DAZED', e); stats.bash++; return true; }
   let dmg = TUNE.meleeDmg * (A.mul || 1) * e.lv.dmg;
   if (o.guardBroken > 0) dmg *= 1.5;
@@ -309,9 +310,23 @@ function updFighter(c, dt) {
   const tgt = o || foes.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
   if (tgt && !c.atk && c.dodgeT <= 0 && c.airT <= 0 && c.y === 0) c.f = Math.sign(tgt.x - c.x) || c.f;
   const sp = c.slowT > 0 ? 0.2 : 1;
+  // run -> (duck) -> swing as you arrive (Craig): the swing starts on the move and carries the run into it
+  if (!c.foe && tgt && !c.atk && c.held <= 0 && c.stun <= 0 && c.dodgeT <= 0 && c.y === 0 && c.run > 2.5) {
+    const d = Math.abs(tgt.x - c.x), closing = (c.vx - tgt.vx) * Math.sign(tgt.x - c.x);
+    if (d < 3.6 && c.apprT !== tgt) { c.apprT = tgt; c.apprDuck = Math.random() < 0.3 + 0.2 * c.lv.skill; }   // pick how to come in: straight, or ducking in low
+    if (c.apprT === tgt && c.apprDuck && d < 3.0 && c.duckT <= 0.05) c.duckT = 0.12;   // stay low over the last few metres
+    if (d > 0.9 && d < 1.5 + Math.max(0, closing) * 0.26) {
+      const ducking = c.duckT > 0, can = m => c.kit.has(m);
+      let k, h;
+      if (ducking) { k = can('rise') && Math.random() < 0.4 ? 'rise' : 'slash'; h = -1; c.duckT = 0; stats.duckSlash = (stats.duckSlash || 0) + 1; }
+      else { k = Math.random() < 0.3 ? 'chop' : 'slash'; h = pick([1, 0, 0]); }
+      c.foe = tgt; fStart(c, k, LEVEL_KINDS.has(k) ? h : undefined); c.carry = c.run; stats.runAttacks = (stats.runAttacks || 0) + 1;
+    }
+  }
   let mv = 0;
-  if (c.stun > 0 || c.atk || c.dodgeT > 0) mv = 0;
-  else if (!o && tgt) mv = c.f * TUNE.runF * c.lv.spd * (c.duckT > 0 ? 0.45 : 1);
+  if (c.atk && c.carry > 0.2) { mv = c.f * c.carry; c.carry *= Math.exp(-5 * dt); }
+  else if (c.stun > 0 || c.atk || c.dodgeT > 0) { mv = 0; c.carry = 0; }
+  else if (!o && tgt) mv = c.f * TUNE.runF * c.lv.spd * (c.duckT > 0 ? 0.75 : 1);
   else if (o && dist > 1.45) mv = c.f * TUNE.walk;
   else if (o && dist < 0.8) mv = -c.f * TUNE.walk * 0.7;
   if (tacMv !== null && !(c.stun > 0 || c.atk || c.dodgeT > 0)) mv = tacMv;
@@ -333,6 +348,7 @@ function updFighter(c, dt) {
   else c.pose = { ...POSE_GUARD };
   if (c.y > 0) c.pose = { ...c.pose, crouch: 0.25, lean: 15 };
   dodgeArrows(c);
+  if (!c.atk) c.carry = 0;
   if (o && c.stun <= 0 && o.cls === 'fighter') duelAI(c, o, dist, dt);
   else if (o && c.stun <= 0 && !c.atk && c.held <= 0) { c.think -= dt; if (c.think <= 0 && dist < 1.6) { c.think = 0.35 + Math.random() * 0.35; const h = pick([1, 0, -1]); const k = pick(['slash', 'chop', 'thrust', 'leg', 'backhand', 'rdiag'].filter(m => c.kit.has(m))); fStart(c, k, LEVEL_KINDS.has(k) ? h : undefined); } }
 }
