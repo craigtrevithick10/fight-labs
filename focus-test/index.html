@@ -19,7 +19,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #help b{color:var(--gold)} #help button{margin-top:10px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div class="bar"><button id="bMode">Slow: Enemies only</button><button id="bAgain">↺ Again</button><button id="bHelp">?</button></div>
+<div class="bar"><button id="bTwo">👥 Two screens (AI)</button><button id="bMode">Slow: Enemies only</button><button id="bAgain">↺ Again</button><button id="bHelp">?</button></div>
 <div id="start"><button id="bGo">START</button></div>
 <div id="help"><div class="card">
   <p><b>You are the archer</b> (gold, left). Your co-player fighter (blue) rushes 4 enemy fighters (red).</p>
@@ -34,9 +34,10 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 let W, H, DPR, S, GY;
-function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; S = W / 27; GY = H * 0.8; }
+let VX0 = 0, CAMX = -0.5, VW;   // the view being drawn: left edge (px), world x at that edge, width (px)
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; S = W / 27; GY = H * 0.8; VW = W; }
 addEventListener('resize', resize); resize();
-const SX = x => (x + 0.5) * S, SY = y => GY - y * S;
+const SX = x => VX0 + (x - CAMX) * S, SY = y => GY - y * S;
 const MODES = [['enemies', 'Slow: Enemies only'], ['all', 'Slow: Everyone'], ['off', 'Slow: Off']];
 let modeI = 0;
 const TUNE = { slow: 0.25, focusDrain: 0.4, focusFill: 0.16, enemySpeed: 4.2, friendSpeed: 5.2, arrowDmg: 34, arrowMax: 24, enemyHp: 60, friendHp: 120, archerHp: 100 };
@@ -49,12 +50,14 @@ function reset() {
 }
 reset();
 // ---------- input: touch anywhere, pull back, release ----------
-cv.addEventListener('pointerdown', e => { if (state !== 'play') return; cv.setPointerCapture(e.pointerId); aim = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
+let two = false;
+cv.addEventListener('pointerdown', e => { if (state !== 'play' || two) return; cv.setPointerCapture(e.pointerId); aim = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
 cv.addEventListener('pointermove', e => { if (aim && aim.id === e.pointerId) { aim.x = e.clientX; aim.y = e.clientY; } });
 const release = e => { if (!aim || aim.id !== e.pointerId) return; const v = aimVel(); if (v) shoot(v); aim = null; };
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', () => { aim = null; });
 const BOW = () => ({ x: archer.x + 0.3, y: 1.35 });
 function aimVel() {
+  if (aim && aim.ai) return aim.v;
   const dx = aim.x0 - aim.x, dy = aim.y0 - aim.y, L = Math.hypot(dx, dy);
   if (L < 18) return null;
   const sp = clamp(L / (W * 0.22), 0.15, 1) * TUNE.arrowMax;
@@ -89,8 +92,29 @@ function updFighter(e, dt, speed, targets) {
   }
   e.swing = Math.max(0, (e.swing || 0) - dt);
 }
+let aiT = 1.2;
+function archerAI(dt) {
+  if (aim && aim.ai) { aim.hold -= dt; aim.v = leadShot(aim.tg) || aim.v; const P = aim.v && predict(aim.v);
+    if (aim.hold <= 0 || focus < 0.05 || aim.tg.down) { if (aim.v && P && P.end.who !== friend) shoot(aim.v); aim = null; aiT = 0.5 + Math.random() * 0.6; } return; }
+  aiT -= dt; if (aiT > 0) return;
+  const free = alive(enemies).filter(e => !e.foe || e.foe === archer).sort((a, b) => a.x - b.x);
+  const tg = free[0] || alive(enemies).sort((a, b) => a.x - b.x)[0]; if (!tg) return;
+  const v = leadShot(tg); if (!v) { aiT = 0.3; return; }
+  aim = { ai: true, tg, v, hold: 0.7 + Math.random() * 0.5, x0: 0, y0: 0, x: 0, y: 0 };
+}
+function leadShot(tg) {   // fixed arrow speed, low arc, aimed where the target will be (it runs at full speed once the arrow flies)
+  const b = BOW(), v = TUNE.arrowMax * 0.92; let tx = tg.x;
+  for (let i = 0; i < 3; i++) {
+    const dx = tx - b.x, s2 = 9.8 * dx / (v * v); if (Math.abs(s2) > 1) return null;
+    const th = 0.5 * Math.asin(s2) + 0.03, t = dx / (v * Math.cos(th));
+    tx = tg.x + (tg.foe ? 0 : tg.f * TUNE.enemySpeed * t) + (Math.random() - 0.5) * 0.15;
+    if (i === 2) return { x: v * Math.cos(th), y: v * Math.sin(th) };
+  }
+}
 function update(dt) {
+  if (two && state !== 'play') { if (now - tEnd > 2.5) reset(); now += dt; return; }
   if (state !== 'play') return;
+  if (two) archerAI(dt);
   now += dt;
   if (aiming()) focus = Math.max(0, focus - dt * TUNE.focusDrain); else focus = Math.min(1, focus + dt * TUNE.focusFill);
   const de = dt * kEnemy(), df = dt * kFriend();
@@ -146,28 +170,20 @@ function stick(e, col, slow, weapon) {
   const hp = e.hp / (e === friend ? TUNE.friendHp : TUNE.enemyHp);
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(SX(x) - 24, SY(2.1), 48, 6); ctx.fillStyle = col; ctx.fillRect(SX(x) - 24, SY(2.1), 48 * clamp(hp, 0, 1), 6);
 }
-function draw() {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+function drawWorld(role) {
   const slowE = aiming(), mode = MODES[modeI][0];
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, slowE ? '#14223a' : '#1d1636'); g.addColorStop(0.8, slowE ? '#1f2f4a' : '#2b2147'); g.addColorStop(0.8, '#3a2c22'); g.addColorStop(1, '#241a14');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let m = 0; m <= 26; m += 5) { ctx.fillStyle = 'rgba(246,238,223,.25)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(m + ' m', SX(m), GY + 18); }
-  // arrows
-  for (const a of arrows) { const L = 0.5, sp = Math.hypot(a.vx, a.vy) || 1; line({ x: a.x - a.vx / sp * L, y: a.y - a.vy / sp * L }, a, 0.03 * S, '#e8d2a0'); }
-  // fighters
+  for (let m = 0; m <= 26; m += (role === 'fighter' ? 1 : 5)) { ctx.fillStyle = 'rgba(246,238,223,.25)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; if (m % 5 === 0 || role === 'fighter') ctx.fillText(m % 5 === 0 ? m + ' m' : '·', SX(m), GY + 18); }
+  for (const a of arrows) { const L = 0.5, sp = Math.hypot(a.vx, a.vy) || 1; line({ x: a.x - a.vx / sp * L, y: a.y - a.vy / sp * L }, a, Math.max(2, 0.03 * S), '#e8d2a0'); }
   for (const e of enemies) stick(e, '#ff6b5a', slowE && !e.down, true);
   stick(friend, '#7ab8ff', slowE && mode === 'all' && !friend.down, true);
-  // archer
   const ax = archer.x, c = archer.hurtT > 0 ? '#fff' : '#ffd27a';
   line({ x: ax, y: 0.95 }, { x: ax - 0.15, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax + 0.18, y: 0.06 }, 0.08 * S, c); line({ x: ax, y: 0.95 }, { x: ax, y: 1.5 }, 0.17 * S, c);
   ctx.fillStyle = c; ctx.beginPath(); ctx.arc(SX(ax + 0.03), SY(1.68), 0.13 * S, 0, 7); ctx.fill();
-  const b = BOW(); let v = aim && aimVel();
-  const ang = v ? Math.atan2(v.y, v.x) : 0.3;
+  const b = BOW(), v = aim && aimVel(), ang = v ? Math.atan2(v.y, v.x) : 0.3;
   ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 0.04 * S; ctx.beginPath(); ctx.arc(SX(b.x - 0.1 * Math.cos(ang)), SY(b.y - 0.1 * Math.sin(ang)), 0.45 * S, -ang - 1.2, -ang + 1.2); ctx.stroke();
   line({ x: ax, y: 1.42 }, b, 0.06 * S, c);
-  // aim: path + landing spot (only while focus is on)
-  if (v) {
+  if (v && role !== 'fighter') {   // the aim path + landing spot: ONLY on the archer's screen
     const P = predict(v), show = mode !== 'off' && focus > 0.01;
     if (show) {
       ctx.fillStyle = 'rgba(255,240,200,.75)';
@@ -175,25 +191,56 @@ function draw() {
       const e = P.end; ctx.strokeStyle = P.end.who === friend ? '#ff6b5a' : '#ffd27a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(SX(e.x), SY(e.y), 12, 0, 7); ctx.stroke();
       if (P.end.who === friend) { ctx.fillStyle = '#ff6b5a'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOUR FRIEND!', SX(e.x), SY(e.y) - 18); }
     } else { ctx.strokeStyle = 'rgba(255,240,200,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(SX(b.x), SY(b.y)); ctx.lineTo(SX(b.x + v.x * 0.08), SY(b.y + v.y * 0.08)); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(aim.x0, aim.y0); ctx.lineTo(aim.x, aim.y); ctx.stroke();
+    if (!aim.ai) { ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(aim.x0, aim.y0); ctx.lineTo(aim.x, aim.y); ctx.stroke(); }
   }
-  // focus meter + archer health
-  const mw = Math.min(320, W * 0.3);
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 16, mw, 12); ctx.fillStyle = focus > 0.25 ? '#7ad7ff' : '#ff9a5a'; ctx.fillRect(16, 16, mw * focus, 12);
-  ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('FOCUS', 20 + mw, 27);
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 34, mw, 8); ctx.fillStyle = '#ffd27a'; ctx.fillRect(16, 34, mw * clamp(archer.hp / TUNE.archerHp, 0, 1), 8);
-  ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.fillText('YOU', 20 + mw, 43);
-  if (slowE) { ctx.fillStyle = 'rgba(122,215,255,.9)'; ctx.font = '800 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText(mode === 'all' ? 'TIME SLOWED (everyone)' : 'TIME SLOWED (enemies only)', W / 2, 70); }
   for (const p of fx) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.font = '800 18px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y + p.t * 0.8)); ctx.globalAlpha = 1; }
-  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.6)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ALL 4 DOWN' : 'THEY GOT YOU', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText('tap ↺ Again', W / 2, H / 2 + 30); }
+}
+function drawHUD(role, x0, w) {
+  const slowE = aiming(), mode = MODES[modeI][0], mw = Math.min(260, w * 0.45), L = x0 + 16, T = two ? 62 : 16;
+  ctx.textAlign = 'left'; ctx.font = '800 12px system-ui';
+  if (role !== 'fighter') {
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T, mw, 12); ctx.fillStyle = focus > 0.25 ? '#7ad7ff' : '#ff9a5a'; ctx.fillRect(L, T, mw * focus, 12);
+    ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.fillText('FOCUS', L + mw + 6, T + 11);
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T + 18, mw, 8); ctx.fillStyle = '#ffd27a'; ctx.fillRect(L, T + 18, mw * clamp(archer.hp / TUNE.archerHp, 0, 1), 8);
+    ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.fillText('YOU', L + mw + 6, T + 27);
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(L, T, mw, 10); ctx.fillStyle = '#7ab8ff'; ctx.fillRect(L, T, mw * clamp(friend.hp / TUNE.friendHp, 0, 1), 10);
+    ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.fillText('YOU', L + mw + 6, T + 10);
+  }
+  if (slowE) { ctx.fillStyle = 'rgba(122,215,255,.95)'; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(role === 'fighter' ? (mode === 'all' ? 'ARCHER FOCUSING · everyone slowed' : 'ARCHER FOCUSING · enemies slowed — GO!') : (mode === 'all' ? 'TIME SLOWED (everyone)' : 'TIME SLOWED (enemies only)'), x0 + w / 2, T + 50); }
+  if (two) { ctx.fillStyle = role === 'fighter' ? '#7ab8ff' : '#ffd27a'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(role === 'fighter' ? "FIGHTER'S SCREEN (co-player)" : "ARCHER'S SCREEN", x0 + w / 2, H - 18); }
+}
+function bg(x0, w) {
+  const slowE = aiming(), g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, slowE ? '#14223a' : '#1d1636'); g.addColorStop(0.8, slowE ? '#1f2f4a' : '#2b2147'); g.addColorStop(0.8, '#3a2c22'); g.addColorStop(1, '#241a14');
+  ctx.fillStyle = g; ctx.fillRect(x0, 0, w, H);
+}
+let fCam = 3;
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!two) { VX0 = 0; CAMX = -0.5; S = W / 27; bg(0, W); drawWorld('both'); drawHUD('both', 0, W); }
+  else {
+    const hw = W / 2;
+    // left: the archer's screen — wide, from the archer out toward the fight
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, hw, H); ctx.clip();
+    S = hw / 23; VX0 = 0; CAMX = -0.5; bg(0, hw); drawWorld('archer'); drawHUD('archer', 0, hw); ctx.restore();
+    // right: the fighter's screen — close, following him
+    fCam = lerp(fCam, friend.x - 3, 0.08);
+    ctx.save(); ctx.beginPath(); ctx.rect(hw, 0, hw, H); ctx.clip();
+    S = hw / 9; VX0 = hw; CAMX = fCam; bg(hw, hw); drawWorld('fighter'); drawHUD('fighter', hw, hw); ctx.restore();
+    ctx.fillStyle = '#f6eedf'; ctx.fillRect(hw - 2, 0, 4, H);
+  }
+  if (state !== 'play') { ctx.fillStyle = 'rgba(10,8,20,.6)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = state === 'win' ? '#5cff8a' : '#ff6b5a'; ctx.font = '800 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(state === 'win' ? 'ALL 4 DOWN' : 'THEY GOT YOU', W / 2, H / 2); ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText(two ? 'next round starting…' : 'tap ↺ Again', W / 2, H / 2 + 30); }
 }
 let last = performance.now(), started = false;
 function frame(ms) { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (started) update(dt); draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; reset(); };
 $('bAgain').onclick = () => reset();
+$('bTwo').onclick = () => { two = !two; $('bTwo').classList.toggle('on', two); aim = null; reset(); };
 $('bMode').onclick = () => { modeI = (modeI + 1) % MODES.length; $('bMode').textContent = MODES[modeI][1]; reset(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__ft = { get enemies() { return enemies; }, friend: () => friend, archer: () => archer, get focus() { return focus; }, get state() { return state; }, kEnemy, kFriend, TUNE, setMode: i => { modeI = i; } };
+window.__ft = { get enemies() { return enemies; }, friend: () => friend, archer: () => archer, get focus() { return focus; }, get state() { return state; }, setTwo: v => { two = v; reset(); }, get aim() { return aim; }, kEnemy, kFriend, TUNE, setMode: i => { modeI = i; } };
 </script>
 </body></html>
