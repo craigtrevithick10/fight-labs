@@ -26,7 +26,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #help b{color:var(--gold)} #help p{margin:7px 0} #help button{margin-top:8px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div class="bar"><button id="bMode">⚔ Duel</button><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bSpeed">🐢 Slow</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
+<div id="errBox" style="display:none;position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#5a0d12;color:#fff;font:12px system-ui;padding:6px 10px;border-radius:8px"></div><div id="buildTag" style="position:fixed;left:6px;bottom:2px;font:10px system-ui;color:rgba(255,255,255,.35);pointer-events:none;z-index:5"></div><div class="bar"><button id="bMode">⚔ Duel</button><button id="bPlay">🎮 Play</button><button id="bHard">☠ Hardcore</button><button id="bSpeed">🐢 Slow</button><button id="bNew">↺ New fight</button><button id="bHelp">?</button></div>
 <div class="kit" id="kit" style="display:none;left:auto;right:max(10px,env(safe-area-inset-right))"></div>
 <div id="craft"><div class="card" id="craftCard"></div></div>
 <div id="start"><button id="bGo">START</button></div>
@@ -1676,6 +1676,9 @@ function drawJourney() {
   ctx.fillStyle = 'rgba(246,238,223,.5)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 JOURNEY — ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins, W / 2, H - 18);
   if (PLAY) drawMovePad();
 }
+const BUILD = 'build 8';   // shown bottom-left so a stale (cached) copy is easy to spot
+function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
+window.addEventListener('error', ev => showErr(ev.error || ev.message));
 const SPEEDS = [{ k: 1, t: '⏩ Normal speed' }, { k: 0.65, t: '🐢 Slow' }, { k: 0.45, t: '🐌 Very slow' }];
 let SPD = 1; try { const v = localStorage.getItem('night_speed'); if (v !== null) SPD = +v || 0; } catch (e) {}
 let last = performance.now(), started = false;
@@ -1687,7 +1690,7 @@ function frame(ms) {
   try {
     if (started) { if (hitStop > 0) hitStop -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); update(dt * k * sp); } }
     shake = Math.max(0, shake - dt * 1.6); updSparks(dt); draw(); kitUI();
-  } catch (e) { if (!frame.errN) console.error(e); frame.errN = (frame.errN || 0) + 1; }
+  } catch (e) { if (!frame.errN) { console.error(e); showErr(e); } frame.errN = (frame.errN || 0) + 1; }
 }
 requestAnimationFrame(frame);
 $('bGo').onclick = () => { audioOn(); $('start').style.display = 'none'; started = true; reset(); };
@@ -1700,6 +1703,7 @@ $('bPlay').onclick = () => setRole(ROLES[(ROLES.indexOf(ROLE) + 1) % ROLES.lengt
 for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => b.blur());   // Space must not press a button
 const hardBtn = () => $('bHard').classList.toggle('on', HARD); hardBtn();
 $('bHard').onclick = () => { HARD = !HARD; try { localStorage.setItem('sit_hard', HARD ? '1' : '0'); } catch (e) {} hardBtn(); reset(); };
+$('buildTag').textContent = BUILD;
 const spdBtn = () => { $('bSpeed').textContent = SPEEDS[SPD].t; $('bSpeed').classList.toggle('on', SPD > 0); }; spdBtn();
 $('bSpeed').onclick = () => { SPD = (SPD + 1) % SPEEDS.length; try { localStorage.setItem('night_speed', SPD); } catch (e) {} spdBtn(); };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
