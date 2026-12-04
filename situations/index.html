@@ -482,7 +482,8 @@ function updArcher(c, dt) {
   // Craig: at the start, shoot the enemy fighter while he's NOT near your own fighters; once the fighters are engaged,
   // leave that fight alone and target the enemy's ranged fighters (archers / mages) only
   const engaged = o => o.cls === 'fighter' && mates(c).some(m => m.cls === 'fighter' && Math.abs(m.x - o.x) < 3.0);
-  const targets = foes.filter(o => !engaged(o));
+  let targets = foes.filter(o => !engaged(o));
+  if (!targets.length && !foes.some(o => o.cls !== 'fighter')) targets = foes;   // their ranged are all down: now add a few careful hits on the fighters (clear lobs only)
   if (!targets.length) { if (c.load) { c.load.t = Math.min(c.load.t + dt, c.load.T); } return; }   // nothing clear: hold, keep the arrow drawn
   if (!c.load) { const k = pickArrow(c, targets); c.load = { k, t: 0, T: ARROWS[k].load / c.lv.spd, perfect: Math.random() < PERFECT[clamp(c.lv.lv - ARROWS[k].t, 0, 2)] }; c.waitT = 0; }
   const L = c.load; L.t += dt; if (L.t < L.T) return;
