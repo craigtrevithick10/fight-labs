@@ -61,6 +61,8 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>To play together:</b> one taps <b>HOST CO-OP</b> and gets a 4-letter code (and a QR code / link). The other taps <b>JOIN</b> and types the code. The host sets how many computer enemies and whether they are random, all fighters or all archers, then taps <b>START</b>. <b>⚙ Setup</b> (top right) changes it mid-game.</p>
   <p><b>Red archers</b> show <b>AIMING</b> over their head before they shoot — move, roll or raise your shield. Fighters show <b>!</b> and the move name before they swing. Your arrows can't hurt your team mate.</p>
   <p><b>Archer — right circle = side view of your bow arm:</b> touch, pull <b>left</b> = more force, pull <b>down-left</b> = higher, let go to shoot. <b>Tap the screen</b> to set your aim line: tap a red man = aim at him, tap the ground = aim along that line, tap the sky = back to the nearest. <b>🎥</b> = arrow cam (tap = on/off, hold = while held).</p>
+  <p><b>Archers can't move while drawing.</b> While you hold the bow back, the left circle turns into the <b>AIM pad</b>: hold it to <b>zoom in</b> on where the arrow will go (yellow cross), drag up / down / left / right to nudge the aim a little, then let go of the bow to shoot.</p>
+  <p><b>Shields</b> break after 4 arrows (it says how many are left) — then he can't block any more.</p>
   <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = stab. <b>SHIELD</b> button blocks swords and arrows.</p>
   <p><b>Left circle:</b> push = walk (edge = run). Flick up = jump, flick down and hold = duck, fast flick sideways = roll.</p>
   <button id="bClose">OK</button>
@@ -155,7 +157,9 @@ function makeRig(col, dark) {
 }
 
 let P = null, HUMANS = [], FOES = [], ALLIES = [], camPos = V(0, 2, -3), camLook = V(0, 1.2, 2), arrows = [], rollReq = 0, RES = '', arrowSeq = 0;
-const bow = { drawing: false, draw: 0, x0: 0, y0: 0, cd: 0, aim: null };   // YOUR bow pad (each screen has its own)
+const bow = { drawing: false, draw: 0, x0: 0, y0: 0, cd: 0, aim: null, yf: 0, ef: 0, impact: null };   // yf / ef = the small aim nudge from the AIM pad (right / up, radians)
+const aiming = () => !!(P && P.archer && bow.drawing && touch && !P.ko);   // drawing the bow: you stand still and the move pad nudges your aim
+let aimZoom = false, curFov = 55;   // YOUR bow pad (each screen has its own)
 const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a84a62'], ['#ff5a5a', '#a83838'], ['#ffb26a', '#b87a3a'], ['#d86aa8', '#98447a']];
 const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a']];   // you blue, player 2 green
 const SET = { n: clamp(+(localStorage.getItem('coop3d_n') || 3), 1, 6), mix: localStorage.getItem('coop3d_mix') || 'random', still: localStorage.getItem('coop3d_still') === '1' };   // the computer men (host chooses)
@@ -226,7 +230,7 @@ function bodyStep(F, fw, st, jump, duck, shield, dt) {
   if (!ground || F.vy > 0) { F.vy -= 15 * dt; F.y += F.vy * dt; if (F.y <= 0) { F.y = 0; F.vy = 0; F.land = 0.12; } }
   F.land = Math.max(0, F.land - dt);
   F.cr = lerp(F.cr, duck && F.y <= 0 ? 1 : F.land > 0 ? 0.35 : 0, 1 - Math.exp(-14 * dt));
-  F.sh = lerp(F.sh, shield ? 1 : 0, 1 - Math.exp(-16 * dt));
+  F.sh = lerp(F.sh, shield && !F.noShield ? 1 : 0, 1 - Math.exp(-16 * dt));   // a broken shield can't come up
   const v = Math.hypot(F.vx, F.vz), lf = F.vx * fv.x + F.vz * fv.z, ls = F.vx * rv.x + F.vz * rv.z;   // speed in his own frame
   if (v > 0.1) { F.mvF = lf / v; F.mvS = ls / v; }
   F.ph += v * dt * (Math.PI / 0.62); F.m = lerp(F.m, clamp(v / 1.2, 0, 1), 1 - Math.exp(-8 * dt));
@@ -289,11 +293,11 @@ function checkHit(A, G) {
 }
 
 // ── ARCHERS: your bow pad (pull back + let go) and everyone's arrows
-const BOW_TIP = new THREE.Vector3();
+const BOW_TIP = new THREE.Vector3(), SHIELD_ARROWS = 4;   // a shield breaks after this many arrows
 const bowOrigin = F => W3(F, { f: 0.4, u: 1.45, s: -0.08 }), arrowSpeed = draw => lerp(6, 25, draw);
 function bowAim() {   // side-on bow: pull LEFT = more force (further), pull DOWN-left = the arrow goes higher. Left/right in the world comes from your aim line.
   const Pd = pad(), back = bow.x0 - touch.x, down = touch.y - bow.y0, pullF = clamp(Math.hypot(back, down) / (Pd.R * 0.85), 0, 1), ok = back > Pd.R * 0.08;
-  const el = ok ? clamp(Math.atan2(down, back), -0.25, 1.15) : 0, speed = arrowSpeed(bow.draw), o = bowOrigin(P), fv = fwdOf(P);
+  const el = ok ? clamp(Math.atan2(down, back) + bow.ef, -0.3, 1.2) : 0, speed = arrowSpeed(bow.draw), o = bowOrigin(P), fv = fwdOf(P).applyAxisAngle(UPY, -bow.yf);
   return { pullF, ok, el, dir: fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
 }
 function makeArrowMesh(col = '#7ab8ff') { const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), new THREE.MeshStandardMaterial({ color: '#d8c49a' })), tp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.6 })), fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004), new THREE.MeshBasicMaterial({ color: col }));
@@ -305,7 +309,8 @@ function fireArrow(F, el, draw, yawErr = 0) {   // (host) an arrow leaves F's bo
 }
 function shootLocal() {   // you let go of the bow pad
   const a = bowAim(); if (!a.ok || a.pullF < 0.12 || bow.draw < 0.1) return false;   // barely pulled (or pushed the wrong way) = no shot
-  if (NET.role === 'guest') { sendHost({ t: 'shot', el: a.el, draw: bow.draw }); acam.wait = performance.now(); } else fireArrow(P, a.el, bow.draw);
+  if (NET.role === 'guest') { sendHost({ t: 'shot', el: a.el, draw: bow.draw, yw: -bow.yf }); acam.wait = performance.now(); } else fireArrow(P, a.el, bow.draw, -bow.yf);
+  bow.yf = bow.ef = 0;   // the nudge is used up
   bow.cd = 0.35; lastMove = { txt: 'SHOT  ' + Math.round(bow.draw * 100) + '%', at: performance.now() }; LOG.push('shot ' + Math.round(bow.draw * 100)); return true;
 }
 function koNow(G) {   // knocked out. The round ends when all of you are down, or all of them.
@@ -323,7 +328,8 @@ function arrowStep(dt) {
     const prev = a.p.clone(); a.v.y -= 9.8 * dt; a.p.addScaledVector(a.v, dt); a.t += dt;
     for (const G of [...HUMANS, ...ALLIES, ...FOES]) { if (G.ko || G.team === a.team) continue;   // arrows only hurt the other team
       const sc = W3(G, shieldPos(G));
-      if (!G.archer && G.sh > 0.4 && ptSeg(sc, prev, a.p) < 0.3) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; spark(sc, '#ffd27a', 8); pop('BLOCKED', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02; break; }
+      if (!G.archer && G.sh > 0.4 && ptSeg(sc, prev, a.p) < 0.3) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; a.onShield = true; spark(sc, '#ffd27a', 8); G.shHits = (G.shHits || 0) + 1;
+        if (G.shHits >= SHIELD_ARROWS) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD BROKEN!', sc, '#ff9a5a', 1.3); for (const b of arrows) if (b.host === G && b.onShield) b.t = 0; } else pop('BLOCKED · ' + (SHIELD_ARROWS - G.shHits) + ' left', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02; break; }
       const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z); let part = null;
       if (ptSeg(head, prev, a.p) < 0.16) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14) part = 'legs';
       if (part) { const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1) * a.dmgMul);
@@ -375,7 +381,7 @@ function aiArcher(F, tgt, d, dt) {   // the computer archer: keeps his distance,
     F.acd -= dt;
     if (F.hurt > 0 && B.drawing) { B.drawing = false; B.draw = 0; F.acd = 0.9; }
     fw = d < 4 ? -3.2 : d < 10 ? -2.2 : d > 18 ? 2.4 : 0; st = F.strafe * 1.1;
-    if (B.drawing) { fw *= 0.4; st *= 0.3; B.draw = Math.min(1, B.draw + dt * 1.25);
+    if (B.drawing) { fw = 0; st = 0; B.draw = Math.min(1, B.draw + dt * 1.25);   // drawing = standing still (same rule as you)
       const o = bowOrigin(F), D = Math.hypot(tgt.x - o.x, tgt.z - o.z), dh = 1.2 + tgt.bob - o.y, g = 9.8, v = arrowSpeed(B.draw), v2 = v * v, disc = v2 * v2 - g * (g * D * D + 2 * dh * v2);
       B.el = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * D)) : 0.6;
       if (B.draw >= 1) { fireArrow(F, B.el + (Math.random() - 0.5) * 0.06, 1, (Math.random() - 0.5) * 0.07); B.drawing = false; B.draw = 0; F.acd = 1.8 + Math.random() * 1.8; if (Math.random() < 0.45) F.strafe = -F.strafe; } }
@@ -396,12 +402,13 @@ function padFlick() {   // a FAST flick on the move pad: up = jump, down = duck 
   if (mtouch.duck && mtouch.y < M.cy - M.R * 0.15) mtouch.duck = false;   // slid back up = stand up
 }
 function padMove() {
+  if (mtouch && mtouch.aimed) return { f: 0, s: 0 };   // this finger was aiming: lift it before it walks again
   if (mtouch) { const M = mpad(); let ux = clamp((mtouch.x - M.cx) / M.R, -1, 1), uy = clamp(-(mtouch.y - M.cy) / M.R, -1, 1); if (Math.hypot(ux, uy) < 0.12) ux = uy = 0;
     return mtouch.duck ? { f: 0, s: ux * 0.6, duck: true } : { f: uy, s: ux }; }
   return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), duck: !!keys.c };
 }
 function localInput() {   // what YOUR fingers say this frame
-  const u = P && !P.ko ? padMove() : { f: 0, s: 0 };
+  const u = P && !P.ko && !aiming() ? padMove() : { f: 0, s: 0 };
   const I = { f: u.f, s: u.s, duck: !!u.duck, shield: !!(stouch || keys.shift || keys.q), jump: jumpReq || !!keys[' '], roll: rollReq, bw: { drawing: !!(bow.drawing && touch), draw: bow.draw, el: bow.aim ? bow.aim.el : 0 } };
   jumpReq = false; rollReq = 0; return I;
 }
@@ -410,15 +417,15 @@ function localBowStep(dt) {   // your bow pad: the pull builds the draw (each sc
   if (bow.drawing && touch && !P.ko) { const a = bowAim(); bow.draw += (a.pullF - bow.draw) * Math.min(1, dt * 14); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
 }
 function humanStep(F, dt) {   // a player: you, or the other player's fingers sent over the network
-  const I = F.inp, u = F.ko ? { f: 0, s: 0 } : I, B = F.bw = I.bw, slow = (1 - F.cr * 0.6) * (1 - F.sh * 0.35) * (F.archer && B.drawing ? 0.45 : 1);   // drawing the bow = walk slowly
+  const I = F.inp, u = F.ko ? { f: 0, s: 0 } : I, B = F.bw = I.bw, slow = (1 - F.cr * 0.6) * (1 - F.sh * 0.35) * (F.archer && B.drawing ? 0 : 1);   // drawing the bow = stand still
   let fw = u.f * (u.f > 0 ? (F.archer ? 3.8 : 4.2) : (F.archer ? 3.1 : 2.4)) * slow, st = u.s * (F.archer ? 3.0 : 2.6) * slow;   // the archer backs off faster (he has to keep his distance)
-  if (I.roll && !F.ko && F.y <= 0 && !(F.rollT > 0)) { F.rollT = 0.32; F.rollDir = I.roll; } I.roll = 0;
+  if (I.roll && !F.ko && F.y <= 0 && !(F.rollT > 0) && !(F.archer && B.drawing)) { F.rollT = 0.32; F.rollDir = I.roll; } I.roll = 0;
   if (F.rollT > 0) { F.rollT -= dt; fw = 0; st = F.rollDir * 6.5; }   // roll: a quick dive to the side
   const now = performance.now();
   if (F.queue && now - F.queue.at > 600) F.queue = null;
   if (F.queue && !F.ko && (!F.mv || F.mv.t > F.mv.d.w * F.mv.wm + F.mv.d.st)) { startMove(F, F.queue.k, F.queue.power, 1); F.queue = null; }
   const r = !F.archer && F.mv && !F.ko ? moveStep(F, dt) : null; if (r && r.step !== undefined) fw = r.step;
-  const jmp = I.jump; I.jump = false;
+  const jmp = I.jump && !(F.archer && B.drawing); I.jump = false;
   bodyStep(F, fw, st, jmp && !F.ko, (!!u.duck || F.rollT > 0) && !F.ko, !F.archer && !!I.shield && !F.ko, dt);
   if (F.archer) { F.blade = null; F.tipSpd = 0; F.trail = []; }
   else armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
@@ -445,7 +452,7 @@ function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.
 function camStep(dt) {   // the camera: behind your right shoulder, looking past you at the one you're focused on
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
   const Fz = P.aimPt || P.focus || FOES[0] || P, dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
-  camera.fov = (W < H ? 70 : 55) - dz * 6; camera.updateProjectionMatrix();
+  let fovT = (W < H ? 70 : 55) - dz * 6;
   const Fo = P.aimPt || P.focus || FOES[0] || P, look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
   let kc = 1 - Math.exp(-6 * dt);
   if ((acam.on || acam.held) && acam.ar && P.archer) { const a = acam.ar;
@@ -454,8 +461,18 @@ function camStep(dt) {   // the camera: behind your right shoulder, looking past
     else { const d = (a.dir || a.v).clone().normalize(), flat = d.clone().setY(0).normalize();
       if (!a.stuck) { want.copy(a.p).addScaledVector(d, -1.7).add(V(0, 0.45, 0)); look.copy(a.p).addScaledVector(d, 4); kc = 1 - Math.exp(-22 * dt); }   // riding behind the arrow
       else { want.copy(a.p).addScaledVector(flat, -2.6).add(V(0, 1.3, 0)).addScaledVector(V(-flat.z, 0, flat.x), 0.9); look.copy(a.p); kc = 1 - Math.exp(-5 * dt); }   // stopped: look at where it went in
-      camera.fov = W < H ? 70 : 55; camera.updateProjectionMatrix(); } }
+      fovT = W < H ? 70 : 55; } }
+  aimZoom = aiming() && !!mtouch && !((acam.on || acam.held) && acam.ar); bow.impact = null;
+  if (aimZoom && bow.aim) {   // holding the AIM pad: look from your eye at the spot the arrow will reach
+    const I = aimImpact(); bow.impact = I; const eye = W3(P, { f: -0.2, u: 1.8, s: 0.28 }), dist = Math.max(2, eye.distanceTo(I));
+    want.copy(eye); look.copy(I); fovT = clamp(2 * Math.atan(2.4 / dist) * 57.3, 7, 45); kc = 1 - Math.exp(-14 * dt); }
   camPos.lerp(want, kc); camLook.lerp(look, kc);
+  curFov = lerp(curFov, fovT, 1 - Math.exp(-10 * dt)); camera.fov = curFov; camera.updateProjectionMatrix();
+}
+function aimImpact() {   // follow the arrow's path (gravity too) to the man you're aiming at, or to the ground
+  const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed), Fo = P.focus && !P.focus.ko ? P.focus : null, D = Fo ? Math.hypot(Fo.x - p.x, Fo.z - p.z) : 1e9, o = p.clone();
+  for (let i = 0; i < 400; i++) { v.y -= 9.8 * 0.01; p.addScaledVector(v, 0.01); if (p.y <= 0) { p.y = 0.02; break; } if (Math.hypot(p.x - o.x, p.z - o.z) >= D) break; }
+  return p;
 }
 
 // ── posing the 3D bodies
@@ -486,7 +503,7 @@ function poseRig(F, R) {
   R.shield.position.copy(sc); R.shield.quaternion.setFromUnitVectors(UPY, sn); R.rim.position.copy(sc); R.rim.quaternion.setFromUnitVectors(V(0, 0, 1), sn);
   // archer: bow arm out along the aim, string hand pulled back toward the chin
   const isA = !!F.archer && !ko; R.bow.visible = isA; R.str[0].visible = R.str[1].visible = isA; R.nock.visible = isA && !!F.bw && F.bw.drawing && F.bw.draw > 0.05;
-  for (const m of [R.blade, R.guard, R.grip, R.shield, R.rim]) m.visible = !F.archer;
+  for (const m of [R.blade, R.guard, R.grip, R.shield, R.rim]) m.visible = !F.archer; if (F.noShield) R.shield.visible = R.rim.visible = false;
   if (isA) {
     const fw0 = fwdOf(F), rt0 = rightOf(F), B = F.bw || {}, dr = B.drawing ? B.draw : 0, aimW = B.drawing ? fw0.clone().multiplyScalar(Math.cos(B.el || 0)).add(V(0, Math.sin(B.el || 0), 0)).normalize() : fw0.clone().multiplyScalar(0.9).add(V(0, -0.45, 0)).normalize();
     const aimL = V(aimW.dot(fw0), aimW.y, aimW.dot(rt0)), up0 = lerp(0, 1, Math.min(1, dr * 4 + (B.drawing ? 0.4 : 0)));
@@ -589,13 +606,25 @@ function drawHUD() {
   }
   // move pad: up = at him, down = back, sides = circle round him
   const M = mpad();
+  if (aiming()) {   // ── drawing: the move pad is the AIM pad
+    hx.fillStyle = 'rgba(255,210,120,.14)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(255,210,120,.8)'; hx.lineWidth = 4; hx.stroke();
+    hx.textAlign = 'center'; hx.font = '800 14px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText('AIM — HOLD TO ZOOM', M.cx, M.cy - M.R - 10);
+    hx.font = '800 12px system-ui'; hx.fillStyle = 'rgba(255,225,170,.8)'; hx.fillText('▲ higher', M.cx, M.cy - M.R * 0.6); hx.fillText('▼ lower', M.cx, M.cy + M.R * 0.66); hx.fillText('◀ left', M.cx - M.R * 0.6, M.cy + 4); hx.fillText('right ▶', M.cx + M.R * 0.6, M.cy + 4);
+    const ax = M.cx + bow.yf / 0.3 * M.R * 0.85, ay = M.cy - bow.ef / 0.3 * M.R * 0.85; hx.fillStyle = mtouch ? '#ffd27a' : 'rgba(255,210,120,.5)'; hx.beginPath(); hx.arc(ax, ay, 14, 0, 7); hx.fill();   // the dot = how far you've nudged
+    hx.strokeStyle = 'rgba(255,210,120,.5)'; hx.lineWidth = 1.5; hx.beginPath(); hx.moveTo(M.cx - 10, M.cy); hx.lineTo(M.cx + 10, M.cy); hx.moveTo(M.cx, M.cy - 10); hx.lineTo(M.cx, M.cy + 10); hx.stroke();
+    hx.font = '800 11px system-ui'; hx.fillStyle = 'rgba(255,225,170,.7)'; hx.fillText("you can't move while drawing", M.cx, M.cy + M.R + 16);
+  } else {
   hx.fillStyle = 'rgba(110,200,255,.1)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(120,200,255,.55)'; hx.lineWidth = 4; hx.stroke();
   hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ⇈ JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('flick ⇊ DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.font = '800 10px system-ui'; hx.fillText('flick ⇆ = ROLL', M.cx, M.cy + 20); hx.font = '800 12px system-ui';
   hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(140,205,255,.85)'; hx.fillText('MOVE', M.cx, M.cy - M.R - 10);
   let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > M.R ? M.R / d : 1; kx += dx * f; ky += dy * f; }
   hx.fillStyle = mtouch ? (mtouch.duck ? 'rgba(255,200,120,.8)' : 'rgba(140,205,255,.7)') : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
   if (mtouch && mtouch.duck) { hx.fillStyle = '#ffd27a'; hx.font = '900 13px system-ui'; hx.fillText('DUCKING', kx, ky - 30); }
+  }
   if (!P.archer) btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
+  if (aimZoom && bow.impact) { const q = scr(bow.impact); if (q.ok) { hx.strokeStyle = '#ffd27a'; hx.lineWidth = 2.5; hx.beginPath(); hx.arc(q.x, q.y, 16, 0, 7); hx.stroke();
+      hx.beginPath(); hx.moveTo(q.x - 28, q.y); hx.lineTo(q.x - 8, q.y); hx.moveTo(q.x + 8, q.y); hx.lineTo(q.x + 28, q.y); hx.moveTo(q.x, q.y - 28); hx.lineTo(q.x, q.y - 8); hx.moveTo(q.x, q.y + 8); hx.lineTo(q.x, q.y + 28); hx.stroke();
+      hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText('WHERE IT GOES', q.x, q.y - 36); } }
   if (P.archer) { btn(cbtn(), acam.on || acam.held, '140,190,255', acam.on ? '🎥 ON' : '🎥 ARROW'); if ((acam.on || acam.held) && acam.ar) { hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = '#bcd8ff'; hx.fillText(acam.ar.stuck ? '🎥 WHERE IT LANDED' : '🎥 ARROW CAM', W / 2, 74); } }
 }
 
@@ -610,7 +639,7 @@ function frame(ms) { requestAnimationFrame(frame);
       fxStep(dt); camStep(dt);
       const used = new Set();
       for (const F of [...HUMANS, ...FOES]) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
-        const op = F === P ? 1 : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
+        const op = F === P ? (aimZoom ? 0.12 : 1) : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
       for (const k in rigs) if (!used.has(k)) for (const m of rigs[k].all) m.visible = false;
       poseArrows();
       const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
@@ -626,12 +655,15 @@ hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(
   else if (!stouch && !P.archer && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
   else if (!touch && P.archer && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY, bow: true }; if (bow.cd <= 0 && !P.ko) { bow.drawing = true; bow.draw = 0; bow.x0 = e.clientX; bow.y0 = e.clientY; } }
   else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, pts: [[e.clientX, e.clientY, performance.now()]], inner: Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.r }; padTrail = { pts: [[e.clientX, e.clientY]], end: 0 }; }
-  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; }
+  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; if (aiming()) mtouch.ref = { x: e.clientX, y: e.clientY, yf: bow.yf, ef: bow.ef }, mtouch.aimed = true; }
   else tapTarget(e.clientX, e.clientY); });
 hud.addEventListener('pointermove', e => {
   if (touch && touch.bow && e.pointerId === touch.id) { touch.x = e.clientX; touch.y = e.clientY; }
   else if (touch && e.pointerId === touch.id) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) { touch.pts.push([ev.clientX, ev.clientY, performance.now()]); padTrail.pts.push([ev.clientX, ev.clientY]); } if (padTrail.pts.length > 60) padTrail.pts.splice(0, padTrail.pts.length - 60); }
-  if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; mtouch.hist.push([e.clientX, e.clientY, performance.now()]); padFlick(); } });
+  if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; mtouch.hist.push([e.clientX, e.clientY, performance.now()]);
+    if (aiming()) { const M = mpad(); if (!mtouch.ref) mtouch.ref = { x: e.clientX, y: e.clientY, yf: bow.yf, ef: bow.ef }; mtouch.aimed = true;   // AIM pad: drag = nudge the aim a little
+      bow.yf = clamp(mtouch.ref.yf + (e.clientX - mtouch.ref.x) / M.R * 0.15, -0.3, 0.3); bow.ef = clamp(mtouch.ref.ef - (e.clientY - mtouch.ref.y) / M.R * 0.15, -0.3, 0.3); }
+    else { mtouch.ref = null; padFlick(); } } });
 const up = e => { const id = e.pointerId;
   if (touch && touch.bow && id === touch.id) { if (bow.drawing && !P.ko) shootLocal(); bow.drawing = false; touch = null; }
   else if (touch && id === touch.id) { const c = classifySword(touch.pts, touch.inner); padTrail.end = performance.now();
@@ -703,14 +735,14 @@ function onGuestMsg(c, raw) {
   if (m.t === 'cls') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.cls = m.cls === 'fighter' ? 'fighter' : 'archer'; broadcastLobby(); } return; }
   const H = HUMANS.find(h => h.pid === c.pid); if (!H) return;
   if (m.t === 'in') { const J = H.inp; J.f = clamp(+m.f || 0, -1, 1); J.s = clamp(+m.s || 0, -1, 1); J.duck = !!m.duck; J.shield = !!m.shield; J.bw = m.bw || J.bw; if (m.jump) J.jump = true; if (m.roll) J.roll = Math.sign(m.roll); }
-  else if (m.t === 'shot') { if (H.archer && !H.ko) fireArrow(H, clamp(+m.el || 0, -0.25, 1.15), clamp(+m.draw || 0, 0, 1)); }
+  else if (m.t === 'shot') { if (H.archer && !H.ko) fireArrow(H, clamp(+m.el || 0, -0.3, 1.2), clamp(+m.draw || 0, 0, 1), clamp(+m.yw || 0, -0.3, 0.3)); }
   else if (m.t === 'sw') { if (!H.archer && MOVES[m.k]) H.queue = { k: m.k, power: clamp(+m.power || 1, 0.6, 1.6), at: performance.now() }; }
   else if (m.t === 'tap') { H.lock = m.foe ? FOES.find(f => f.slot === m.foe) || null : null; H.aimPt = m.pt ? V(m.pt[0], 0, m.pt[1]) : null; }
 }
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = [...HUMANS, ...FOES].map(F => ({ sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner]; });
   sendObj(g, { t: 's', f, ar, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
   NET.ev = [];
@@ -742,7 +774,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { slot: q.sl, team: q.t, human: q.t === 'blue', archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be } });
+    Object.assign(F, { noShield: !!q.nb, slot: q.sl, team: q.t, human: q.t === 'blue', archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be } });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue').sort((a, b) => a.slot < b.slot ? -1 : 1);
   FOES = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'red').sort((a, b) => a.idx - b.idx);
