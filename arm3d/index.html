@@ -20,14 +20,15 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
 </style></head><body>
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
-<div class="bar"><button id="bHelp">?</button></div>
+<div class="bar"><button id="bFoes">👥 3</button><button id="bHelp">?</button></div>
 <div id="start"><button id="bGo">START</button></div>
 <div id="err"></div>
 <div id="help"><div class="card">
   <p><b>Arm Lab 3D</b> — the camera is over your shoulder. You (blue) against the red man.</p>
   <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). Hold the <b>SHIELD</b> button (above it, to the left) to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
-  <p><b>The red man</b> lifts his sword slowly first (a <b>!</b> and the move name show over him). Watch which side his sword goes to.</p>
+  <p><b>👥 button</b> (top right) = 1, 2 or 3 attackers. They take turns: one attacks while the others circle and wait. You auto-focus on the <b>nearest</b> one (yellow ring under him).</p>
+  <p><b>The red men</b> lift their swords slowly first (a <b>!</b> and the move name show over him). Watch which side his sword goes to.</p>
   <button id="bClose">OK</button>
 </div></div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
@@ -98,21 +99,29 @@ function ik2(S0, T, a, b, pole) {
 
 // ── meshes: thick limbs so they read in 3D
 const UPY = V(0, 1, 0), sphGeo = new THREE.SphereGeometry(1, 16, 12);
-function limb(mat, r = 0.045, L0 = 0.3) { const m = new THREE.Mesh(r ? new THREE.CapsuleGeometry(r, L0, 4, 10) : new THREE.CylinderGeometry(1, 1, 1, 8), mat); m.userData.L0 = r ? L0 : 1; m.userData.cap = !!r; m.castShadow = true; scene.add(m); return m; }
-function ball(mat) { const m = new THREE.Mesh(sphGeo, mat); m.castShadow = true; scene.add(m); return m; }
+let collect = null;
+function limb(mat, r = 0.045, L0 = 0.3) { const m = new THREE.Mesh(r ? new THREE.CapsuleGeometry(r, L0, 4, 10) : new THREE.CylinderGeometry(1, 1, 1, 8), mat); m.userData.L0 = r ? L0 : 1; m.userData.cap = !!r; m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
+function ball(mat) { const m = new THREE.Mesh(sphGeo, mat); m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
 function setLimb(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); if (m.userData.cap) m.scale.set(1, L / m.userData.L0, 1); else m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
 function makeRig(col, dark) {
+  collect = [];
   const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }), matD = new THREE.MeshStandardMaterial({ color: dark, roughness: 0.7 });
   const steel = new THREE.MeshStandardMaterial({ color: '#e4ebf5', metalness: 0.25, roughness: 0.3, emissive: '#5c6878' }), gold = new THREE.MeshStandardMaterial({ color: '#ffd27a', metalness: 0.6, roughness: 0.4 }), wood = new THREE.MeshStandardMaterial({ color: '#7a4f2e', roughness: 0.8 });
   const R = { mat, matD, torso: limb(mat, 0.11, 0.54), head: ball(mat), legs: [limb(mat, 0.055, 0.5), limb(mat, 0.048, 0.48), limb(matD, 0.055, 0.5), limb(matD, 0.048, 0.48)], feet: [limb(mat, 0.04, 0.14), limb(matD, 0.04, 0.14)], arms: [limb(mat, 0.045, 0.32), limb(mat, 0.04, 0.3), limb(matD, 0.045, 0.32), limb(matD, 0.04, 0.3)], joints: [ball(mat), ball(matD), ball(mat), ball(matD)],   // knees R/L, elbows R/L
     blade: limb(steel, 0), guard: limb(gold, 0), grip: limb(wood, 0), shield: new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 24), new THREE.MeshStandardMaterial({ color: '#7a4f2e', roughness: 0.8 })),
     rim: new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.02, 8, 28), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.7, roughness: 0.3 })) };
-  R.shield.castShadow = true; R.rim.castShadow = true; scene.add(R.shield, R.rim); return R;
+  R.mats = [mat, matD, steel, gold, wood, R.shield.material, R.rim.material];
+  R.shield.castShadow = true; R.rim.castShadow = true; scene.add(R.shield, R.rim); collect.push(R.shield, R.rim); R.all = collect; collect = null; return R;
 }
 
-let P, E, rigP, rigE, camPos = V(0, 2, -3), camLook = V(0, 1.2, 2);
-function newRound() { P = newF(0, 0, false); E = newF(0, 4.5, true); P.yaw = 0; E.yaw = Math.PI; }
-newRound(); rigP = makeRig('#7ab8ff', '#4f7fb8'); rigE = makeRig('#ff7a6a', '#b8504a');
+let P, FOES = [], rigP, rigsE, camPos = V(0, 2, -3), camLook = V(0, 1.2, 2), nFoes = clamp(+(localStorage.getItem('arm3d_foes') || 3), 1, 3);
+let attacker = null, restT = 0;   // turn-taking: only ONE red man attacks at a time; the others circle and wait
+const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a84a62']];
+function newRound() { P = newF(0, 0, false); P.yaw = 0; FOES = [];
+  for (let i = 0; i < nFoes; i++) { const a = (i - (nFoes - 1) / 2) * 0.75, F = newF(Math.sin(a) * 4.8, Math.cos(a) * 4.8, true); F.yaw = Math.PI + a; F.name = nFoes > 1 ? 'RED ' + (i + 1) : 'RED'; F.idx = i; F.strafe = i % 2 ? -1 : 1; F.stT = 0.4 + i * 0.5; FOES.push(F); }
+  attacker = null; restT = 0.6; }
+newRound(); rigP = makeRig('#7ab8ff', '#4f7fb8'); rigsE = FOE_COL.map(c => makeRig(c[0], c[1]));
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
 let touch = null, mtouch = null, stouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
 const keys = {};
 
@@ -219,23 +228,24 @@ function checkHit(A, G) {
   G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, 2.4); A.hitCD = 0.4; freeze = 0.07;
   const at = part === 'head' ? head : part === 'body' ? hip.clone().add(neck).multiplyScalar(0.5) : hip.clone().add(foot).multiplyScalar(0.5);
   spark(at, '#ff6b5a', 12); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
-  if (G.hp <= 0) { G.ko = 0.001; resetT = 2.8; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); }
+  if (G.hp <= 0) { G.ko = 0.001; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); if (G === attacker) attacker = null; if (G === P || FOES.every(o => o.ko)) resetT = 2.8; }
 }
 
 // ── the red man: walks up, circles you, then winds up slowly (watch which side his sword goes) and strikes
-function aiStep(dt) {
-  const F = E, d = Math.hypot(P.x - F.x, P.z - F.z); let fw = 0, st = 0, T = GUARD, k = 1 - Math.exp(-8 * dt), active = false, shield = false;
+function aiStep(F, dt) {
+  const d = Math.hypot(P.x - F.x, P.z - F.z), waiting = attacker && attacker !== F; let fw = 0, st = 0, T = GUARD, k = 1 - Math.exp(-8 * dt), active = false, shield = false;
   if (!F.ko && !P.ko) {
     F.stT -= dt;
-    if (F.hurt > 0 && F.st !== 'recover') { F.st = 'recover'; F.stT = 0.5; F.mv = null; }
+    if (F.hurt > 0 && F.st !== 'recover') { F.st = 'recover'; F.stT = 0.5; F.mv = null; if (attacker === F) { attacker = null; restT = 0.5; } }
     if (F.st === 'hover' && (P.tipSpd > 4 || winding(P)) && d < 2.6 && Math.random() < dt * 5) F.blockT = 0.5;
     switch (F.st) {
-      case 'approach': fw = 2.0; if (d < 2.0) { F.st = 'hover'; F.stT = 0.6 + Math.random() * 1.2; } break;
-      case 'hover': { const want = 1.8 + Math.sin(performance.now() / 600) * 0.25; fw = clamp((d - want) * 2, -1.2, 1.2); st = F.strafe * 0.9; shield = F.blockT > 0 || F.guardUp;
-        if (d > 3) F.st = 'approach';
-        else if (F.stT <= 0) { startMove(F, AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)], 1, 3.4); F.st = 'attack'; } break; }
+      case 'approach': fw = 2.0; if (d < (waiting ? 2.8 : 2.0)) { F.st = 'hover'; F.stT = 0.6 + Math.random() * 1.2; } break;
+      case 'hover': { const want = (waiting ? 2.7 : 1.8) + Math.sin(performance.now() / 600 + F.idx) * 0.25; fw = clamp((d - want) * 2, -1.2, 1.2); st = F.strafe * (waiting ? 1.1 : 0.9); shield = F.blockT > 0 || F.guardUp || waiting && d < 2.4;
+        if (d > 3.4 && !waiting) F.st = 'approach';
+        else if (F.stT <= 0 && !attacker && restT <= 0) { attacker = F; F.st = 'closein'; F.stT = 2.5; } break; }
+      case 'closein': fw = 2.2; st = 0; if (d < 1.85 || F.stT <= 0) { startMove(F, AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)], 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
       case 'attack': { const r = F.mv && moveStep(F, dt);
-        if (!r) { F.st = 'recover'; F.stT = 0.45; break; }
+        if (!r) { F.st = 'recover'; F.stT = 0.45; if (attacker === F) { attacker = null; restT = 0.5 + Math.random() * 0.7; } break; }
         T = r.T; k = r.k; active = r.active; fw = r.step !== undefined ? r.step : r.phase === 'wind' ? clamp((d - 1.3) * 2, -1, 1) * 0.9 : 0; break; }
       case 'recover': fw = -0.9; if (F.stT <= 0) { F.st = 'hover'; F.stT = 0.8 + Math.random() * 1.6; F.guardUp = Math.random() < 0.4; if (Math.random() < 0.5) F.strafe = -F.strafe; } break;
     }
@@ -269,21 +279,23 @@ function playerStep(dt) {
 }
 // Craig's rule: auto-focus always goes to the NEAREST enemy (a 0.5 m margin keeps it from flicking between two at nearly the same distance)
 function nearestFoe(F, foes) { let best = null, bd = 1e9; for (const o of foes) { if (o.ko) continue; const d = Math.hypot(o.x - F.x, o.z - F.z) - (o === F.focus ? 0.5 : 0); if (d < bd) { bd = d; best = o; } } return best; }
-const foesOf = F => F === P ? [E] : [P];   // one red man for now; more enemies just go in this list
+const foesOf = F => F === P ? FOES : [P];
 function update(dt) {
-  for (const F of [P, E]) { if (F.ko) continue; F.focus = nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
-  playerStep(dt); aiStep(dt);
-  const dx = E.x - P.x, dz = E.z - P.z, dd = Math.hypot(dx, dz) || 1e-3;
-  if (dd < 0.6 && P.y < 0.6 && E.y < 0.6) { const push = (0.6 - dd) / 2; P.x -= dx / dd * push; P.z -= dz / dd * push; E.x += dx / dd * push; E.z += dz / dd * push; }
-  for (const F of [P, E]) { const r = Math.hypot(F.x, F.z); if (r > 10.3) { F.x *= 10.3 / r; F.z *= 10.3 / r; } }   // the ring of posts
-  checkHit(P, E); checkHit(E, P);
+  restT -= dt; if (attacker && (attacker.ko || (attacker.st !== 'attack' && attacker.st !== 'closein'))) attacker = null;
+  for (const F of [P, ...FOES]) { if (F.ko) continue; F.focus = nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
+  playerStep(dt); for (const F of FOES) aiStep(F, dt);
+  const all = [P, ...FOES].filter(F => !F.ko);   // nobody walks through anybody (but you can jump over)
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const A = all[i], B = all[j], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz) || 1e-3;
+    if (dd < 0.6 && A.y < 0.6 && B.y < 0.6) { const push = (0.6 - dd) / 2; A.x -= dx / dd * push; A.z -= dz / dd * push; B.x += dx / dd * push; B.z += dz / dd * push; } }
+  for (const F of [P, ...FOES]) { const r = Math.hypot(F.x, F.z); if (r > 10.3) { F.x *= 10.3 / r; F.z *= 10.3 / r; } }   // the ring of posts
+  for (const F of FOES) { checkHit(P, F); checkHit(F, P); }
   if (resetT > 0) { resetT -= dt; if (resetT <= 0) { newRound(); round++; } }
   for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0);
   for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1);
   // the camera: behind your right shoulder, looking past you at him
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
   const want = base.clone().addScaledVector(fv, -3.3).addScaledVector(rv, 1.3).add(V(0, 2.65 + P.y * 0.5, 0));
-  const Fo = P.focus || E, look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);   // the camera looks at the one you're focused on
+  const Fo = P.focus || FOES[0], look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);   // the camera looks at the one you're focused on
   const kc = 1 - Math.exp(-6 * dt); camPos.lerp(want, kc); camLook.lerp(look, kc);
 }
 
@@ -334,13 +346,15 @@ function btn(B, on, col, txt) { hx.fillStyle = on ? `rgba(${col},.75)` : `rgba($
 function drawHUD() {
   hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = 'round'; hx.lineJoin = 'round';
   // sword trails
-  for (const F of [E, P]) { const tr = F.trail; if (tr.length > 1 && tr[tr.length - 1].sp > 3 && !F.ko) { hx.fillStyle = 'rgba(255,240,210,.22)'; hx.beginPath(); const a = tr.map(q => scr(q.h)), b = tr.map(q => scr(q.t));
+  for (const F of [...FOES, P]) { const tr = F.trail; if (tr.length > 1 && tr[tr.length - 1].sp > 3 && !F.ko) { hx.fillStyle = 'rgba(255,240,210,.22)'; hx.beginPath(); const a = tr.map(q => scr(q.h)), b = tr.map(q => scr(q.t));
     hx.moveTo(a[0].x, a[0].y); for (const q of b) hx.lineTo(q.x, q.y); for (let i = a.length - 1; i >= 0; i--) hx.lineTo(a[i].x, a[i].y); hx.fill(); } }
-  if (winding(E) && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.mv.d.name, s.x, s.y + 20); }
+  for (const E of FOES) if (winding(E) && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.mv.d.name, s.x, s.y + 20); }
   for (const s of sparks) { const p = scr(s.p); if (!p.ok) continue; hx.fillStyle = s.col; hx.globalAlpha = clamp(s.life / 0.35, 0, 1); hx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } hx.globalAlpha = 1;
   hx.textAlign = 'center'; for (const q of pops) { const p = scr(q.p); if (!p.ok) continue; hx.globalAlpha = clamp(1.4 - q.t * 1.3, 0, 1); hx.font = '900 ' + Math.round(22 * q.size) + 'px system-ui'; hx.fillStyle = q.col; hx.fillText(q.text, p.x, p.y); } hx.globalAlpha = 1;
-  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, '#7ab8ff', 'YOU', false); hpBar(W - 80 - bw, 16, bw, E, '#ff7a6a', 'RED', true);
-  if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(E.ko ? 'YOU WIN!' : 'HE GOT YOU', W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText('next round…', W / 2, H * 0.18 + 26); }
+  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, '#7ab8ff', 'YOU', false); { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; hpBar(W - 150 - bw, 16, bw, Fo, FOE_COL[Fo.idx][0], Fo.name + (FOES.length > 1 ? '  (focused)' : ''), true); }
+  if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
+    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
+  if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(P.ko ? (FOES.length > 1 ? 'THEY GOT YOU' : 'HE GOT YOU') : 'YOU WIN!', W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText('next round…', W / 2, H * 0.18 + 26); }
   // sword pad
   const Pd = pad();
   hx.fillStyle = 'rgba(255,140,90,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(255,160,110,.6)'; hx.lineWidth = 4; hx.stroke();
@@ -368,7 +382,9 @@ let last = performance.now();
 function frame(ms) { requestAnimationFrame(frame);
   try { const dt = Math.min(0.05, (ms - last) / 1000) || 0.016; last = ms;
     if (started) { if (freeze > 0) freeze -= dt; else update(dt); }
-    poseRig(P, rigP); poseRig(E, rigE); sun.position.set(P.x + 4, 9, P.z + 3); sun.target.position.set(P.x, 0, P.z);
+    poseRig(P, rigP); rigsE.forEach((R, i) => { const F = FOES[i]; for (const m of R.all) m.visible = !!F; if (!F) return; poseRig(F, R);
+      const op = clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } });   // right up against the camera = see-through
+    const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); sun.position.set(P.x + 4, 9, P.z + 3); sun.target.position.set(P.x, 0, P.z);
     camera.position.copy(camPos); camera.lookAt(camLook); renderer.render(scene, camera); drawHUD();
   } catch (e) { showErr(e.message); } }
 requestAnimationFrame(frame);
@@ -389,7 +405,9 @@ const up = e => { const id = e.pointerId;
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; };
+const setFoesBtn = () => $('bFoes').textContent = '👥 ' + nFoes; setFoesBtn();
+$('bFoes').onclick = () => { nFoes = nFoes % 3 + 1; localStorage.setItem('arm3d_foes', nFoes); setFoesBtn(); newRound(); resetT = 0; };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return E; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; E.hp = b; }, pad, mpad, sbtn };
+window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return FOES[0]; }, get FOES() { return FOES; }, get attacker() { return attacker; }, setFoes(n) { nFoes = n; newRound(); resetT = 0; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn };
 </script>
 </body></html>
