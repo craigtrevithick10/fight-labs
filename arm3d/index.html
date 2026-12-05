@@ -30,6 +30,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>Archer — right circle = the bow</b> (like Stick Duel): touch, <b>pull back</b> (drag down) and <b>let go</b>. The longer the pull, the harder and flatter the shot — a full draw takes a moment. Pull a bit left or right to aim the other way (to lead a moving man). The dotted line shows where it will fly. Arrows aim at the man you're focused on. Leg hits slow him down. A raised shield stops arrows.</p>
   <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). <b>Fast flick sideways</b> = <b>roll</b> that way. Hold the <b>SHIELD</b> button (above it, to the left) to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
+  <p><b>Tap a red man</b> on the screen to aim at him (red ring under him). Tap empty ground to go back to the nearest one (yellow ring).</p>
   <p><b>👥 button</b> (top right) = 1, 2 or 3 attackers. They take turns: one attacks while the others circle and wait. You auto-focus on the <b>nearest</b> one (yellow ring under him).</p>
   <p><b>The red men</b> lift their swords slowly first (a <b>!</b> and the move name show over him). Watch which side his sword goes to.</p>
   <button id="bClose">OK</button>
@@ -354,7 +355,7 @@ function nearestFoe(F, foes) { let best = null, bd = 1e9; for (const o of foes) 
 const foesOf = F => F === P || ALLIES.includes(F) ? FOES : [P, ...ALLIES];
 function update(dt) {
   restT -= dt; if (attacker && (attacker.ko || (attacker.st !== 'attack' && attacker.st !== 'closein'))) attacker = null;
-  for (const F of [P, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
+  for (const F of [P, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = F === P && P.lock && !P.lock.ko ? P.lock : nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
   playerStep(dt); for (const F of [...ALLIES, ...FOES]) aiStep(F, dt);
   const all = [P, ...ALLIES, ...FOES].filter(F => !F.ko);   // nobody walks through anybody (but you can jump over)
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const A = all[i], B = all[j], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz) || 1e-3;
@@ -430,6 +431,13 @@ function poseRig(F, R) {
 }
 
 // ── HUD (2D, drawn over the 3D)
+function tapTarget(x, y) {   // tap a red man to lock onto him; tap empty ground to go back to auto (nearest)
+  let best = null, bd = 1e9;
+  for (const o of FOES) { if (o.ko) continue; const a = scr(V(o.x, 0.1, o.z)), b = scr(W3(o, HEAD)); if (!a.ok || !b.ok) continue;
+    const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
+    const reach = Math.max(45, Math.hypot(vx, vy) * 0.6); if (d < reach && d < bd) { bd = d; best = o; } }
+  P.lock = best; if (best) pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9); else lastMove = { txt: 'AUTO TARGET (nearest)', at: performance.now() }; LOG.push('lock ' + (best ? best.name : 'auto'));
+}
 function scr(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, ok: p.z < 1 }; }
 function hpBar(x, y, w, F, col, name, right) {
   hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(x - 3, y - 3, w + 6, 26); const f = clamp(F.hp / 100, 0, 1);
@@ -445,7 +453,7 @@ function drawHUD() {
   for (const E of FOES) if (winding(E) && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.mv.d.name, s.x, s.y + 20); }
   for (const s of sparks) { const p = scr(s.p); if (!p.ok) continue; hx.fillStyle = s.col; hx.globalAlpha = clamp(s.life / 0.35, 0, 1); hx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } hx.globalAlpha = 1;
   hx.textAlign = 'center'; for (const q of pops) { const p = scr(q.p); if (!p.ok) continue; hx.globalAlpha = clamp(1.4 - q.t * 1.3, 0, 1); hx.font = '900 ' + Math.round(22 * q.size) + 'px system-ui'; hx.fillStyle = q.col; hx.fillText(q.text, p.x, p.y); } hx.globalAlpha = 1;
-  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, '#7ab8ff', 'YOU', false); { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; hpBar(W - 225 - bw, 16, bw, Fo, FOE_COL[Fo.idx][0], Fo.name + (FOES.length > 1 ? '  (focused)' : ''), true); }
+  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, '#7ab8ff', 'YOU', false); { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; hpBar(W - 225 - bw, 16, bw, Fo, FOE_COL[Fo.idx][0], Fo.name + (P.lock === Fo && !Fo.ko ? '  🎯 TAPPED' : FOES.length > 1 ? '  (nearest)' : ''), true); }
   if (mode === 'dummies') for (const E of [...ALLIES, ...FOES]) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.3, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '800 13px system-ui'; hx.fillStyle = ALLIES.includes(E) ? '#a6dcff' : '#ff9a8a'; hx.fillText(E.name, s.x, s.y - 10); }
   if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
     hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
@@ -495,7 +503,7 @@ function frame(ms) { requestAnimationFrame(frame);
     if (started) { if (freeze > 0) freeze -= dt; else update(dt); }
     poseRig(P, rigP); poseArrows(); for (const m of rigA.all) m.visible = !!ALLIES[0]; if (ALLIES[0]) poseRig(ALLIES[0], rigA); rigsE.forEach((R, i) => { const F = FOES[i]; for (const m of R.all) m.visible = !!F; if (!F) return; poseRig(F, R);
       const op = clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } });   // right up against the camera = see-through
-    const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
+    const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
     camera.position.copy(camPos); camera.lookAt(camLook); renderer.render(scene, camera); drawHUD();
   } catch (e) { showErr(e.message); } }
 requestAnimationFrame(frame);
@@ -506,7 +514,8 @@ hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(
   if (!stouch && !P.archer && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
   else if (!touch && P.archer && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY, bow: true }; if (bow.cd <= 0 && !P.ko) { bow.drawing = true; bow.draw = 0; bow.x0 = e.clientX; bow.y0 = e.clientY; } }
   else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, pts: [[e.clientX, e.clientY, performance.now()]], inner: Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.r }; padTrail = { pts: [[e.clientX, e.clientY]], end: 0 }; }
-  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; } });
+  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; }
+  else tapTarget(e.clientX, e.clientY); });
 hud.addEventListener('pointermove', e => {
   if (touch && touch.bow && e.pointerId === touch.id) { touch.x = e.clientX; touch.y = e.clientY; }
   else if (touch && e.pointerId === touch.id) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) { touch.pts.push([ev.clientX, ev.clientY, performance.now()]); padTrail.pts.push([ev.clientX, ev.clientY]); } if (padTrail.pts.length > 60) padTrail.pts.splice(0, padTrail.pts.length - 60); }
@@ -526,6 +535,6 @@ $('bFoes').onclick = () => { nFoes = nFoes % 3 + 1; localStorage.setItem('arm3d_
 const setModeBtn = () => { $('bMode').textContent = mode === 'dummies' ? '🎯 Dummies' : '⚔️ Live'; $('bCls').style.display = $('bFoes').style.display = mode === 'dummies' ? 'none' : ''; }; setModeBtn();
 $('bMode').onclick = () => { mode = mode === 'dummies' ? 'live' : 'dummies'; localStorage.setItem('arm3d_mode', mode); setModeBtn(); newRound(); resetT = 0; };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return FOES[0]; }, get FOES() { return FOES; }, get attacker() { return attacker; }, setFoes(n) { nFoes = n; newRound(); resetT = 0; }, setCls(c) { cls = c; newRound(); resetT = 0; }, setMode(m) { mode = m; setModeBtn(); newRound(); resetT = 0; }, get ALLIES() { return ALLIES; }, get bow() { return bow; }, get arrows() { return arrows; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn };
+window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return FOES[0]; }, get FOES() { return FOES; }, get attacker() { return attacker; }, setFoes(n) { nFoes = n; newRound(); resetT = 0; }, setCls(c) { cls = c; newRound(); resetT = 0; }, setMode(m) { mode = m; setModeBtn(); newRound(); resetT = 0; }, get ALLIES() { return ALLIES; }, scrOf(i) { const o = FOES[i]; return scr(V(o.x, 1.1, o.z)); }, get bow() { return bow; }, get arrows() { return arrows; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn };
 </script>
 </body></html>
