@@ -35,7 +35,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>Left = the archer's screen</b> (the whole field). <b>Right = the fighter's screen</b> (close, following him).</p>
   <p>Fighters rush across the gap: duck, jump, roll or shield-block the arrows, then fight with the full Fighter Lab moves. Archers fire plain arrows straight away, load specials (web = stuck, heavy, volley, tornado = throws up everyone near it, friends too), hold fire when a friend is in the way, lob over him, or take the risk. Archers are weak up close (bow bash, back away).</p>
   <p><b>Top button picks who you are: 🗡 Fighter → 🏹 Archer → ✨ Mage → 👁 Watch.</b> <b>As the archer:</b> touch anywhere, pull back, let go — wait until the bow is fully drawn; letting go right as it fills = PERFECT. Pick the arrow with the buttons bottom right; left circle = step / duck. <b>As the fighter</b> (your archer is AI): <b>Left circle</b>: slide to run, flick up = jump, slide down = duck (duck while running = slide), two quick taps = roll. <b>Right circle, shield half</b>: hold = block (top / middle / bottom = high / mid / low), tap = kick, drag sideways = shield bash. <b>Sword half</b>: swipe = cut (direction picks the cut, the row picks the height), tap = stab, hold then swipe = power cut (chop on a dazed or downed man = finisher). Swing into an arrow to cut it. The strip at the top shows the whole field — watch for arrows. Tap 🎮 again to just watch (all AI).</p>
-  <p><b>🗺 Journey</b> (the first mode). Walk right with the move circle. Glowing things on the ground are materials (🪵 wood, 🪶 feather, 🌿 herb, 🪨 stone, ⛓️ iron, 💎 crystal) — walk over them. Reach a <b>campfire</b> = rest (heals everyone, once per fire) and craft: potions, better sword / shield, special arrows, spell charges. A <b>red flag</b> = an enemy camp: get close and the fight starts. Win = their camp's things are yours. Lose = you wake by the last campfire, healed, but half your things are gone. A figure with a <b>?</b> = a friend who joins you (up to 3). 📕 = a book (a mage learns a new spell). The strip along the top is the whole road; the far end is the Warlord's camp. Your journey is saved on this device — one per class.</p>
+  <p><b>🗺 Journey</b> (the first mode). A map seen from above, covered in fog. Slide the move circle any way (or W A S D) and the fog clears as you explore. Lakes and rocks block your way; forests slow you down. Glowing things are materials (🪵 wood, 🪶 feather, 🌿 herb, 🪨 stone, ⛓️ iron, 💎 crystal) — walk over them; wood is found near trees, stone and iron near rocks, herbs by water. A <b>campfire</b> = rest (heals everyone, once per fire) and craft. Tents round a fire = an <b>enemy camp</b> (★ = how hard) — walk into it and the fight starts. Camps get harder the closer you get to the <b>Warlord's fort</b>. A figure with a <b>?</b> = a friend who joins you (up to 3). 📕 = a book. The little map (bottom right) shows what you've uncovered. Saved on this device — one per class.</p>
   <p><b>✨ The mage (night build).</b> <b>Draw a shape</b> anywhere right of the move circle = load that spell (it takes a moment — get hit while casting and you LOSE it). When it's ready, <b>flick left or right</b> = throw it that way. <b>—</b> line = bolt (quick) · <b>)</b> curve = push wave (shoves everyone in front of you back) · <b>|</b> line down = shield wall (stops arrows and runners) · <b>Λ</b> peak = ice spikes under him (trips) · <b>○</b> circle = fireball (bursts — hurts friends too) · <b>✓</b> tick = blink away · <b>⚡</b> zig-zag = lightning (slow to charge, 2 per fight — the finisher). Frost or storm marks on the ground = something is about to hit there: roll out. PC: keys 1–7 load, Enter throws.</p>
   <p><b>⚔ Modes</b> (top-left button): Duel 1 v 1 · 1 v 2 · Battle 2 v 4 · Battle 3 v 4 with mages. Playing the mage or archer in a duel = you against a fighter who has to cross the gap.</p>
   <p><b>BIND</b>: when two even blades lock, tap the sword fast (J on the PC) to win the push — the winner shoves him off balance.</p>
@@ -1546,50 +1546,93 @@ const RECIPES = [
   { id: 'lightning', name: '⚡ Lightning ×1', need: { crystal: 2 }, cls: 'mage', learn: 'lightning', make: J => J.spells.lightning += 1 }
 ];
 let J = null;
+// ── THE MAP: a top-down world. Fog clears as you walk; camps get harder the closer you get to the Warlord's fort. ──
+const MAP_W = 170, MAP_H = 120, FOG = 4, FW = Math.ceil(MAP_W / FOG), FH = Math.ceil(MAP_H / FOG);
+const blockedIn = (lakes, rocks, x, y, pad) => lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + pad) || rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + pad);
 function newJourney(cls) {
-  const objs = [{ t: 'fire', x: 5 }], others = ['fighter', 'archer', 'mage'].filter(k => k !== cls); others.push(cls);
-  const plan = ['c1', 'c2', 'fire', 'c3', 'friend', 'c3', 'fire', 'book', 'c4', 'friend', 'c4', 'fire', 'book', 'c5', 'friend', 'c5', 'fire', 'boss'];
-  let x = 12, fi = 0;
-  for (const p of plan) {
-    const gap = 15 + Math.random() * 6;
-    for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) objs.push({ t: 'item', x: x + 2 + Math.random() * (gap - 4), mat: zoneMat(x / 340), n: Math.random() < 0.25 ? 2 : 1 });
-    x += gap;
-    if (p === 'fire') objs.push({ t: 'fire', x });
-    else if (p === 'friend') objs.push({ t: 'friend', x, cls: others[fi++ % others.length] });
-    else if (p === 'book') objs.push({ t: 'book', x });
-    else if (p === 'boss') objs.push({ t: 'camp', x: x + 6, tier: 'boss' });
-    else objs.push({ t: 'camp', x, tier: +p[1] });
-  }
-  x += 18;
-  return { len: x, cls, x: 2, hp: 1, party: cls === 'fighter' ? [] : [{ cls: 'fighter', hp: 1 }],   // an archer or mage starts with a fighter friend to hold the line
+  const others = ['fighter', 'archer', 'mage'].filter(k => k !== cls); others.push(cls);
+  const sx = 12, sy = MAP_H - 12, bx = MAP_W - 16, by = 16, far = Math.hypot(bx - sx, by - sy);
+  const lakes = [], rocks = [], trees = [], objs = [];
+  const nearEnds = (x, y, r) => Math.hypot(x - sx, y - sy) < r || Math.hypot(x - bx, y - by) < r;
+  for (let i = 0; i < 9; i++) { const x = 18 + Math.random() * (MAP_W - 36), y = 14 + Math.random() * (MAP_H - 28), r = 4 + Math.random() * 7; if (!nearEnds(x, y, r + 14) && !lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + r + 6)) lakes.push({ x, y, r }); }
+  for (let i = 0; i < 12; i++) { const x = 10 + Math.random() * (MAP_W - 20), y = 10 + Math.random() * (MAP_H - 20), r = 2.5 + Math.random() * 4; if (!nearEnds(x, y, r + 12) && !blockedIn(lakes, rocks, x, y, r + 5)) rocks.push({ x, y, r, s: Math.random() * 99 }); }
+  for (let i = 0; i < 11; i++) { const cx = 8 + Math.random() * (MAP_W - 16), cy = 8 + Math.random() * (MAP_H - 16);
+    for (let k = 0; k < 24; k++) { const x = cx + (Math.random() - 0.5) * 18, y = cy + (Math.random() - 0.5) * 13; if (x > 2 && y > 2 && x < MAP_W - 2 && y < MAP_H - 2 && !blockedIn(lakes, rocks, x, y, 1) && !nearEnds(x, y, 5)) trees.push({ x, y, r: 0.8 + Math.random() * 0.9 }); } }
+  const free = (x, y) => x > 5 && y > 5 && x < MAP_W - 5 && y < MAP_H - 5 && !blockedIn(lakes, rocks, x, y, 2.5) && objs.every(o => Math.hypot(o.x - x, o.y - y) > (o.t === 'camp' ? 9 : 5));
+  const u = (x, y) => clamp(1 - Math.hypot(x - bx, y - by) / far, 0, 1);   // 0 at the start … 1 at the Warlord
+  const place = (o, rule) => { for (let t = 0; t < 600; t++) { const x = 5 + Math.random() * (MAP_W - 10), y = 5 + Math.random() * (MAP_H - 10); if (free(x, y) && (!rule || rule(x, y))) { const q = { ...o, x, y }; objs.push(q); return q; } } return null; };
+  objs.push({ t: 'fire', x: sx - 3, y: sy + 3 }, { t: 'camp', tier: 'boss', x: bx, y: by });
+  for (let tier = 1; tier <= 5; tier++) for (let i = 0; i < 3; i++) place({ t: 'camp', tier }, (x, y) => Math.abs(u(x, y) - (tier - 0.4) / 5.8) < 0.08 && Math.hypot(x - sx, y - sy) > 18);
+  for (let i = 0; i < 6; i++) place({ t: 'fire' }, (x, y) => Math.abs(u(x, y) - (i + 0.8) / 6.6) < 0.1);
+  for (let i = 0; i < 4; i++) place({ t: 'book' }, (x, y) => Math.abs(u(x, y) - (i + 0.5) / 4.5) < 0.15);
+  for (let i = 0; i < 3; i++) place({ t: 'friend', cls: others[i] }, (x, y) => u(x, y) < 0.25 + i * 0.22 && u(x, y) > 0.05 + i * 0.18);
+  const W0 = { lakes, rocks, trees };
+  for (let i = 0; i < 75; i++) { const o = place({ t: 'item', n: Math.random() < 0.25 ? 2 : 1 }); if (o) o.mat = matAt(W0, o.x, o.y, u(o.x, o.y)); }
+  const J0 = { map: 1, cls, x: sx, y: sy, dir: -0.6, hp: 1, party: cls === 'fighter' ? [] : [{ cls: 'fighter', hp: 1 }],   // an archer or mage starts with a fighter friend to hold the line
     mats: { wood: 1, feather: 1, herb: 2, stone: 0, iron: 0, crystal: 0 }, gear: { sword: 0, shield: 0, hp: 0 },
-    arrows: { web: 1, heavy: 1, volley: 0, tornado: 0 }, spells: { wall: 1, ice: 0, fire: 0, blink: 0, lightning: 0 }, learned: ['wall'], potions: 1, objs, lastFire: 5, inFight: null, msg: 'Walk right →  Pick things up, craft at campfires, beat the camps.', msgT: 0, wins: 0 };
+    arrows: { web: 1, heavy: 1, volley: 0, tornado: 0 }, spells: { wall: 1, ice: 0, fire: 0, blink: 0, lightning: 0 }, learned: ['wall'], potions: 1,
+    lakes, rocks, trees, objs, fog: new Array(FW * FH).fill(0), lastFire: { x: sx - 3, y: sy + 3 }, inFight: null, msg: 'Explore the map. The Warlord\'s fort is somewhere far away…', msgT: 0, wins: 0 };
+  return J0;
+}
+function matAt(W0, x, y, u) {
+  if (W0.rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + 4)) return pick(u > 0.5 ? ['stone', 'iron', 'iron', 'crystal'] : ['stone', 'stone', 'iron']);
+  if (W0.lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + 4)) return pick(u > 0.6 ? ['herb', 'feather', 'crystal'] : ['herb', 'feather', 'herb']);
+  if (W0.trees.some(t => Math.hypot(t.x - x, t.y - y) < 4)) return pick(['wood', 'wood', 'feather', 'herb']);
+  return zoneMat(u);
 }
 function zoneMat(u) {
   u = clamp(u, 0, 1); const pool = u < 0.3 ? ['wood', 'feather', 'herb', 'stone'] : u < 0.6 ? ['wood', 'feather', 'herb', 'stone', 'iron', 'iron'] : ['wood', 'feather', 'herb', 'stone', 'iron', 'crystal', 'crystal']; return pick(pool); }
-function saveJ() { try { localStorage.setItem('night_journey_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' || k === 'hero' || k === 'atFire' ? undefined : v)); } catch (e) {} }
-function loadJ(cls) { try { const j = JSON.parse(localStorage.getItem('night_journey_' + cls)); if (j && j.objs) { j.inFight = null; return j; } } catch (e) {} return null; }
+function saveJ() { try { localStorage.setItem('night_map_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' || k === 'hero' || k === 'atFire' || k === 'trail' || k === 'goal' || k === 'skip' ? undefined : v)); } catch (e) {} }
+function loadJ(cls) { try { const j = JSON.parse(localStorage.getItem('night_map_' + cls)); if (j && j.map && j.objs && j.fog) { j.inFight = null; return j; } } catch (e) {} return null; }
 function jSay(m) { J.msg = m; J.msgT = now; }
 function journeyEnter(force) {
   const cls = force || (ROLE === 'watch' ? (J ? J.cls : 'fighter') : ROLE);
   if (!J || J.cls !== cls) J = loadJ(cls) || newJourney(cls);
-  J.inFight = null; chars = []; shots = []; zones = []; fx = []; state = 'play'; ROLE_EFF = cls; J.hero = mk(cls, 0, J.x, LEVELS[2], cls); J.hero.f = 1;
+  J.inFight = null; chars = []; shots = []; zones = []; fx = []; state = 'play'; ROLE_EFF = cls; J.hero = mk(cls, 0, J.x, LEVELS[2], cls); J.hero.f = 1; J.trail = [];
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
-  $('craft').style.display = 'none';
+  $('craft').style.display = 'none'; reveal();
+}
+function reveal() {   // clear the fog around you
+  const R = 13, c0 = Math.floor((J.x - R) / FOG), c1 = Math.floor((J.x + R) / FOG), r0 = Math.floor((J.y - R) / FOG), r1 = Math.floor((J.y + R) / FOG);
+  for (let r = Math.max(0, r0); r <= Math.min(FH - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(FW - 1, c1); c++)
+    if (!J.fog[r * FW + c] && Math.hypot((c + 0.5) * FOG - J.x, (r + 0.5) * FOG - J.y) < R) { J.fog[r * FW + c] = 1; J.fogDirty = true; }
+}
+const seen = (x, y) => { const c = Math.floor(x / FOG), r = Math.floor(y / FOG); return c >= 0 && r >= 0 && c < FW && r < FH && J.fog[r * FW + c] === 1; };
+const walkable = (x, y) => x > 1 && y > 1 && x < MAP_W - 1 && y < MAP_H - 1 && !blockedIn(J.lakes, J.rocks, x, y, 0.45);
+const inTrees = (x, y) => J.trees.some(t => Math.hypot(t.x - x, t.y - y) < t.r);
+function autoWalk() {   // watch mode: the hero explores by himself — heal at fires, grab nearby things, then the easiest camp left
+  const D = o => Math.hypot(o.x - J.x, o.y - J.y), live = J.objs.filter(o => !o.gone && !(o.t === 'camp' && o.done) && !(J.skip || []).includes(o));
+  const hurt = J.hp < 0.6 || J.party.some(p => p.hp < 0.5); let g = null;
+  if (hurt) g = live.filter(o => o.t === 'fire' && !o.used && J.atFire !== o).sort((a, b) => D(a) - D(b))[0];
+  if (!g) g = live.filter(o => (o.t === 'item' || o.t === 'book' || o.t === 'friend') && D(o) < 20).sort((a, b) => D(a) - D(b))[0];
+  if (!g) { const camps = live.filter(o => o.t === 'camp'), tv = o => o.tier === 'boss' ? 9 : o.tier, lo = Math.min(...camps.map(tv)); g = camps.filter(o => tv(o) === lo).sort((a, b) => D(a) - D(b))[0]; }
+  if (!g) return [0, 0];
+  if (J.goal !== g) { J.goal = g; J.goalBest = D(g); J.goalT = 0; }
+  J.goalT += 1 / 60; if (D(g) < J.goalBest - 0.5) { J.goalBest = D(g); J.goalT = 0; }
+  if (J.goalT > 6) { if (g.t !== 'camp') (J.skip = J.skip || []).push(g); J.goal = null; J.wander = 2; }   // stuck behind water: give up on it
+  if (J.wander > 0) { J.wander -= 1 / 60; return [Math.cos(J.dir + 1.2), Math.sin(J.dir + 1.2)]; }
+  const a = Math.atan2(g.y - J.y, g.x - J.x);
+  for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) { const b = a + off; if (walkable(J.x + Math.cos(b) * 1.6, J.y + Math.sin(b) * 1.6)) return [Math.cos(b), Math.sin(b)]; }
+  return [Math.cos(a), Math.sin(a)];
 }
 function updJourney(dt) {
-  const h = J.hero; let want = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
-  for (const T of touches.values()) if (T.zone === 'move') want = clamp((T.x - T.x0) / 70, -1, 1); if (Math.abs(want) < 0.12) want = 0;
-  if (!PLAY) want = 1;   // watching: he walks on by himself
-  if ($('craft').style.display === 'flex') want = 0;
-  const mv = want * 3.4 * (J.hp < 0.3 ? 0.6 : 1); J.x = clamp(J.x + mv * dt, 0, J.len); h.x = J.x; h.run = Math.abs(mv); h.phase += Math.abs(mv) * dt * 2.4; if (want) h.f = Math.sign(want);
+  const h = J.hero; let wx = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0), wy = ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
+  for (const T of touches.values()) if (T.zone === 'move') { wx = clamp((T.x - T.x0) / 55, -1, 1); wy = clamp((T.y - T.y0) / 55, -1, 1); }
+  if (!PLAY) [wx, wy] = autoWalk();
+  if ($('craft').style.display === 'flex') wx = wy = 0;
+  let m = Math.hypot(wx, wy); if (m < 0.15) { wx = wy = 0; m = 0; } else if (m > 1) { wx /= m; wy /= m; m = 1; }
+  const sp = 5 * (J.hp < 0.3 ? 0.6 : 1) * (inTrees(J.x, J.y) ? 0.7 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
+  if (walkable(J.x + dx, J.y + dy)) { J.x += dx; J.y += dy; } else if (walkable(J.x + dx, J.y)) J.x += dx; else if (walkable(J.x, J.y + dy)) J.y += dy;
+  if (m) J.dir = Math.atan2(wy, wx); h.run = m * sp; h.phase += m * sp * dt * 2.4; h.x = J.x;
+  J.trail.unshift({ x: J.x, y: J.y }); if (J.trail.length > 90) J.trail.pop();
+  reveal(); J.saveT = (J.saveT || 0) + dt; if (J.fogDirty && J.saveT > 3) { J.saveT = 0; J.fogDirty = false; saveJ(); }
   for (const o of J.objs) {
-    if (o.gone) continue; const d = Math.abs(o.x - J.x);
-    if (o.t === 'item' && d < 0.7) { o.gone = true; J.mats[o.mat] += o.n; jSay('Found ' + MATS[o.mat] + ' ' + o.mat + (o.n > 1 ? ' ×' + o.n : '')); sfx('ice', J.x); saveJ(); }
-    if (o.t === 'book' && d < 0.8) { o.gone = true; bookFound(); saveJ(); }
-    if (o.t === 'friend' && d < 1.2) { o.gone = true; if (J.party.length < 3) { J.party.push({ cls: o.cls, hp: 1 }); jSay('A wandering ' + o.cls + ' joins you! (' + J.party.length + ' friend' + (J.party.length > 1 ? 's' : '') + ')'); } else { J.mats.herb += 2; jSay('A traveller gives you 🌿 ×2'); } sfx('parry', J.x); saveJ(); }
-    if (o.t === 'fire') { if (d < 1.2 && J.atFire !== o) { J.atFire = o; J.lastFire = o.x; if (PLAY) openCraft(o); else if (!o.used) { o.used = true; J.hp = 1; J.party.forEach(p => p.hp = 1); } saveJ(); } if (d > 2.5 && J.atFire === o) J.atFire = null; }
-    if (o.t === 'camp' && !o.done && d < 5.5 && o.x > J.x) { startFight(o); return; }
+    if (o.gone) continue; const d = Math.hypot(o.x - J.x, o.y - J.y);
+    if (o.t === 'item' && d < 1.1) { o.gone = true; J.mats[o.mat] += o.n; jSay('Found ' + MATS[o.mat] + ' ' + o.mat + (o.n > 1 ? ' ×' + o.n : '')); sfx('ice', J.x); saveJ(); }
+    if (o.t === 'book' && d < 1.2) { o.gone = true; bookFound(); saveJ(); }
+    if (o.t === 'friend' && d < 1.6) { o.gone = true; if (J.party.length < 3) { J.party.push({ cls: o.cls, hp: 1 }); jSay('A wandering ' + o.cls + ' joins you! (' + J.party.length + ' friend' + (J.party.length > 1 ? 's' : '') + ')'); } else { J.mats.herb += 2; jSay('A traveller gives you 🌿 ×2'); } sfx('parry', J.x); saveJ(); }
+    if (o.t === 'fire') { if (d < 1.8 && J.atFire !== o) { J.atFire = o; J.lastFire = { x: o.x, y: o.y }; if (PLAY) openCraft(o); else if (!o.used) { o.used = true; J.hp = 1; J.party.forEach(p => p.hp = 1); } saveJ(); } if (d > 3.5 && J.atFire === o) J.atFire = null; }
+    if (o.t === 'camp' && !o.done && d < 3) { startFight(o); return; }
   }
   if (J.complete && !J.shownEnd) { J.shownEnd = true; jSay('🏆 JOURNEY COMPLETE — the land is free. (↺ = new journey)'); }
 }
@@ -1623,7 +1666,7 @@ function endFight() {
     for (let i = 0; i < n; i++) { const m = zoneMat(F.tier === 'boss' ? 1 : F.tier / 5); loot[m] = (loot[m] || 0) + 1; J.mats[m]++; }
     J.hp = hero.down ? 0.2 : hero.hp / hero.maxHp; if (F.tier === 'boss') J.complete = true;
     jSay('WON! Their camp had: ' + Object.entries(loot).map(([k, v]) => MATS[k] + '×' + v).join('  '));
-  } else { J.x = J.lastFire + 1.5; J.hp = 1; J.party.forEach(p => p.hp = 1); for (const k in J.mats) J.mats[k] = Math.floor(J.mats[k] / 2); J.atFire = null; J.losses = (J.losses || 0) + 1; jSay('Beaten. You wake by the last campfire, healed — but half your things are gone.'); }
+  } else { J.x = J.lastFire.x + 1.5; J.y = J.lastFire.y; J.hp = 1; J.party.forEach(p => p.hp = 1); for (const k in J.mats) J.mats[k] = Math.floor(J.mats[k] / 2); J.atFire = null; J.losses = (J.losses || 0) + 1; jSay('Beaten. You wake by the last campfire, healed — but half your things are gone.'); }
   J.inFight = null; chars = []; shots = []; zones = []; fx = []; state = 'play'; J.hero.x = J.x; saveJ();
 }
 const has = (need) => Object.entries(need).every(([k, v]) => (J.mats[k] || 0) >= v);
@@ -1636,7 +1679,7 @@ function openCraft(fire) {
   const kit = J.cls === 'archer' ? Object.entries(J.arrows).map(([k, v]) => k + ' ×' + v).join(', ') : J.cls === 'mage' ? J.learned.map(k => SPELLS[k].shape + ' ' + k + ' ×' + J.spells[k]).join(', ') : `sword +${J.gear.sword}, shield +${J.gear.shield}`;
   card.innerHTML = `<h3>⛺ Campfire</h3><div>${mats}</div><div style="margin:6px 0;color:#a79fbd">Health ${Math.round(J.hp * 100)}% · potions ${J.potions} · ${kit}${J.party.length ? '<br>Friends: ' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(', ') : ''}</div>
     ${fire && !fire.used ? '<button class="big" id="cRest">Rest by the fire — heal everyone (once per fire)</button>' : ''}
-    ${J.potions && J.hp < 1 ? '<button class="big" id="cPot">Drink a potion (+50%)</button>' : ''}${rows}<button class="big" id="cClose">Back on the road →</button>`;
+    ${J.potions && J.hp < 1 ? '<button class="big" id="cPot">Drink a potion (+50%)</button>' : ''}${rows}<button class="big" id="cClose">Back to the map 🗺</button>`;
   $('craft').style.display = 'flex';
   for (const b of card.querySelectorAll('button[data-r]')) b.onclick = () => { const r = RECIPES.find(q => q.id === b.dataset.r); for (const [k, v] of Object.entries(r.need)) J.mats[k] -= v; r.make(J); sfx('clang', J.x); saveJ(); openCraft(fire); };
   if ($('cRest')) $('cRest').onclick = () => { fire.used = true; J.hp = 1; J.party.forEach(p => p.hp = 1); saveJ(); openCraft(fire); };
@@ -1644,39 +1687,87 @@ function openCraft(fire) {
   $('cClose').onclick = () => { $('craft').style.display = 'none'; };
 }
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const CLS_COL = { fighter: '#ff9a5a', archer: '#7ad7ff', mage: '#c9a8ff' };
+// a stick man seen from above: head, shoulders, arms, legs swinging, and his weapon
+function drawTop(px, py, ang, cls, col, phase, run, z) {
+  z *= 1.5;
+  const ca = Math.cos(ang), sa = Math.sin(ang), P = (f, s) => [px + (ca * f - sa * s) * z, py + (sa * f + ca * s) * z];   // f = forward, s = to the side (metres)
+  ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, 0.09 * z);
+  const sw = run > 0.2 ? Math.sin(phase * 2.2) * 0.32 : 0, seg = (a, b) => { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); };
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px + 0.12 * z, py + 0.15 * z, 0.45 * z, 0.38 * z, 0, 0, 7); ctx.fill();   // shadow
+  seg(P(0, -0.13), P(sw, -0.17)); seg(P(0, 0.13), P(-sw, 0.17));   // legs
+  seg(P(0, -0.3), P(0, 0.3));   // shoulders
+  if (cls === 'fighter') { seg(P(0, 0.3), P(0.35, 0.36)); ctx.strokeStyle = '#e8eef6'; seg(P(0.35, 0.36), P(0.95, 0.3)); ctx.strokeStyle = '#8a5a2a'; ctx.lineWidth = Math.max(3, 0.14 * z); seg(P(0.3, -0.5), P(0.42, -0.1)); }
+  else if (cls === 'archer') { seg(P(0, 0.3), P(0.45, 0.05)); seg(P(0, -0.3), P(0.45, -0.05)); ctx.strokeStyle = '#c8a06a'; ctx.beginPath(); const c = P(0.35, 0); ctx.arc(c[0], c[1], 0.42 * z, ang - 1.1, ang + 1.1); ctx.stroke(); }
+  else { seg(P(0, 0.3), P(0.4, 0.38)); ctx.strokeStyle = '#8a6a4a'; seg(P(-0.2, 0.4), P(0.85, 0.4)); const o = P(0.9, 0.4); ctx.save(); ctx.shadowColor = '#c9a8ff'; ctx.shadowBlur = 12; ctx.fillStyle = '#e4d4ff'; ctx.beginPath(); ctx.arc(o[0], o[1], 0.12 * z, 0, 7); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 0.2 * z, 0, 7); ctx.fill();   // head
+}
+let FOGC = null, FOGV = -1;
+function fogCanvas() {   // fog picture with a 1-cell dark border; redrawn only when more map is uncovered
+  const v = J.fog.reduce((a, b) => a + b, 0) + (J.cls === 'fighter' ? 0 : J.cls === 'archer' ? 1e5 : 2e5) + (J.lakes.length * 1e6);
+  if (FOGC && FOGV === v && FOGC.J === J) return FOGC;
+  FOGC = FOGC || document.createElement('canvas'); FOGC.width = FW + 2; FOGC.height = FH + 2; FOGC.J = J; FOGV = v;
+  const g = FOGC.getContext('2d'), im = g.createImageData(FW + 2, FH + 2);
+  for (let r = -1; r <= FH; r++) for (let c = -1; c <= FW; c++) { const i = ((r + 1) * (FW + 2) + c + 1) * 4, open = r >= 0 && c >= 0 && r < FH && c < FW && J.fog[r * FW + c]; im.data[i] = 11; im.data[i + 1] = 10; im.data[i + 2] = 20; im.data[i + 3] = open ? 0 : 248; }
+  g.putImageData(im, 0, 0); return FOGC;
+}
 function drawJourney() {
-  const h = J.hero; S = W / 16; GY = H * 0.62; pCam = lerp(pCam, h.x - 0.35 * W / S, pCam === 0 ? 1 : 0.08); CAMX = pCam;
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1a2440'); g.addColorStop(GY / H, '#3b3560'); g.addColorStop(GY / H, '#2f3a24'); g.addColorStop(1, '#1d2416'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let m = Math.floor(CAMX * 0.5) - 2; m < CAMX * 0.5 + W / S; m++) { const r = hash(m * 3.1); if (r > 0.55) continue; const x = m * 2 + CAMX * 0.5; ctx.fillStyle = 'rgba(40,36,70,.9)'; ctx.beginPath(); ctx.moveTo(SX(x - 3), GY); ctx.lineTo(SX(x), SY(2 + r * 4)); ctx.lineTo(SX(x + 3), GY); ctx.fill(); }   // far hills (slower)
-  for (let m = Math.floor(CAMX) - 1; m < CAMX + W / S + 1; m++) { const r = hash(m);
-    if (r < 0.12) { line({ x: m, y: 0 }, { x: m, y: 1.6 }, 0.1 * S, '#5a4630'); ctx.strokeStyle = '#3f6b3a'; ctx.lineWidth = 0.08 * S; ctx.beginPath(); ctx.arc(SX(m), SY(2.1), 0.7 * S, 0, 7); ctx.stroke(); }
-    else if (r < 0.18) { ctx.fillStyle = '#6b665e'; ctx.beginPath(); ctx.ellipse(SX(m), GY, 0.35 * S, 0.22 * S, 0, Math.PI, 0); ctx.fill(); }
-    else if (r < 0.4) { line({ x: m + 0.2, y: 0 }, { x: m + 0.15, y: 0.25 }, 2, '#4f7a3f'); line({ x: m + 0.3, y: 0 }, { x: m + 0.4, y: 0.2 }, 2, '#4f7a3f'); } }
-  for (const o of J.objs) { if (o.gone || o.x < CAMX - 3 || o.x > CAMX + W / S + 3) continue;
-    if (o.t === 'item') { const b = 0.35 + 0.08 * Math.sin(now * 4 + o.x); ctx.save(); ctx.shadowColor = MAT_COL[o.mat]; ctx.shadowBlur = 14; ctx.fillStyle = MAT_COL[o.mat]; ctx.beginPath(); ctx.arc(SX(o.x), SY(b), 0.1 * S, 0, 7); ctx.fill(); ctx.restore(); ctx.font = (0.4 * S | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText(MATS[o.mat], SX(o.x), SY(b + 0.3)); }
-    if (o.t === 'book') { ctx.font = (0.5 * S | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('📕', SX(o.x), SY(0.4 + 0.1 * Math.sin(now * 3))); }
-    if (o.t === 'fire') { line({ x: o.x - 0.3, y: 0.05 }, { x: o.x + 0.3, y: 0.15 }, 0.08 * S, '#5a4630'); line({ x: o.x + 0.3, y: 0.05 }, { x: o.x - 0.3, y: 0.15 }, 0.08 * S, '#5a4630');
-      ctx.save(); ctx.shadowColor = '#ff8a3d'; ctx.shadowBlur = 30; ctx.fillStyle = o.used ? '#a0582a' : '#ff8a3d'; const fl = 0.5 + 0.12 * Math.sin(now * 13); ctx.beginPath(); ctx.moveTo(SX(o.x - 0.25), SY(0.12)); ctx.lineTo(SX(o.x), SY(0.12 + fl)); ctx.lineTo(SX(o.x + 0.25), SY(0.12)); ctx.fill(); ctx.restore();
-      ctx.fillStyle = 'rgba(255,210,122,.8)'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('CAMPFIRE', SX(o.x), SY(1.1)); }
-    if (o.t === 'friend') { o.disp = o.disp || mk(o.cls, 0, o.x, LEVELS[1]); o.disp.f = -1; (o.cls === 'fighter' ? drawFighter : o.cls === 'mage' ? drawMage : drawArcher)(o.disp); ctx.fillStyle = '#7ad7ff'; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('?', SX(o.x), SY(2.6)); }
-    if (o.t === 'camp') { line({ x: o.x + 4, y: 0 }, { x: o.x + 4, y: 2.6 }, 3, '#ddd'); ctx.fillStyle = o.done ? '#777' : '#ff6b5a'; ctx.beginPath(); ctx.moveTo(SX(o.x + 4), SY(2.6)); ctx.lineTo(SX(o.x + 4.9), SY(2.35)); ctx.lineTo(SX(o.x + 4), SY(2.1)); ctx.fill();
-      ctx.strokeStyle = '#8a7a62'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(SX(o.x + 5), GY); ctx.lineTo(SX(o.x + 6), SY(1.4)); ctx.lineTo(SX(o.x + 7), GY); ctx.stroke();
-      if (!o.done) { o.disp = o.disp || GROUPS[o.tier].map(([c, lv], i) => { const d = mk(c, 1, o.x + 1 + i * 0.9, LEVELS[lv]); d.f = -1; return d; }); for (const d of o.disp) (d.cls === 'fighter' ? drawFighter : d.cls === 'mage' ? drawMage : drawArcher)(d); }
-      ctx.fillStyle = o.done ? '#a79fbd' : '#ff9a5a'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText(o.done ? 'BEATEN' : o.tier === 'boss' ? "WARLORD'S CAMP" : 'ENEMY CAMP', SX(o.x + 4), SY(3.0)); } }
-  J.party.forEach((p, i) => { p.disp = p.disp || mk(p.cls, 0, 0, LEVELS[1]); const d = p.disp; d.x = lerp(d.x || h.x, h.x - h.f * (1.1 + i * 1.0), 0.06); d.f = h.f; d.run = Math.abs(d.x - (d.lx ?? d.x)) * 60; d.lx = d.x; d.phase += d.run / 60 * 2.4; d.hp = d.maxHp * p.hp; (p.cls === 'fighter' ? drawFighter : p.cls === 'mage' ? drawMage : drawArcher)(d); });
-  h.hp = h.maxHp * J.hp; (h.cls === 'fighter' ? drawFighter : h.cls === 'mage' ? drawMage : drawArcher)(h);
-  // HUD: health, things, the road ahead
+  const z = Math.min(W, H) / 20;   // pixels per metre
+  J.cx = J.cx == null ? J.x : lerp(J.cx, J.x, 0.12); J.cy = J.cy == null ? J.y : lerp(J.cy, J.y, 0.12);
+  const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 3, vh = H / z / 2 + 3;
+  const vis = (x, y, m = 0) => Math.abs(x - J.cx) < vw + m && Math.abs(y - J.cy) < vh + m;
+  ctx.fillStyle = '#26331d'; ctx.fillRect(0, 0, W, H);
+  // ground: patchy grass, darker towards the Warlord
+  const t0x = Math.floor((J.cx - vw) / 6), t1x = Math.ceil((J.cx + vw) / 6), t0y = Math.floor((J.cy - vh) / 6), t1y = Math.ceil((J.cy + vh) / 6);
+  for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) { const r = hash(tx * 7.3 + ty * 13.1), r2 = hash(tx * 3.7 + ty * 5.9), dark = clamp((tx * 6) / MAP_W - (ty * 6) / MAP_H, -1, 1);
+    ctx.fillStyle = `rgba(${55 + r * 30 - dark * 15 | 0},${78 + r * 28 - dark * 22 | 0},${38 + r * 12 | 0},.35)`; ctx.beginPath(); ctx.arc(X(tx * 6 + r2 * 6), Y(ty * 6 + r * 6), (3.5 + r2 * 3) * z, 0, 7); ctx.fill();
+    if (r < 0.6) { ctx.strokeStyle = 'rgba(120,160,80,.35)'; ctx.lineWidth = 1.5; for (let k = 0; k < 4; k++) { const gx = X(tx * 6 + hash(r + k) * 6), gy = Y(ty * 6 + hash(r * 3 + k) * 6); ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 5); ctx.stroke(); } } }
+  ctx.fillStyle = '#0b0a14'; if (X(0) > 0) ctx.fillRect(0, 0, X(0), H); if (X(MAP_W) < W) ctx.fillRect(X(MAP_W), 0, W, H); if (Y(0) > 0) ctx.fillRect(0, 0, W, Y(0)); if (Y(MAP_H) < H) ctx.fillRect(0, Y(MAP_H), W, H);   // edge of the world
+  for (const L of J.lakes) { if (!vis(L.x, L.y, L.r)) continue; ctx.fillStyle = '#2a5a8a'; ctx.beginPath(); ctx.arc(X(L.x), Y(L.y), L.r * z, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(160,210,255,.5)'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,230,255,.25)'; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = now * 0.3 + k * 2.1; ctx.beginPath(); ctx.arc(X(L.x + Math.cos(a) * L.r * 0.4), Y(L.y + Math.sin(a) * L.r * 0.4), L.r * 0.25 * z, 3.6, 5.8); ctx.stroke(); } }
+  for (const R of J.rocks) { if (!vis(R.x, R.y, R.r)) continue; ctx.fillStyle = '#6b665e'; ctx.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, rr = R.r * (0.85 + 0.25 * hash(R.s + k)); ctx.lineTo(X(R.x + Math.cos(a) * rr), Y(R.y + Math.sin(a) * rr)); } ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8f897f'; ctx.beginPath(); ctx.arc(X(R.x - R.r * 0.25), Y(R.y - R.r * 0.25), R.r * 0.45 * z, 0, 7); ctx.fill(); }
+  // things on the map (drawn only where the fog has cleared)
+  const label = (t, x, y, c) => { ctx.fillStyle = c; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(t, X(x), Y(y)); };
+  for (const o of J.objs) { if (o.gone || !vis(o.x, o.y, 4) || !seen(o.x, o.y)) continue;
+    if (o.t === 'item') { const b = 0.15 * Math.sin(now * 4 + o.x); ctx.save(); ctx.shadowColor = MAT_COL[o.mat]; ctx.shadowBlur = 14; ctx.fillStyle = MAT_COL[o.mat]; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), 0.16 * z, 0, 7); ctx.fill(); ctx.restore(); ctx.font = (0.55 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText(MATS[o.mat], X(o.x), Y(o.y - 0.35 + b)); }
+    if (o.t === 'book') { ctx.font = (0.7 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('📕', X(o.x), Y(o.y + 0.25 + 0.1 * Math.sin(now * 3))); }
+    if (o.t === 'fire') { ctx.save(); ctx.shadowColor = '#ff8a3d'; ctx.shadowBlur = 30; ctx.fillStyle = o.used ? '#a0582a' : '#ff8a3d'; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), (0.35 + 0.06 * Math.sin(now * 13)) * z, 0, 7); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = '#5a4630'; ctx.lineWidth = 0.12 * z; for (let k = 0; k < 3; k++) { const a = k * 2.1; ctx.beginPath(); ctx.moveTo(X(o.x + Math.cos(a) * 0.55), Y(o.y + Math.sin(a) * 0.55)); ctx.lineTo(X(o.x - Math.cos(a) * 0.2), Y(o.y - Math.sin(a) * 0.2)); ctx.stroke(); }
+      label('CAMPFIRE', o.x, o.y - 1, 'rgba(255,210,122,.85)'); }
+    if (o.t === 'friend') { drawTop(X(o.x), Y(o.y), now * 0.6 + o.x, o.cls, CLS_COL[o.cls], 0, 0, z); label('? ' + o.cls, o.x, o.y - 0.9, '#7ad7ff'); }
+    if (o.t === 'camp') { const boss = o.tier === 'boss', n = boss ? 5 : GROUPS[o.tier].length;
+      if (boss) { ctx.strokeStyle = o.done ? '#777' : '#4a3a2a'; ctx.lineWidth = 0.4 * z; ctx.strokeRect(X(o.x - 4), Y(o.y - 4), 8 * z, 8 * z); }
+      ctx.fillStyle = o.done ? '#555' : '#ff8a3d'; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), 0.3 * z, 0, 7); ctx.fill();
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, tx = o.x + Math.cos(a) * 2, ty = o.y + Math.sin(a) * 2; ctx.fillStyle = o.done ? '#5a5a5a' : '#8a3a30'; ctx.beginPath(); ctx.moveTo(X(tx), Y(ty - 0.8)); ctx.lineTo(X(tx + 0.8), Y(ty + 0.6)); ctx.lineTo(X(tx - 0.8), Y(ty + 0.6)); ctx.fill(); }
+      if (!o.done) for (let k = 0; k < n; k++) { const a = k / n * 6.283 + now * 0.2, ex = o.x + Math.cos(a) * 1.1, ey = o.y + Math.sin(a) * 1.1; const cl = (boss ? GROUPS.boss : GROUPS[o.tier])[k][0]; drawTop(X(ex), Y(ey), a + Math.PI, cl, '#ff6b5a', 0, 0, z * 0.8); }
+      label(o.done ? 'BEATEN' : boss ? "☠ WARLORD'S FORT" : 'ENEMY CAMP ' + '★'.repeat(o.tier), o.x, o.y - 3, o.done ? '#a79fbd' : '#ff9a5a'); } }
+  // trees over the ground, then your party and you
+  for (const t of J.trees) { if (!vis(t.x, t.y, 2)) continue; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(X(t.x + 0.3), Y(t.y + 0.3), t.r * z, 0, 7); ctx.fill(); ctx.fillStyle = '#2f5a2a'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y), t.r * z, 0, 7); ctx.fill(); ctx.fillStyle = '#3f7a38'; ctx.beginPath(); ctx.arc(X(t.x - t.r * 0.25), Y(t.y - t.r * 0.25), t.r * 0.55 * z, 0, 7); ctx.fill(); }
+  J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 14)] || { x: J.x - 1 - i, y: J.y }, nx = tr[Math.min(tr.length - 1, (i + 1) * 14 - 4)] || q;
+    drawTop(X(q.x), Y(q.y), Math.atan2(nx.y - q.y, nx.x - q.x) || J.dir, p.cls, '#9fd0ff', J.hero.phase + i, J.hero.run, z * 0.9);
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(q.x) - 14, Y(q.y) - 0.6 * z - 6, 28, 4); ctx.fillStyle = '#7ab8ff'; ctx.fillRect(X(q.x) - 14, Y(q.y) - 0.6 * z - 6, 28 * p.hp, 4); });
+  drawTop(X(J.x), Y(J.y), J.dir, J.cls, '#ffd27a', J.hero.phase, J.hero.run, z);
+  // fog of war: soft-edged
+  const fc = fogCanvas(); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fc, X(-FOG), Y(-FOG), (FW + 2) * FOG * z, (FH + 2) * FOG * z); ctx.restore();
+  // HUD: health, things, message
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 62, 220, 10); ctx.fillStyle = '#7ab8ff'; ctx.fillRect(16, 62, 220 * J.hp, 10); ctx.fillStyle = '#f6eedf'; ctx.font = '800 12px system-ui'; ctx.fillText('HEALTH  · potions ' + J.potions + (J.party.length ? '  · friends: ' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(', ') : ''), 244, 72);
   ctx.font = '700 15px system-ui'; ctx.fillText(Object.keys(MATS).map(k => MATS[k] + ' ' + J.mats[k]).join('   '), 16, 98);
-  const bx = 16, bw = W - 32, by = 18; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx, by, bw * 0.62, 8);
-  for (const o of J.objs) { if (o.gone || o.t === 'item') continue; ctx.fillStyle = o.t === 'camp' ? (o.done ? '#777' : '#ff6b5a') : o.t === 'fire' ? '#ff8a3d' : o.t === 'friend' ? '#7ad7ff' : '#c9a8ff'; ctx.fillRect(bx + bw * 0.62 * o.x / J.len - 2, by - 3, 4, 14); }
-  ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(bx + bw * 0.62 * J.x / J.len, by + 4, 6, 0, 7); ctx.fill();
-  if (J.msg && now - J.msgT < 5) { ctx.font = '800 20px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.24); }
-  ctx.fillStyle = 'rgba(246,238,223,.5)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 JOURNEY — ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins, W / 2, H - 18);
-  if (PLAY) drawMovePad();
+  if (J.msg && now - J.msgT < 5) { ctx.font = '800 20px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,.45)'; const tw = ctx.measureText(J.msg).width; ctx.fillRect(W / 2 - tw / 2 - 12, H * 0.2 - 24, tw + 24, 34); ctx.fillStyle = '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.2); }
+  // the little map (bottom right): only what you've uncovered
+  const mw = Math.min(240, W * 0.26), mh = mw * MAP_H / MAP_W, mx = W - mw - 14, my = H - mh - 14, k = mw / MAP_W;
+  ctx.fillStyle = 'rgba(8,8,16,.85)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8); ctx.fillStyle = '#3a4a2c'; ctx.fillRect(mx, my, mw, mh);
+  for (const L of J.lakes) { ctx.fillStyle = '#3a6a9a'; ctx.beginPath(); ctx.arc(mx + L.x * k, my + L.y * k, L.r * k, 0, 7); ctx.fill(); }
+  for (const R of J.rocks) { ctx.fillStyle = '#6b665e'; ctx.beginPath(); ctx.arc(mx + R.x * k, my + R.y * k, R.r * k, 0, 7); ctx.fill(); }
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(fc, mx - FOG * k, my - FOG * k, (FW + 2) * FOG * k, (FH + 2) * FOG * k); ctx.restore();
+  for (const o of J.objs) { if (o.gone || o.t === 'item' || !seen(o.x, o.y)) continue; ctx.fillStyle = o.t === 'camp' ? (o.done ? '#777' : '#ff6b5a') : o.t === 'fire' ? '#ff8a3d' : o.t === 'friend' ? '#7ad7ff' : '#c9a8ff'; ctx.beginPath(); ctx.arc(mx + o.x * k, my + o.y * k, o.tier === 'boss' ? 5 : 3, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(mx + J.x * k, my + J.y * k, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(246,238,223,.5)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins + ' · map ' + Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100) + '% explored', W / 2, H - 18);
+  if (PLAY) { const M = padRects().mv; ctx.fillStyle = 'rgba(110,190,255,.13)'; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R + 3, 0, 7); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.font = '800 15px system-ui'; ctx.fillStyle = 'rgba(140,200,255,.8)'; ctx.fillText('MOVE', M.cx, M.cy - M.R * 0.55); ctx.font = '700 10px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.fillText('SLIDE ANY WAY', M.cx, M.cy + M.R * 0.6);
+    for (const T of touches.values()) if (T.zone === 'move') { const dx = T.x - T.x0, dy = T.y - T.y0, d = Math.hypot(dx, dy), s = d > 60 ? 60 / d : 1; ctx.fillStyle = 'rgba(255,210,122,.5)'; ctx.beginPath(); ctx.arc(T.x0 + dx * s, T.y0 + dy * s, 18, 0, 7); ctx.fill(); } }
 }
-const BUILD = 'build 8';   // shown bottom-left so a stale (cached) copy is easy to spot
+const BUILD = 'build 9';   // shown bottom-left so a stale (cached) copy is easy to spot
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 window.addEventListener('error', ev => showErr(ev.error || ev.message));
 const SPEEDS = [{ k: 1, t: '⏩ Normal speed' }, { k: 0.65, t: '🐢 Slow' }, { k: 0.45, t: '🐌 Very slow' }];
