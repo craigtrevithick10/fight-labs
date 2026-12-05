@@ -27,7 +27,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>Arm Lab 3D</b> — the camera is over your shoulder. You (blue) against the red man.</p>
   <p><b>🎯 / ⚔️ Live button</b> (top right). <b>Dummies</b> = the team test: you are the blue ARCHER at the back, your blue FIGHTER in front of you, then the red FIGHTER and the red ARCHER far back. They all stand still — practise your shots. You aim at the nearest red one; knock the fighter out and you move on to their archer. <b>Live</b> = red fighters come at you (computer for now).</p>
   <p><b>🏹 / ⚔️ button</b> (Live only) (top right) = play as the ARCHER or the FIGHTER. The red men are always fighters (computer for now — in the real game, another player).</p>
-  <p><b>Archer — right circle = the bow</b> (like Stick Duel): touch, <b>pull back</b> (drag down) and <b>let go</b>. <b>You aim it yourself</b> — no auto-aim. Pull further down = the arrow goes higher (for far men); a short pull = flat. Pull left or right to aim the other way. <b>Hold</b> = more power (the ring fills in about half a second; weak shots drop short). The dots show only the start of the flight — judge the rest. You still face the man you're focused on. Leg hits slow him down. A raised shield stops arrows.</p>
+  <p><b>Archer — right circle = the bow</b> (like Stick Duel): touch, <b>pull back</b> (drag down) and <b>let go</b>. <b>You aim it yourself.</b> <b>Tap the screen</b> to set your aim line (dots on the ground): tap a red man = aim at him, tap the ground = aim along that line, tap the sky = back to the nearest red man. The bow circle is a <b>side view of your bow arm</b>: pull <b>left</b> = more force (further), pull <b>down-left</b> = aim higher. The little archer in the circle shows your angle and pull. Leg hits slow him down. A raised shield stops arrows.</p>
   <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). <b>Fast flick sideways</b> = <b>roll</b> that way. Hold the <b>SHIELD</b> button (above it, to the left) to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
   <p><b>Tap a red man</b> on the screen to aim at him (red ring under him). Tap empty ground to go back to the nearest one (yellow ring).</p>
@@ -251,17 +251,16 @@ function checkHit(A, G) {
 // ── ARCHER: the bow pad (pull back + let go, like Stick Duel) and the arrows
 const BOW_TIP = new THREE.Vector3();
 function bowOrigin() { return W3(P, { f: 0.4, u: 1.45, s: -0.08 }); }
-function bowAim() {   // YOUR aim, no help: pull further down = aim higher, pull left/right = aim the other way (slingshot). Hold longer = more power.
-  const Pd = pad(), px = bow.x0 - touch.x, py = bow.y0 - touch.y, pullF = clamp(Math.hypot(px, py) / (Pd.R * 0.85), 0, 1);
-  const yawOff = clamp(px / Pd.R, -1, 1) * 0.3, speed = lerp(13, 40, bow.draw), o = bowOrigin(), fv = fwdOf(P), rv = rightOf(P);
+function bowAim() {   // side-on bow: pull LEFT = more force (further), pull DOWN-left = the arrow goes higher. Left/right in the world comes from your aim line.
+  const Pd = pad(), back = bow.x0 - touch.x, down = touch.y - bow.y0, pullF = clamp(Math.hypot(back, down) / (Pd.R * 0.85), 0, 1), ok = back > Pd.R * 0.08;
+  const yawOff = 0, el = ok ? clamp(Math.atan2(down, back), -0.25, 1.15) : 0, speed = lerp(6, 25, bow.draw), o = bowOrigin(), fv = fwdOf(P), rv = rightOf(P);
   const hdir = fv.clone().multiplyScalar(Math.cos(yawOff)).addScaledVector(rv, Math.sin(yawOff)).normalize();
-  const el = lerp(-0.05, 0.5, clamp((-py / Pd.R - 0.25) / 0.6, 0, 1));   // short pull = flat (slightly down), long pull = high lob (~29°)
-  return { pullF, dir: hdir.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
+  return { pullF, ok, el, dir: hdir.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
 }
 function makeArrowMesh() { const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), new THREE.MeshStandardMaterial({ color: '#d8c49a' })), tp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.6 })), fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004), new THREE.MeshBasicMaterial({ color: '#7ab8ff' }));
   tp.position.y = 0.42; fl.position.y = -0.32; g.add(sh, tp, fl); g.traverse(m => m.castShadow = true); scene.add(g); return g; }
 function shoot() {
-  const a = bowAim(); if (a.pullF < 0.15 || bow.draw < 0.12) return false;   // barely pulled = no shot
+  const a = bowAim(); if (!a.ok || a.pullF < 0.12 || bow.draw < 0.1) return false;   // barely pulled (or pushed the wrong way) = no shot
   const ar = { p: a.o.clone(), v: a.dir.clone().multiplyScalar(a.speed), stuck: false, t: 0, mesh: makeArrowMesh() }; arrows.push(ar);
   bow.cd = 0.35; lastMove = { txt: 'SHOT  ' + Math.round(bow.draw * 100) + '%', at: performance.now() }; LOG.push('shot ' + Math.round(bow.draw * 100)); return true;
 }
@@ -279,7 +278,7 @@ function arrowStep(dt) {
       if (G.sh > 0.4 && ptSeg(sc, prev, a.p) < 0.3) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; spark(sc, '#ffd27a', 8); pop('BLOCKED', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02; break; }
       const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z); let part = null;
       if (ptSeg(head, prev, a.p) < 0.16) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14) part = 'legs';
-      if (part) { const spd = a.v.length(), dmg = Math.round(clamp(spd * 0.8, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1));
+      if (part) { const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1));
         a.stuck = true; a.t = 1.0; a.host = G; const hp = a.p.clone(); a.off = { f: 0.05, u: hp.y - G.bob, s: 0 };
         if (part === 'legs') { G.slowT = 1.8; pop('SLOWED', V(G.x, 0.6, G.z), '#7ad7ff'); }
         hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize()); break; }
@@ -345,7 +344,7 @@ function playerStep(dt) {
   bodyStep(F, fw, st, jmp && !F.ko, (!!u.duck || F.rollT > 0) && !F.ko, !F.archer && !!(stouch || keys.shift || keys.q) && !F.ko, dt);
   if (F.archer) {   // the bow: the draw builds up while you hold the pull (a full draw takes ~0.45 s)
     bow.cd = Math.max(0, bow.cd - dt); F.blade = null; F.tipSpd = 0; F.trail = [];
-    if (bow.drawing && touch && !F.ko) { const a = bowAim(); bow.draw = Math.min(1, bow.draw + dt * 1.6); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
+    if (bow.drawing && touch && !F.ko) { const a = bowAim(); bow.draw += (a.pullF - bow.draw) * Math.min(1, dt * 14); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
   } else armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
 }
 // Craig's rule: auto-focus always goes to the NEAREST enemy (a 0.5 m margin keeps it from flicking between two at nearly the same distance)
@@ -353,7 +352,7 @@ function nearestFoe(F, foes) { let best = null, bd = 1e9; for (const o of foes) 
 const foesOf = F => F === P || ALLIES.includes(F) ? FOES : [P, ...ALLIES];
 function update(dt) {
   restT -= dt; if (attacker && (attacker.ko || (attacker.st !== 'attack' && attacker.st !== 'closein'))) attacker = null;
-  for (const F of [P, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = F === P && P.lock && !P.lock.ko ? P.lock : nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
+  for (const F of [P, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = F === P && P.lock && !P.lock.ko ? P.lock : nearestFoe(F, foesOf(F)) || F.focus; if (F === P && P.aimPt) { if (Math.hypot(P.aimPt.x - P.x, P.aimPt.z - P.z) < 1.2) P.aimPt = null; else { P.yaw = Math.atan2(P.aimPt.x - P.x, P.aimPt.z - P.z); continue; } } if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
   playerStep(dt); for (const F of [...ALLIES, ...FOES]) aiStep(F, dt);
   const all = [P, ...ALLIES, ...FOES].filter(F => !F.ko);   // nobody walks through anybody (but you can jump over)
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const A = all[i], B = all[j], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz) || 1e-3;
@@ -366,9 +365,9 @@ function update(dt) {
   for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1);
   // the camera: behind your right shoulder, looking past you at him
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
-  const Fz = P.focus || FOES[0], dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder (not when he's right on you)   // drawing the bow: the camera moves in over your shoulder
+  const Fz = P.aimPt || P.focus || FOES[0], dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder (not when he's right on you)   // drawing the bow: the camera moves in over your shoulder
   camera.fov = (W < H ? 70 : 55) - dz * 6; camera.updateProjectionMatrix();
-  const Fo = P.focus || FOES[0], look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);   // the camera looks at the one you're focused on
+  const Fo = P.aimPt || P.focus || FOES[0], look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);   // the camera looks at the one you're focused on
   const kc = 1 - Math.exp(-6 * dt); camPos.lerp(want, kc); camLook.lerp(look, kc);
 }
 
@@ -429,12 +428,16 @@ function poseRig(F, R) {
 }
 
 // ── HUD (2D, drawn over the 3D)
-function tapTarget(x, y) {   // tap a red man to lock onto him; tap empty ground to go back to auto (nearest)
+function tapTarget(x, y) {   // tap a red man = aim at him; tap the ground = aim along the line to that spot; tap the sky = back to auto (nearest)
   let best = null, bd = 1e9;
   for (const o of FOES) { if (o.ko) continue; const a = scr(V(o.x, 0.1, o.z)), b = scr(W3(o, HEAD)); if (!a.ok || !b.ok) continue;
     const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
     const reach = Math.max(45, Math.hypot(vx, vy) * 0.6); if (d < reach && d < bd) { bd = d; best = o; } }
-  P.lock = best; if (best) pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9); else lastMove = { txt: 'AUTO TARGET (nearest)', at: performance.now() }; LOG.push('lock ' + (best ? best.name : 'auto'));
+  P.lock = best; P.aimPt = null;
+  if (best) { pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9); LOG.push('lock ' + best.name); return; }
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot
+  const g = ray.ray.intersectPlane(new THREE.Plane(UPY, 0), V(0, 0, 0));
+  if (g && Math.hypot(g.x - P.x, g.z - P.z) > 1.5 && Math.hypot(g.x - P.x, g.z - P.z) < 60) { P.aimPt = g; LOG.push('aim line'); } else { lastMove = { txt: 'AUTO (nearest)', at: performance.now() }; LOG.push('lock auto'); }
 }
 function scr(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, ok: p.z < 1 }; }
 function hpBar(x, y, w, F, col, name, right) {
@@ -456,19 +459,32 @@ function drawHUD() {
   if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
     hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
   if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(P.ko ? (FOES.length > 1 ? 'THEY GOT YOU' : 'HE GOT YOU') : 'YOU WIN!', W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText('next round…', W / 2, H * 0.18 + 26); }
+  if (P.archer && !P.ko) {   // ── your aim line on the ground: from you, the way you're facing
+    const fv = fwdOf(P), L = P.aimPt ? Math.hypot(P.aimPt.x - P.x, P.aimPt.z - P.z) : 30; hx.fillStyle = 'rgba(255,230,160,.75)';
+    for (let d = 1.2; d < Math.min(L, 34); d += 0.8) { const q = scr(V(P.x + fv.x * d, 0.03, P.z + fv.z * d)); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, clamp(5 - d * 0.12, 1.5, 4), 0, 7); hx.fill(); } }
+    if (P.aimPt) { const q = scr(V(P.aimPt.x, 0.03, P.aimPt.z)); if (q.ok) { hx.strokeStyle = 'rgba(255,230,160,.9)'; hx.lineWidth = 2; hx.beginPath(); hx.arc(q.x, q.y, 9, 0, 7); hx.stroke(); } } }
   if (P.archer) {   // ── the bow pad
     const Pd = pad(); hx.textAlign = 'center';
     hx.fillStyle = 'rgba(150,220,140,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(160,230,150,.6)'; hx.lineWidth = 4; hx.stroke();
-    hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(170,235,160,.9)'; hx.fillText('BOW — TOUCH, PULL BACK, LET GO', Pd.cx, Pd.cy - Pd.R - 10);
-    hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(210,240,200,.6)'; hx.fillText('pull further ↓ = higher · ← → = aim the other way · hold = power', Pd.cx, Pd.cy + Pd.R * 0.86);
-    if (bow.drawing && touch) {
-      hx.strokeStyle = 'rgba(240,230,200,.8)'; hx.lineWidth = 4; hx.beginPath(); hx.moveTo(bow.x0, bow.y0); hx.lineTo(touch.x, touch.y); hx.stroke();
-      hx.fillStyle = 'rgba(255,255,255,.6)'; hx.beginPath(); hx.arc(bow.x0, bow.y0, 8, 0, 7); hx.fill();
-      hx.strokeStyle = bow.draw > 0.95 ? '#ffd27a' : 'rgba(170,235,160,.95)'; hx.lineWidth = 7; hx.beginPath(); hx.arc(touch.x, touch.y, 30, -Math.PI / 2, -Math.PI / 2 + bow.draw * Math.PI * 2); hx.stroke();
-      hx.font = '900 16px system-ui'; hx.fillStyle = '#fff'; hx.fillText(Math.round(bow.draw * 100) + '%', touch.x, touch.y - 40);
-      if (bow.aim) { const a = bow.aim, pp = a.o.clone(), vv = a.dir.clone().multiplyScalar(a.speed); hx.fillStyle = 'rgba(255,240,200,.85)';   // where it will fly
-        for (let i = 0; i < 9; i++) { vv.y -= 9.8 * 0.02; pp.addScaledVector(vv, 0.02); if (pp.y < 0) break; if (i < 2) continue; const q = scr(pp); if (q.ok) { hx.globalAlpha = 1 - i / 10; hx.beginPath(); hx.arc(q.x, q.y, 3, 0, 7); hx.fill(); } } hx.globalAlpha = 1; }
-    }
+    hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(170,235,160,.9)'; hx.fillText('BOW (side view) — PULL BACK ←, LET GO', Pd.cx, Pd.cy - Pd.R - 10);
+    hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(210,240,200,.6)'; hx.fillText('pull ← = more force · pull ↙ = higher', Pd.cx, Pd.cy + Pd.R * 0.86);
+    { const live = bow.drawing && touch && bow.aim && bow.aim.ok, el = live ? bow.aim.el : 0.15, dr = live ? bow.draw : 0, u = Pd.R;   // a side-on stick archer: shoulder, bow arm, bow, string, arrow
+      const S = { x: Pd.cx - u * 0.18, y: Pd.cy + u * 0.05 }, dx = Math.cos(el), dy = -Math.sin(el), B = { x: S.x + dx * u * 0.5, y: S.y + dy * u * 0.5 }, nx = -dy, ny = dx;
+      const T1 = { x: B.x - nx * u * 0.34 - dx * u * 0.06, y: B.y - ny * u * 0.34 - dy * u * 0.06 }, T2 = { x: B.x + nx * u * 0.34 - dx * u * 0.06, y: B.y + ny * u * 0.34 - dy * u * 0.06 };
+      const N = { x: B.x - dx * u * (0.1 + dr * 0.5), y: B.y - dy * u * (0.1 + dr * 0.5) };
+      hx.globalAlpha = live ? 1 : 0.45; hx.lineCap = 'round';
+      hx.strokeStyle = '#7ab8ff'; hx.lineWidth = 9; hx.beginPath(); hx.moveTo(S.x, S.y + u * 0.02); hx.lineTo(S.x - u * 0.04, S.y + u * 0.45); hx.stroke();   // body
+      hx.fillStyle = '#7ab8ff'; hx.beginPath(); hx.arc(S.x + u * 0.02, S.y - u * 0.13, u * 0.08, 0, 7); hx.fill();   // head
+      hx.lineWidth = 6; hx.beginPath(); hx.moveTo(S.x, S.y); hx.lineTo(B.x, B.y); hx.stroke();   // bow arm
+      hx.beginPath(); hx.moveTo(S.x, S.y); hx.lineTo((S.x + N.x) / 2 - nx * u * 0.06, (S.y + N.y) / 2 - ny * u * 0.06 + u * 0.05); hx.lineTo(N.x, N.y); hx.stroke();   // string arm
+      hx.strokeStyle = '#c08a4a'; hx.lineWidth = 6; hx.beginPath(); hx.moveTo(T1.x, T1.y); hx.quadraticCurveTo(B.x + dx * u * 0.16, B.y + dy * u * 0.16, T2.x, T2.y); hx.stroke();   // bow
+      hx.strokeStyle = 'rgba(245,240,225,.9)'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(T1.x, T1.y); hx.lineTo(N.x, N.y); hx.lineTo(T2.x, T2.y); hx.stroke();   // string
+      hx.strokeStyle = '#e8e0d0'; hx.lineWidth = 3; hx.beginPath(); hx.moveTo(N.x, N.y); hx.lineTo(B.x + dx * u * 0.2, B.y + dy * u * 0.2); hx.stroke();   // arrow
+      if (live) { hx.fillStyle = 'rgba(255,240,200,.9)'; const L = u * (0.12 + dr * 0.45);   // the launch line: angle = how high, length = how hard
+        for (let i = 1; i <= 6; i++) { const t = i / 6; hx.beginPath(); hx.arc(B.x + dx * (u * 0.2 + L * t), B.y + dy * (u * 0.2 + L * t), 2.5, 0, 7); hx.fill(); }
+        hx.font = '900 15px system-ui'; hx.fillStyle = dr > 0.95 ? '#ffd27a' : '#fff'; hx.fillText(Math.round(dr * 100) + '%  ·  ' + Math.round(el * 57.3) + '°', Pd.cx, Pd.cy - Pd.R * 0.62);
+        hx.fillStyle = 'rgba(255,255,255,.35)'; hx.beginPath(); hx.arc(touch.x, touch.y, 16, 0, 7); hx.fill(); }
+      hx.globalAlpha = 1; hx.lineCap = 'butt'; }
     if (lastMove && performance.now() - lastMove.at < 1000) { hx.globalAlpha = clamp(1.6 - (performance.now() - lastMove.at) / 650, 0, 1); hx.font = '900 20px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(lastMove.txt, Pd.cx, Pd.cy - Pd.R - 34); hx.globalAlpha = 1; }
   } else {
   // sword pad
