@@ -1022,7 +1022,7 @@ const COL = [['#7ab8ff', '#4f7bb0'], ['#ff6b5a', '#a8483e']];
 function down(c, col) { line({ x: c.x - 0.8, y: 0.1 }, { x: c.x + 0.8, y: 0.1 }, 0.16 * S, col); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(c.x + 0.95 * c.f), SY(0.12), 0.12 * S, 0, 7); ctx.fill(); }
 function webbed(c) { if (c.slowT <= 0) return; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; for (let i = 0; i < 6; i++) { const a = i * 1.05 + now * 0.3; ctx.beginPath(); ctx.moveTo(SX(c.x + Math.cos(a) * 0.45), SY(c.y + 0.5 + Math.sin(a) * 0.45)); ctx.lineTo(SX(c.x - Math.cos(a) * 0.45), SY(c.y + 0.5 - Math.sin(a) * 0.45)); ctx.stroke(); } }
 const wounds = c => [c.legW && 'LIMP', c.noShield && 'NO SHIELD', c.weak && 'HURT'].filter(Boolean).join(' · ');
-function tagBar(c, col) {
+function tagBar(c, col) { if (MAPDRAW) return;
   const bx = SX(c.x), by = SY(c.y + 2.2);
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx - 24, by, 48, 6); ctx.fillStyle = col; ctx.fillRect(bx - 24, by, 48 * clamp(c.hp / c.maxHp, 0, 1), 6);
   if (c.cls === 'fighter' && (c.guard ?? 1) < 0.995 && !c.noShield) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx - 24, by + 8, 48, 4); ctx.fillStyle = c.guard < 0.35 ? '#ff9a5a' : '#d2aa64'; ctx.fillRect(bx - 24, by + 8, 48 * clamp(c.guard, 0, 1), 4); }
@@ -1622,7 +1622,8 @@ function newJourney(cls) {
   const J0 = { map: 1, cls, x: sx, y: sy, dir: -0.6, hp: 1, party: cls === 'fighter' ? [] : [{ cls: 'fighter', hp: 1 }],   // an archer or mage starts with a fighter friend to hold the line
     mats: { wood: 1, feather: 1, herb: 2, stone: 0, iron: 0, crystal: 0 }, gear: { sword: 0, shield: 0, hp: 0 },
     arrows: { web: 1, heavy: 1, volley: 0, tornado: 0 }, spells: { wall: 1, ice: 0, fire: 0, blink: 0, lightning: 0 }, learned: ['wall'], potions: 1,
-    lakes, rocks, trees, objs, fog: new Array(FW * FH).fill(0), lastFire: { x: sx - 3, y: sy + 3 }, inFight: null, msg: 'Explore the map. The Warlord\'s fort is somewhere far away…', msgT: 0, wins: 0 };
+    lakes, rocks, trees, objs, patrols: [], fog: new Array(FW * FH).fill(0), lastFire: { x: sx - 3, y: sy + 3 }, inFight: null, msg: 'Explore the map. The Warlord\'s fort is somewhere far away…', msgT: 0, wins: 0 };
+  addPatrols(J0, 7, J0.x, J0.y); J0.roads = makeRoads(J0);
   return J0;
 }
 function matAt(W0, x, y, u) {
@@ -1633,8 +1634,8 @@ function matAt(W0, x, y, u) {
 }
 function zoneMat(u) {
   u = clamp(u, 0, 1); const pool = u < 0.3 ? ['wood', 'feather', 'herb', 'stone'] : u < 0.6 ? ['wood', 'feather', 'herb', 'stone', 'iron', 'iron'] : ['wood', 'feather', 'herb', 'stone', 'iron', 'crystal', 'crystal']; return pick(pool); }
-function saveJ() { try { localStorage.setItem('night_map_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' || k === 'hero' || k === 'atFire' || k === 'trail' || k === 'goal' || k === 'skip' ? undefined : v)); } catch (e) {} }
-function loadJ(cls) { try { const j = JSON.parse(localStorage.getItem('night_map_' + cls)); if (j && j.map && j.objs && j.fog) { j.inFight = null; return j; } } catch (e) {} return null; }
+function saveJ() { try { localStorage.setItem('night_map_' + J.cls, JSON.stringify(J, (k, v) => k === 'disp' || k === 'inFight' || k === 'hero' || k === 'atFire' || k === 'trail' || k === 'goal' || k === 'skip' || k === 'safeT' || k === 'ambushIn' ? undefined : v)); } catch (e) {} }
+function loadJ(cls) { try { const j = JSON.parse(localStorage.getItem('night_map_' + cls)); if (j && j.map && j.objs && j.fog) { j.inFight = null; if (!j.patrols) addPatrols(j, 7, j.x, j.y); if (!j.roads) j.roads = makeRoads(j); return j; } } catch (e) {} return null; }
 function jSay(m) { J.msg = m; J.msgT = now; }
 function journeyEnter(force) {
   const cls = force || (ROLE === 'watch' ? (J ? J.cls : 'fighter') : ROLE);
@@ -1685,7 +1686,60 @@ function updJourney(dt) {
     if (o.t === 'fire') { if (d < 1.8 && J.atFire !== o) { J.atFire = o; J.lastFire = { x: o.x, y: o.y }; if (PLAY) openCraft(o); else if (!o.used) { o.used = true; J.hp = 1; J.party.forEach(p => p.hp = 1); } saveJ(); } if (d > 3.5 && J.atFire === o) J.atFire = null; }
     if (o.t === 'camp' && !o.done && d < 3) { startFight(o); return; }
   }
+  if (J.patrols && updPatrols(dt)) return;
   if (J.complete && !J.shownEnd) { J.shownEnd = true; jSay('🏆 JOURNEY COMPLETE — the land is free. (↺ = new journey)'); }
+}
+// ── ENCOUNTERS (Craig 2026-12-05): camps you see and choose to attack, patrols that roam (sneak up on them, or they spot you and give chase),
+//    and random ambushes on the road — bandits jump out and you're surrounded. Campfires are safe ground.
+const PATROL = { 1: [['fighter', 0], ['fighter', 0]], 2: [['fighter', 1], ['fighter', 0]], 3: [['fighter', 1], ['fighter', 0], ['archer', 0]],
+  4: [['fighter', 1], ['fighter', 1], ['archer', 1]], 5: [['fighter', 1], ['fighter', 1], ['mage', 1]] };
+const AMBUSH = { 1: [['fighter', 0], ['fighter', 0]], 2: [['fighter', 0], ['fighter', 0], ['fighter', 0]], 3: [['fighter', 1], ['fighter', 0], ['fighter', 0]],
+  4: [['fighter', 1], ['fighter', 1], ['fighter', 0], ['archer', 1]], 5: [['fighter', 1], ['fighter', 1], ['fighter', 1], ['archer', 1]] };
+const okAt = (W0, x, y) => x > 2 && y > 2 && x < MAP_W - 2 && y < MAP_H - 2 && !blockedIn(W0.lakes, W0.rocks, x, y, 0.6);
+function tierAt(W0, x, y) { const b = W0.objs.find(o => o.tier === 'boss'), u = clamp(1 - Math.hypot(x - b.x, y - b.y) / Math.hypot(b.x - 12, b.y - (MAP_H - 12)), 0, 1); return clamp(1 + Math.floor(u * 5.2), 1, 5); }
+const nearFire = (W0, x, y, r) => W0.objs.some(o => o.t === 'fire' && Math.hypot(o.x - x, o.y - y) < r);
+function addPatrols(W0, n, awayX, awayY) {
+  W0.patrols = W0.patrols || [];
+  for (let k = 0, made = 0; k < 400 && made < n; k++) { const x = 6 + Math.random() * (MAP_W - 12), y = 6 + Math.random() * (MAP_H - 12);
+    if (!okAt(W0, x, y) || nearFire(W0, x, y, 12) || Math.hypot(x - awayX, y - awayY) < 30 || Math.hypot(x - 12, y - (MAP_H - 12)) < 22) continue;
+    W0.patrols.push({ x, y, tx: x, ty: y, tier: tierAt(W0, x, y), alert: 0, f: 1, wait: Math.random() * 3 }); made++; }
+}
+function makeRoads(W0) {   // dirt tracks: start → each campfire (nearest first) → the Warlord's fort
+  const nodes = [W0.objs.find(o => o.t === 'fire'), ...W0.objs.filter(o => o.t === 'fire').slice(1).sort((a, b) => Math.hypot(a.x - 12, a.y - MAP_H + 12) - Math.hypot(b.x - 12, b.y - MAP_H + 12)), W0.objs.find(o => o.tier === 'boss')];
+  const roads = [];
+  for (let i = 1; i < nodes.length; i++) { const a = nodes[i], prev = nodes.slice(0, i).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
+    const L = Math.hypot(a.x - prev.x, a.y - prev.y), n = Math.max(2, Math.round(L / 4)), pts = [], nx = -(a.y - prev.y) / L, ny = (a.x - prev.x) / L, bend = (Math.random() - 0.5) * L * 0.25;
+    for (let k = 0; k <= n; k++) { const t = k / n, w = Math.sin(t * Math.PI) * bend + (k && k < n ? (Math.random() - 0.5) * 1.2 : 0); pts.push({ x: lerp(prev.x, a.x, t) + nx * w, y: lerp(prev.y, a.y, t) + ny * w }); }
+    roads.push(pts); }
+  return roads;
+}
+function updPatrols(dt) {   // returns true if a fight started
+  const hidden = inTrees(J.x, J.y), safe = nearFire(J, J.x, J.y, 7) || now < (J.safeT || 0);
+  for (const p of J.patrols) {
+    const dx = J.x - p.x, dy = J.y - p.y, d = Math.hypot(dx, dy), sight = dx * p.f < -0.3 ? 1.0 : hidden ? 3.5 : 7.5;   // they only see what's in front of them: creep up from behind
+    if (!p.alert && d < sight && !safe) { p.alert = 1; if (d > 2.2) jSay('⚠ A patrol has seen you!  Run — or fight.'); sfx('parry', p.x); }
+    if (p.alert && (d > 16 || safe)) { p.alert = 0; if (safe && d < 16) jSay('They won\'t follow you to the fire.'); }
+    let tx = p.tx, ty = p.ty, sp = 1.4;
+    if (p.alert) { tx = J.x; ty = J.y; sp = 4.1; }
+    else { p.wait -= dt; if (p.wait < 0 && Math.hypot(p.tx - p.x, p.ty - p.y) < 1) { for (let k = 0; k < 20; k++) { const nx = p.x + (Math.random() - 0.5) * 40, ny = p.y + (Math.random() - 0.5) * 40; if (okAt(J, nx, ny) && !nearFire(J, nx, ny, 10)) { p.tx = nx; p.ty = ny; break; } } p.wait = 2 + Math.random() * 5; } }
+    const ex = tx - p.x, ey = ty - p.y, el = Math.hypot(ex, ey); p.run = 0;
+    if (el > 0.5 && p.wait < 0 || p.alert) { let ux = ex / (el || 1), uy = ey / (el || 1);
+      if (!walkable(p.x + ux * 1.2, p.y + uy * 1.2)) { const a = Math.atan2(uy, ux); for (const off of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (walkable(p.x + Math.cos(a + off) * 1.2, p.y + Math.sin(a + off) * 1.2)) { ux = Math.cos(a + off); uy = Math.sin(a + off); break; } }
+      const nx = p.x + ux * sp * dt, ny = p.y + uy * sp * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = sp; } else p.tx = p.x, p.ty = p.y;
+      if (Math.abs(ux) > 0.2) p.f = Math.sign(ux); }
+    if (!p.alert && p.run === 0 && Math.random() < dt * 0.22) p.f = -p.f;   // standing about: they look round now and then
+    p.phase = (p.phase || 0) + p.run * dt * 2.4;
+    if (d < 1.5 && !safe) {   // contact: you walked into them (they hadn't seen you = you strike first) or they ran you down
+      J.patrols = J.patrols.filter(q => q !== p);
+      startFight({ kind: 'patrol', tier: p.tier, group: PATROL[p.tier], unaware: !p.alert, ref: p }); return true;
+    }
+  }
+  J.patrolT = (J.patrolT ?? 40) - dt; if (J.patrolT <= 0) { J.patrolT = 45; if (J.patrols.length < 7) addPatrols(J, 1, J.x, J.y); }   // the land fills up again slowly
+  // random ambush on the road: more likely in the woods, never by a fire
+  if (J.ambushIn > 0) { J.ambushIn -= dt; if (J.ambushIn <= 0) { const t = tierAt(J, J.x, J.y); startFight({ kind: 'ambush', tier: t, group: AMBUSH[t] }); return true; } return false; }
+  const moving = J.hero.run > 0.5; J.ambT = (J.ambT ?? 35 + Math.random() * 30) - dt * (moving ? (hidden ? 2.2 : 1) : 0.15);
+  if (J.ambT <= 0 && !safe) { J.ambT = 40 + Math.random() * 45; J.ambushIn = 0.9; jSay('‼ AMBUSH!'); sfx('clang', J.x); shake = Math.max(shake, 0.3); }
+  return false;
 }
 function bookFound() {
   if (J.cls === 'mage') { const nxt = ['ice', 'fire', 'blink', 'lightning'].find(k => !J.learned.includes(k)); if (nxt) { J.learned.push(nxt); J.spells[nxt] += 1; return jSay('📕 SPELL BOOK! You learn ' + SPELLS[nxt].name + ' (' + SPELLS[nxt].shape + ') — craft more at campfires'); } J.spells.lightning++; return jSay('📕 An old book: +1 lightning'); }
@@ -1693,19 +1747,23 @@ function bookFound() {
   J.gear.hp++; jSay('📕 An old fighting scroll: +15% health for good');
 }
 function startFight(o) {
-  const G = GROUPS[o.tier]; J.inFight = o; $('craft').style.display = 'none';
+  const G = o.group || GROUPS[o.tier]; J.inFight = o; $('craft').style.display = 'none';
   const L = { ...LEVELS[2], dmg: LEVELS[2].dmg * (1 + 0.15 * J.gear.sword), hp: LEVELS[2].hp * (1 + 0.15 * J.gear.hp) };
   const ranged = J.cls !== 'fighter', hero = mk(J.cls, 0, ranged ? 4 : 9, L, J.cls); hero.hero = true; hero.hp = Math.max(1, Math.round(hero.maxHp * J.hp)); hero.shieldK = 1 + 0.35 * J.gear.shield; hero.kit = new Set(Object.keys(TIER));
   if (J.cls === 'archer') hero.arrows = { plain: 99, ...J.arrows };
   if (J.cls === 'mage') { hero.spells = { bolt: 99, wave: 99 }; for (const k of J.learned) hero.spells[k] = J.spells[k]; }
   chars = [hero];
   J.party.forEach((p, i) => { const c = mk(p.cls, 0, ranged && p.cls === 'fighter' ? 8 + i * 0.8 : 7 - i * 1.6, LEVELS[1], p.cls); c.friendIdx = i; c.hp = Math.max(1, Math.round(c.maxHp * p.hp)); if (p.cls === 'archer') c.arrows = { plain: 99, web: 2, heavy: 1 }; chars.push(c); });
-  let fi = 0, ai = 0; const sneak = ranged || Math.random() < 0.35;   // sometimes you catch them sitting round their fire: the first shot is yours
+  let fi = 0, ai = 0; const sneak = o.kind === 'ambush' ? false : o.kind === 'patrol' ? !!o.unaware : (ranged || Math.random() < 0.6);   // you chose to attack: often you catch them unaware — the first strike is yours
   for (const [cls, lv] of G) { const x = cls === 'fighter' ? (ranged ? 25 : 22) + fi++ * 1.7 : cls === 'archer' ? 34 + ai++ * 1.2 : 31.5, e = mk(cls, 1, x, LEVELS[lv]); if (sneak && o.tier !== 'boss') { e.unaware = true; e.wakeT = 6 + Math.random() * 4; } chars.push(e); }
+  if (o.kind === 'ambush') {   // surrounded: they come at you from both sides
+    const sh = 18 - hero.x; for (const c of chars) if (c.team === 0) c.x += sh; let i = 0;
+    for (const e of chars.filter(c => c.team === 1)) { const side = i % 2 ? -1 : 1, row = Math.floor(i / 2); e.x = 18 + side * (e.cls === 'fighter' ? 4 + row * 1.7 : 11); e.f = -side; e.unaware = false; i++; }
+  }
   for (const c of chars) c.player = PLAY && c === hero; ROLE_EFF = J.cls;
   hitStop = 0; slowMo = 0; sparks = []; shots = []; zones = []; fx = []; state = 'play'; tEnd = now; pCam = 0;
   stats = { moves: {}, arrows: {}, ducks: 0, jumps: 0, dodges: 0, shieldStops: 0, ff: 0, hits: 0, events: {}, bash: 0 };
-  say(hero, o.tier === 'boss' ? 'THE WARLORD\'S CAMP!' : sneak && o.tier !== 'boss' ? 'THEY HAVEN\'T SEEN YOU…' : 'AMBUSH!', sneak ? '#7ad7ff' : '#ff6b5a');
+  say(hero, o.tier === 'boss' ? "THE WARLORD'S FORT!" : o.kind === 'ambush' ? 'AMBUSH - SURROUNDED!' : sneak ? "THEY HAVEN'T SEEN YOU" : o.kind === 'patrol' ? 'THEY CAUGHT YOU!' : 'THEY SAW YOU COMING!', sneak ? '#7ad7ff' : '#ff6b5a');
 }
 function endFight() {
   const F = J.inFight, hero = chars.find(c => c.hero), won = state === 'win';
@@ -1713,11 +1771,13 @@ function endFight() {
   if (hero.cls === 'archer') for (const k in J.arrows) J.arrows[k] = hero.arrows[k] || 0;
   if (hero.cls === 'mage') for (const k of J.learned) J.spells[k] = hero.spells[k] || 0;
   if (won) {
-    F.done = true; J.wins++; const loot = {}, n = 2 + (F.tier === 'boss' ? 6 : F.tier);
+    F.done = true; J.wins++; const loot = {}, n = (F.kind ? 1 : 2) + (F.tier === 'boss' ? 6 : F.tier);
     for (let i = 0; i < n; i++) { const m = zoneMat(F.tier === 'boss' ? 1 : F.tier / 5); loot[m] = (loot[m] || 0) + 1; J.mats[m]++; }
     J.hp = hero.down ? 0.2 : hero.hp / hero.maxHp; if (F.tier === 'boss') J.complete = true;
-    jSay('WON! Their camp had: ' + Object.entries(loot).map(([k, v]) => MATS[k] + '×' + v).join('  '));
+    jSay((F.kind ? 'You beat them! They dropped: ' : 'WON! Their camp had: ') + Object.entries(loot).map(([k, v]) => MATS[k] + '×' + v).join('  '));
   } else { J.x = J.lastFire.x + 1.5; J.y = J.lastFire.y; J.hp = 1; J.party.forEach(p => p.hp = 1); for (const k in J.mats) J.mats[k] = Math.floor(J.mats[k] / 2); J.atFire = null; J.losses = (J.losses || 0) + 1; jSay('Beaten. You wake by the last campfire, healed — but half your things are gone.'); }
+  if (F.ref && !won) { F.ref.alert = 0; J.patrols.push(F.ref); }
+  J.safeT = now + 6; J.ambushIn = 0;
   J.inFight = null; chars = []; shots = []; zones = []; fx = []; state = 'play'; J.hero.x = J.x; saveJ();
 }
 const has = (need) => Object.entries(need).every(([k, v]) => (J.mats[k] || 0) >= v);
@@ -1762,63 +1822,123 @@ function fogCanvas() {   // fog picture with a 1-cell dark border; redrawn only 
   for (let r = -1; r <= FH; r++) for (let c = -1; c <= FW; c++) { const i = ((r + 1) * (FW + 2) + c + 1) * 4, open = r >= 0 && c >= 0 && r < FH && c < FW && J.fog[r * FW + c]; im.data[i] = 11; im.data[i + 1] = 10; im.data[i + 2] = 20; im.data[i + 3] = open ? 0 : 248; }
   g.putImageData(im, 0, 0); return FOGC;
 }
+// ── the map, drawn Age-of-Empires style: textured ground, sandy shores, dirt tracks, trees and cliffs with height,
+//    palisade camps, and little stick-men units walking the land (depth-sorted so you pass behind trees) ──
+let MAPDRAW = false, GRASS = null;
+function grassPattern() {
+  if (GRASS) return GRASS; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#4b6b2f'; g.fillRect(0, 0, 256, 256);
+  const dot = (x, y, w, h, col) => { g.fillStyle = col; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) g.fillRect(x + ox, y + oy, w, h); };
+  for (let i = 0; i < 3200; i++) { const r = Math.random(); dot(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 1.5 + Math.random() * 2, r < 0.42 ? 'rgba(92,132,52,.55)' : r < 0.8 ? 'rgba(50,78,30,.5)' : r < 0.95 ? 'rgba(128,158,72,.5)' : 'rgba(118,98,58,.45)'); }
+  g.strokeStyle = 'rgba(140,182,82,.55)'; g.lineWidth = 1;
+  for (let i = 0; i < 160; i++) { const x = Math.random() * 256, y = Math.random() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y - 5); g.moveTo(x, y); g.lineTo(x + 2, y - 4); g.stroke(); }
+  GRASS = ctx.createPattern(c, 'repeat'); return GRASS;
+}
+function drawUnit(c, sx, sy, z, sc) {   // a side-on stick man standing on the map at screen point (sx, sy)
+  const S0 = S, G0 = GY, C0 = CAMX; S = z * sc; GY = sy; CAMX = c.x - sx / S; MAPDRAW = true;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(sx, sy, 0.5 * S, 0.17 * S, 0, 0, 7); ctx.fill();
+  try { (c.cls === 'fighter' ? drawFighter : c.cls === 'mage' ? drawMage : drawArcher)(c); } finally { MAPDRAW = false; S = S0; GY = G0; CAMX = C0; }
+}
 function drawJourney() {
-  const z = Math.min(W, H) / 20;   // pixels per metre
+  const z = Math.min(W, H) / 20;
   J.cx = J.cx == null ? J.x : lerp(J.cx, J.x, 0.12); J.cy = J.cy == null ? J.y : lerp(J.cy, J.y, 0.12);
-  const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 3, vh = H / z / 2 + 3;
+  const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 4, vh = H / z / 2 + 5;
   const vis = (x, y, m = 0) => Math.abs(x - J.cx) < vw + m && Math.abs(y - J.cy) < vh + m;
-  ctx.fillStyle = '#26331d'; ctx.fillRect(0, 0, W, H);
-  // ground: patchy grass, darker towards the Warlord
-  const t0x = Math.floor((J.cx - vw) / 6), t1x = Math.ceil((J.cx + vw) / 6), t0y = Math.floor((J.cy - vh) / 6), t1y = Math.ceil((J.cy + vh) / 6);
-  for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) { const r = hash(tx * 7.3 + ty * 13.1), r2 = hash(tx * 3.7 + ty * 5.9), dark = clamp((tx * 6) / MAP_W - (ty * 6) / MAP_H, -1, 1);
-    ctx.fillStyle = `rgba(${55 + r * 30 - dark * 15 | 0},${78 + r * 28 - dark * 22 | 0},${38 + r * 12 | 0},.35)`; ctx.beginPath(); ctx.arc(X(tx * 6 + r2 * 6), Y(ty * 6 + r * 6), (3.5 + r2 * 3) * z, 0, 7); ctx.fill();
-    if (r < 0.6) { ctx.strokeStyle = 'rgba(120,160,80,.35)'; ctx.lineWidth = 1.5; for (let k = 0; k < 4; k++) { const gx = X(tx * 6 + hash(r + k) * 6), gy = Y(ty * 6 + hash(r * 3 + k) * 6); ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 5); ctx.stroke(); } } }
-  ctx.fillStyle = '#0b0a14'; if (X(0) > 0) ctx.fillRect(0, 0, X(0), H); if (X(MAP_W) < W) ctx.fillRect(X(MAP_W), 0, W, H); if (Y(0) > 0) ctx.fillRect(0, 0, W, Y(0)); if (Y(MAP_H) < H) ctx.fillRect(0, Y(MAP_H), W, H);   // edge of the world
-  for (const L of J.lakes) { if (!vis(L.x, L.y, L.r)) continue; ctx.fillStyle = '#2a5a8a'; ctx.beginPath(); ctx.arc(X(L.x), Y(L.y), L.r * z, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(160,210,255,.5)'; ctx.lineWidth = 4; ctx.stroke();
-    ctx.strokeStyle = 'rgba(200,230,255,.25)'; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = now * 0.3 + k * 2.1; ctx.beginPath(); ctx.arc(X(L.x + Math.cos(a) * L.r * 0.4), Y(L.y + Math.sin(a) * L.r * 0.4), L.r * 0.25 * z, 3.6, 5.8); ctx.stroke(); } }
-  for (const R of J.rocks) { if (!vis(R.x, R.y, R.r)) continue; ctx.fillStyle = '#6b665e'; ctx.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, rr = R.r * (0.85 + 0.25 * hash(R.s + k)); ctx.lineTo(X(R.x + Math.cos(a) * rr), Y(R.y + Math.sin(a) * rr)); } ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#8f897f'; ctx.beginPath(); ctx.arc(X(R.x - R.r * 0.25), Y(R.y - R.r * 0.25), R.r * 0.45 * z, 0, 7); ctx.fill(); }
-  // things on the map (drawn only where the fog has cleared)
-  const label = (t, x, y, c) => { ctx.fillStyle = c; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(t, X(x), Y(y)); };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // ground: grass texture that moves with the land, then soft patches (dirt, dark grass), darker toward the Warlord
+  ctx.save(); const ox = -((J.cx * z) % 256), oy = -((J.cy * z) % 256); ctx.translate(ox, oy); ctx.fillStyle = grassPattern(); ctx.fillRect(-ox - 256, -oy - 256, W + 512, H + 512); ctx.restore();
+  const t0x = Math.floor((J.cx - vw) / 7), t1x = Math.ceil((J.cx + vw) / 7), t0y = Math.floor((J.cy - vh) / 7), t1y = Math.ceil((J.cy + vh) / 7);
+  for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) { const r = hash(tx * 7.3 + ty * 13.1), r2 = hash(tx * 3.7 + ty * 5.9), cx = tx * 7 + r2 * 7, cy = ty * 7 + r * 7, u = cx / MAP_W - cy / MAP_H;
+    ctx.fillStyle = r < 0.18 ? 'rgba(140,116,72,.28)' : r < 0.5 ? 'rgba(34,56,22,.22)' : 'rgba(110,150,60,.12)'; ctx.beginPath(); ctx.ellipse(X(cx), Y(cy), (3 + r2 * 3.5) * z, (2 + r * 2.5) * z, r * 3, 0, 7); ctx.fill();
+    if (u > 0.2) { ctx.fillStyle = `rgba(40,20,20,${Math.min(0.22, (u - 0.2) * 0.3)})`; ctx.fillRect(X(tx * 7), Y(ty * 7), 7 * z + 1, 7 * z + 1); } }
+  ctx.fillStyle = '#0b0a14'; if (X(0) > 0) ctx.fillRect(0, 0, X(0), H); if (X(MAP_W) < W) ctx.fillRect(X(MAP_W), 0, W, H); if (Y(0) > 0) ctx.fillRect(0, 0, W, Y(0)); if (Y(MAP_H) < H) ctx.fillRect(0, Y(MAP_H), W, H);
+  // lakes: sand, wet sand, water, foam, glints
+  for (const L of J.lakes) { if (!vis(L.x, L.y, L.r + 2)) continue; const lx = X(L.x), ly = Y(L.y);
+    ctx.fillStyle = '#c2ab72'; ctx.beginPath(); ctx.arc(lx, ly, (L.r + 1.3) * z, 0, 7); ctx.fill(); ctx.fillStyle = '#9e8a58'; ctx.beginPath(); ctx.arc(lx, ly, (L.r + 0.45) * z, 0, 7); ctx.fill();
+    const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, L.r * z); g.addColorStop(0, '#1d4a74'); g.addColorStop(0.75, '#2b6594'); g.addColorStop(1, '#3f7fae'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, L.r * z, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(225,242,255,.55)'; ctx.lineWidth = 0.13 * z; ctx.beginPath(); ctx.arc(lx, ly, (L.r - 0.1 - 0.06 * Math.sin(now * 2)) * z, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(210,235,255,.3)'; ctx.lineWidth = 2; for (let k = 0; k < 5; k++) { const a = k * 1.3 + now * 0.15, rr = L.r * (0.25 + 0.12 * k); ctx.beginPath(); ctx.moveTo(lx + Math.cos(a) * rr * z, ly + Math.sin(a) * rr * z); ctx.lineTo(lx + Math.cos(a) * rr * z + 0.6 * z, ly + Math.sin(a) * rr * z); ctx.stroke(); } }
+  // dirt tracks (a plank bridge where one crosses water)
+  for (const R of J.roads || []) { if (!R.some(p => vis(p.x, p.y, 4))) continue;
+    for (const [w, col] of [[1.9, '#6d5d3c'], [1.45, '#9c8a5c'], [0.5, 'rgba(180,160,110,.5)']]) { ctx.strokeStyle = col; ctx.lineWidth = w * z; ctx.beginPath(); R.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.stroke(); }
+    for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i], m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (!J.lakes.some(L => Math.hypot(L.x - m.x, L.y - m.y) < L.r + 0.3)) continue;
+      const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L; ctx.strokeStyle = '#7a5532'; ctx.lineWidth = 0.22 * z;
+      for (let k = 0; k <= 6; k++) { const px = lerp(a.x, b.x, k / 6), py = lerp(a.y, b.y, k / 6); ctx.beginPath(); ctx.moveTo(X(px + nx * 0.9), Y(py + ny * 0.9)); ctx.lineTo(X(px - nx * 0.9), Y(py - ny * 0.9)); ctx.stroke(); } } }
+  // ground-level: things to pick up, fire glow
   for (const o of J.objs) { if (o.gone || !vis(o.x, o.y, 4) || !seen(o.x, o.y)) continue;
-    if (o.t === 'item') { const b = 0.15 * Math.sin(now * 4 + o.x); ctx.save(); ctx.shadowColor = MAT_COL[o.mat]; ctx.shadowBlur = 14; ctx.fillStyle = MAT_COL[o.mat]; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), 0.16 * z, 0, 7); ctx.fill(); ctx.restore(); ctx.font = (0.55 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText(MATS[o.mat], X(o.x), Y(o.y - 0.35 + b)); }
-    if (o.t === 'book') { ctx.font = (0.7 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('📕', X(o.x), Y(o.y + 0.25 + 0.1 * Math.sin(now * 3))); }
-    if (o.t === 'fire') { ctx.save(); ctx.shadowColor = '#ff8a3d'; ctx.shadowBlur = 30; ctx.fillStyle = o.used ? '#a0582a' : '#ff8a3d'; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), (0.35 + 0.06 * Math.sin(now * 13)) * z, 0, 7); ctx.fill(); ctx.restore();
-      ctx.strokeStyle = '#5a4630'; ctx.lineWidth = 0.12 * z; for (let k = 0; k < 3; k++) { const a = k * 2.1; ctx.beginPath(); ctx.moveTo(X(o.x + Math.cos(a) * 0.55), Y(o.y + Math.sin(a) * 0.55)); ctx.lineTo(X(o.x - Math.cos(a) * 0.2), Y(o.y - Math.sin(a) * 0.2)); ctx.stroke(); }
-      label('CAMPFIRE', o.x, o.y - 1, 'rgba(255,210,122,.85)'); }
-    if (o.t === 'friend') { drawTop(X(o.x), Y(o.y), now * 0.6 + o.x, o.cls, CLS_COL[o.cls], 0, 0, z); label('? ' + o.cls, o.x, o.y - 0.9, '#7ad7ff'); }
-    if (o.t === 'camp') { const boss = o.tier === 'boss', n = boss ? 5 : GROUPS[o.tier].length;
-      if (boss) { ctx.strokeStyle = o.done ? '#777' : '#4a3a2a'; ctx.lineWidth = 0.4 * z; ctx.strokeRect(X(o.x - 4), Y(o.y - 4), 8 * z, 8 * z); }
-      ctx.fillStyle = o.done ? '#555' : '#ff8a3d'; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), 0.3 * z, 0, 7); ctx.fill();
-      for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, tx = o.x + Math.cos(a) * 2, ty = o.y + Math.sin(a) * 2; ctx.fillStyle = o.done ? '#5a5a5a' : '#8a3a30'; ctx.beginPath(); ctx.moveTo(X(tx), Y(ty - 0.8)); ctx.lineTo(X(tx + 0.8), Y(ty + 0.6)); ctx.lineTo(X(tx - 0.8), Y(ty + 0.6)); ctx.fill(); }
-      if (!o.done) for (let k = 0; k < n; k++) { const a = k / n * 6.283 + now * 0.2, ex = o.x + Math.cos(a) * 1.1, ey = o.y + Math.sin(a) * 1.1; const cl = (boss ? GROUPS.boss : GROUPS[o.tier])[k][0]; drawTop(X(ex), Y(ey), a + Math.PI, cl, '#ff6b5a', 0, 0, z * 0.8); }
-      label(o.done ? 'BEATEN' : boss ? "☠ WARLORD'S FORT" : 'ENEMY CAMP ' + '★'.repeat(o.tier), o.x, o.y - 3, o.done ? '#a79fbd' : '#ff9a5a'); } }
-  // trees over the ground, then your party and you
-  for (const t of J.trees) { if (!vis(t.x, t.y, 2)) continue; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(X(t.x + 0.3), Y(t.y + 0.3), t.r * z, 0, 7); ctx.fill(); ctx.fillStyle = '#2f5a2a'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y), t.r * z, 0, 7); ctx.fill(); ctx.fillStyle = '#3f7a38'; ctx.beginPath(); ctx.arc(X(t.x - t.r * 0.25), Y(t.y - t.r * 0.25), t.r * 0.55 * z, 0, 7); ctx.fill(); }
+    if (o.t === 'item') { const b = 0.12 * Math.sin(now * 4 + o.x); ctx.save(); ctx.shadowColor = MAT_COL[o.mat]; ctx.shadowBlur = 12; ctx.fillStyle = MAT_COL[o.mat]; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), 0.13 * z, 0, 7); ctx.fill(); ctx.restore(); ctx.font = (0.5 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText(MATS[o.mat], X(o.x), Y(o.y - 0.3 + b)); }
+    if (o.t === 'fire' || o.t === 'camp') { const g = ctx.createRadialGradient(X(o.x), Y(o.y), 0, X(o.x), Y(o.y), 3.5 * z); g.addColorStop(0, o.done || o.used ? 'rgba(255,140,60,.12)' : 'rgba(255,150,70,.3)'); g.addColorStop(1, 'rgba(255,150,70,0)'); ctx.fillStyle = g; ctx.fillRect(X(o.x) - 3.5 * z, Y(o.y) - 3.5 * z, 7 * z, 7 * z);
+      if (o.t === 'camp') { ctx.fillStyle = 'rgba(120,96,60,.55)'; ctx.beginPath(); ctx.ellipse(X(o.x), Y(o.y), (o.tier === 'boss' ? 5.4 : 3.6) * z, (o.tier === 'boss' ? 5.4 : 3.6) * z, 0, 0, 7); ctx.fill(); } } }
+  // things with height, sorted front-to-back so units pass behind trees and tents
+  const D = [];
+  for (const t of J.trees) if (vis(t.x, t.y, 3)) D.push({ y: t.y, f: () => {
+    const x = X(t.x), y = Y(t.y), r = t.r * z, pine = hash(t.x * 9.1 + t.y) < 0.4;
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x + r * 0.5, y + 0.1 * z, r * 1.1, r * 0.45, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5a3f26'; ctx.fillRect(x - 0.09 * z, y - 0.9 * z, 0.18 * z, 0.9 * z);
+    if (pine) { for (let k = 0; k < 3; k++) { const yy = y - (0.7 + k * 0.55) * z, w = r * (1.1 - k * 0.28); ctx.fillStyle = ['#1f4222', '#28522a', '#326434'][k]; ctx.beginPath(); ctx.moveTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x, yy - 0.9 * z); ctx.fill(); } }
+    else { ctx.fillStyle = '#2c4f24'; ctx.beginPath(); ctx.arc(x, y - 1.55 * z, r, 0, 7); ctx.fill(); ctx.fillStyle = '#3d6b30'; ctx.beginPath(); ctx.arc(x - r * 0.25, y - 1.75 * z, r * 0.72, 0, 7); ctx.fill(); ctx.fillStyle = '#5a8a3e'; ctx.beginPath(); ctx.arc(x - r * 0.38, y - 1.95 * z, r * 0.35, 0, 7); ctx.fill(); } } });
+  for (const R of J.rocks) if (vis(R.x, R.y, R.r + 2)) D.push({ y: R.y + R.r * 0.6, f: () => {   // a cliff: the sides darker, the top lit
+    const poly = (lift, sc) => { ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, rr = R.r * sc * (0.82 + 0.28 * hash(R.s + k)); ctx.lineTo(X(R.x + Math.cos(a) * rr), Y(R.y + Math.sin(a) * rr * 0.8) - lift); } ctx.closePath(); ctx.fill(); };
+    const h = Math.min(2.4, R.r * 0.55) * z; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.save(); ctx.translate(0.5 * z, 0.3 * z); poly(0, 1.05); ctx.restore();
+    for (let k = 0; k <= 4; k++) { ctx.fillStyle = `rgb(${78 + k * 6},${72 + k * 6},${64 + k * 6})`; poly(h * k / 4, 1 - k * 0.04); }
+    ctx.fillStyle = '#9a948a'; poly(h, 0.8); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.save(); ctx.translate(-0.3 * z, -0.2 * z); poly(h, 0.45); ctx.restore(); } });
+  const tent = (x, y, col, side) => { const s = 0.8 * z, hgt = 1.3 * z; ctx.fillStyle = side; ctx.beginPath(); ctx.moveTo(X(x) + s, Y(y)); ctx.lineTo(X(x) + s + 0.6 * z, Y(y) - 0.45 * z); ctx.lineTo(X(x) + 0.6 * z, Y(y) - hgt - 0.45 * z); ctx.lineTo(X(x), Y(y) - hgt); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(X(x) - s, Y(y)); ctx.lineTo(X(x) + s, Y(y)); ctx.lineTo(X(x), Y(y) - hgt); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.moveTo(X(x) - 0.22 * z, Y(y)); ctx.lineTo(X(x) + 0.22 * z, Y(y)); ctx.lineTo(X(x), Y(y) - 0.6 * z); ctx.fill(); };
+  const stake = (x, y) => { ctx.strokeStyle = '#4a321c'; ctx.lineWidth = 0.2 * z; ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x), Y(y) - 1.0 * z); ctx.stroke(); ctx.strokeStyle = '#7a5532'; ctx.lineWidth = 0.12 * z; ctx.beginPath(); ctx.moveTo(X(x), Y(y) - 0.1 * z); ctx.lineTo(X(x), Y(y) - 1.1 * z); ctx.stroke(); };
+  const flame = (x, y, dim) => { ctx.strokeStyle = '#4a321c'; ctx.lineWidth = 0.14 * z; for (let k = 0; k < 3; k++) { const a = k * 2.1; ctx.beginPath(); ctx.moveTo(X(x + Math.cos(a) * 0.5), Y(y + Math.sin(a) * 0.3)); ctx.lineTo(X(x - Math.cos(a) * 0.2), Y(y - Math.sin(a) * 0.1)); ctx.stroke(); }
+    if (dim) return; ctx.save(); ctx.shadowColor = '#ff8a3d'; ctx.shadowBlur = 20; const fl = 0.55 + 0.12 * Math.sin(now * 13 + x); ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.moveTo(X(x) - 0.28 * z, Y(y)); ctx.quadraticCurveTo(X(x), Y(y) - fl * 2 * z, X(x) + 0.28 * z, Y(y)); ctx.fill(); ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.moveTo(X(x) - 0.12 * z, Y(y)); ctx.quadraticCurveTo(X(x), Y(y) - fl * z, X(x) + 0.12 * z, Y(y)); ctx.fill(); ctx.restore(); };
+  const label = (t, x, y, c, lift = 0) => D.push({ y: 999, f: () => { ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; const w = ctx.measureText(t).width; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(X(x) - w / 2 - 5, Y(y) - lift - 13, w + 10, 17); ctx.fillStyle = c; ctx.fillText(t, X(x), Y(y) - lift); } });
+  for (const o of J.objs) { if (o.gone || !vis(o.x, o.y, 6) || !seen(o.x, o.y)) continue;
+    if (o.t === 'book') D.push({ y: o.y, f: () => { ctx.fillStyle = '#8f897f'; ctx.fillRect(X(o.x) - 0.35 * z, Y(o.y) - 0.45 * z, 0.7 * z, 0.45 * z); ctx.font = (0.6 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('📕', X(o.x), Y(o.y) - (0.5 + 0.08 * Math.sin(now * 3)) * z); } });
+    if (o.t === 'fire') { D.push({ y: o.y - 0.8, f: () => { ctx.fillStyle = '#6a4a2a'; ctx.beginPath(); ctx.moveTo(X(o.x - 1.6), Y(o.y - 0.6)); ctx.lineTo(X(o.x - 0.2), Y(o.y - 0.6) - 1.4 * z); ctx.lineTo(X(o.x + 1.4), Y(o.y - 0.6)); ctx.fill(); ctx.fillStyle = '#8a6a3a'; ctx.fillRect(X(o.x - 1.6), Y(o.y - 0.6), 3 * z, 0.12 * z); } });   // a little lean-to shelter
+      D.push({ y: o.y, f: () => flame(o.x, o.y, false) }); label(o.used ? 'CAMPFIRE (used)' : '⛺ CAMPFIRE — rest & craft', o.x, o.y, 'rgba(255,210,122,.95)', 2.2 * z); }
+    if (o.t === 'friend') { o.disp = o.disp || mk(o.cls, 0, 0, LEVELS[1]); o.disp.f = Math.sin(now + o.x) > 0 ? 1 : -1; const d = o.disp; D.push({ y: o.y, f: () => drawUnit(d, X(o.x), Y(o.y), z, 0.55) }); label('? a wandering ' + o.cls, o.x, o.y, '#7ad7ff', 1.6 * z); }
+    if (o.t === 'camp') { const boss = o.tier === 'boss', R = boss ? 5 : 3.4, dim = o.done;
+      if (boss) { for (let k = -5; k <= 5; k += 0.8) { D.push({ y: o.y - R, f: (() => { const kk = k; return () => stake(o.x + kk, o.y - R); })() }); D.push({ y: o.y + R, f: (() => { const kk = k; return () => { if (Math.abs(kk) > 1.2) stake(o.x + kk, o.y + R); }; })() }); }
+        for (let k = -5; k <= 5; k += 0.8) { const kk = k; D.push({ y: o.y + kk, f: () => { stake(o.x - R, o.y + kk); stake(o.x + R, o.y + kk); } }); }
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) D.push({ y: o.y + sy * R + 0.01, f: () => { const x = X(o.x + sx * R), y = Y(o.y + sy * R); ctx.fillStyle = '#5a3f26'; ctx.fillRect(x - 0.6 * z, y - 3 * z, 1.2 * z, 3 * z); ctx.fillStyle = '#7a5532'; ctx.fillRect(x - 0.8 * z, y - 3.4 * z, 1.6 * z, 0.5 * z); ctx.fillStyle = dim ? '#777' : '#c0392b'; ctx.beginPath(); ctx.moveTo(x, y - 3.4 * z); ctx.lineTo(x, y - 4.6 * z); ctx.lineTo(x + 0.8 * z, y - 4.3 * z); ctx.lineTo(x, y - 4.0 * z); ctx.fill(); } }); }
+      else for (let a = 0; a < 6.28; a += 0.3) { if (Math.abs(a - 2.36) < 0.35) continue; const sx = o.x + Math.cos(a) * R, sy = o.y + Math.sin(a) * R * 0.8; D.push({ y: sy, f: () => stake(sx, sy) }); }   // palisade with a gate facing the start
+      for (let k = 0; k < (boss ? 4 : 3); k++) { const a = k * 2.1 + 0.9, tx = o.x + Math.cos(a) * (boss ? 3 : 1.9), ty = o.y + Math.sin(a) * (boss ? 2.6 : 1.5); D.push({ y: ty, f: () => tent(tx, ty, dim ? '#6a6a6a' : '#9a4034', dim ? '#4a4a4a' : '#6e2a22') }); }
+      D.push({ y: o.y, f: () => flame(o.x, o.y, dim) });
+      if (!dim) { o.disp = o.disp || (boss ? GROUPS.boss : GROUPS[o.tier]).map(([c, lv], i, arr) => { const d = mk(c, 1, 0, LEVELS[lv]); d.a = i / arr.length * 6.283 + 0.4; return d; });
+        for (const d of o.disp) { const ex = o.x + Math.cos(d.a) * 1.1, ey = o.y + Math.sin(d.a) * 0.9; d.f = Math.sign(o.x - ex) || 1; D.push({ y: ey, f: () => drawUnit(d, X(ex), Y(ey), z, 0.5) }); } }
+      label(dim ? 'BEATEN' : boss ? "☠ THE WARLORD'S FORT" : 'ENEMY CAMP ' + '★'.repeat(o.tier) + ' — walk in to attack', o.x, o.y - R, dim ? '#a79fbd' : '#ff9a5a', (boss ? 4.8 : 1.4) * z); } }
+  // patrols you can see (within sight)
+  for (const p of J.patrols || []) { const d = Math.hypot(p.x - J.x, p.y - J.y); if (d > 14 || !vis(p.x, p.y, 2)) continue;
+    p.disp = p.disp || PATROL[p.tier].map(([c, lv]) => mk(c, 1, 0, LEVELS[lv]));
+    if (!p.alert) { const R = (inTrees(J.x, J.y) ? 3.5 : 7.5) * z; ctx.fillStyle = 'rgba(255,90,70,.10)'; ctx.strokeStyle = 'rgba(255,90,70,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(p.x), Y(p.y)); ctx.ellipse(X(p.x), Y(p.y), R, R * 0.8, 0, p.f > 0 ? -1.4 : Math.PI - 1.4, p.f > 0 ? 1.4 : Math.PI + 1.4); ctx.closePath(); ctx.fill(); ctx.stroke(); }   // where they can see
+    p.disp.forEach((u, i) => { const ux = p.x + (i - (p.disp.length - 1) / 2) * 0.9 * -p.f * 0.4, uy = p.y + (i % 2 ? 0.6 : -0.3) * (i ? 1 : 0); u.f = p.f; u.run = p.run; u.phase = p.phase + i; D.push({ y: uy, f: () => drawUnit(u, X(ux), Y(uy), z, 0.5) }); });
+    if (p.alert) label('‼', p.x, p.y, '#ff3b2f', 1.5 * z); }
+  // your party (following in your footsteps) and you
   J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 14)] || { x: J.x - 1 - i, y: J.y }, nx = tr[Math.min(tr.length - 1, (i + 1) * 14 - 4)] || q;
-    drawTop(X(q.x), Y(q.y), Math.atan2(nx.y - q.y, nx.x - q.x) || J.dir, p.cls, '#9fd0ff', J.hero.phase + i, J.hero.run, z * 0.9);
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(q.x) - 14, Y(q.y) - 0.6 * z - 6, 28, 4); ctx.fillStyle = '#7ab8ff'; ctx.fillRect(X(q.x) - 14, Y(q.y) - 0.6 * z - 6, 28 * p.hp, 4); });
-  drawTop(X(J.x), Y(J.y), J.dir, J.cls, '#ffd27a', J.hero.phase, J.hero.run, z);
-  // fog of war: soft-edged
+    p.disp = p.disp || mk(p.cls, 0, 0, LEVELS[1]); const d = p.disp; d.run = J.hero.run; d.phase = J.hero.phase + i * 1.7; if (Math.abs(nx.x - q.x) > 0.02) d.f = Math.sign(nx.x - q.x); d.hp = d.maxHp * p.hp;
+    D.push({ y: q.y, f: () => drawUnit(d, X(q.x), Y(q.y), z, 0.52) }); });
+  { const h = J.hero; h.hp = h.maxHp * J.hp; D.push({ y: J.y, f: () => { ctx.strokeStyle = 'rgba(255,210,122,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(J.x), Y(J.y), 0.55 * z, 0.2 * z, 0, 0, 7); ctx.stroke(); drawUnit(h, X(J.x), Y(J.y), z, 0.58); } }); }
+  D.sort((a, b) => a.y - b.y); for (const d of D) d.f();
+  // what you can see right now is bright; explored land outside your sight is dimmed; unexplored land is black fog
+  { const hx = X(J.x), hy = Y(J.y), g = ctx.createRadialGradient(hx, hy, 10 * z, hx, hy, 14 * z); g.addColorStop(0, 'rgba(10,10,28,0)'); g.addColorStop(1, 'rgba(10,10,28,.42)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
   const fc = fogCanvas(); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fc, X(-FOG), Y(-FOG), (FW + 2) * FOG * z, (FH + 2) * FOG * z); ctx.restore();
-  // HUD: health, things, message
+  if (J.ambushIn > 0) { ctx.fillStyle = `rgba(180,20,20,${0.25 + 0.2 * Math.sin(now * 30)})`; ctx.fillRect(0, 0, W, H); }
+  // HUD
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(16, 62, 220, 10); ctx.fillStyle = '#7ab8ff'; ctx.fillRect(16, 62, 220 * J.hp, 10); ctx.fillStyle = '#f6eedf'; ctx.font = '800 12px system-ui'; ctx.fillText('HEALTH  · potions ' + J.potions + (J.party.length ? '  · friends: ' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(', ') : ''), 244, 72);
   ctx.font = '700 15px system-ui'; ctx.fillText(Object.keys(MATS).map(k => MATS[k] + ' ' + J.mats[k]).join('   '), 16, 98);
-  if (J.msg && now - J.msgT < 5) { ctx.font = '800 20px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,.45)'; const tw = ctx.measureText(J.msg).width; ctx.fillRect(W / 2 - tw / 2 - 12, H * 0.2 - 24, tw + 24, 34); ctx.fillStyle = '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.2); }
-  // the little map (bottom right): only what you've uncovered
+  if (J.msg && now - J.msgT < 5) { ctx.font = '800 20px system-ui'; ctx.textAlign = 'center'; const tw = ctx.measureText(J.msg).width; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(W / 2 - tw / 2 - 12, H * 0.2 - 24, tw + 24, 34); ctx.fillStyle = J.msg.startsWith('‼') || J.msg.startsWith('⚠') ? '#ff6b5a' : '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.2); }
+  // the little map (bottom right)
   const mw = Math.min(240, W * 0.26), mh = mw * MAP_H / MAP_W, mx = W - mw - 14, my = H - mh - 14, k = mw / MAP_W;
-  ctx.fillStyle = 'rgba(8,8,16,.85)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8); ctx.fillStyle = '#3a4a2c'; ctx.fillRect(mx, my, mw, mh);
-  for (const L of J.lakes) { ctx.fillStyle = '#3a6a9a'; ctx.beginPath(); ctx.arc(mx + L.x * k, my + L.y * k, L.r * k, 0, 7); ctx.fill(); }
-  for (const R of J.rocks) { ctx.fillStyle = '#6b665e'; ctx.beginPath(); ctx.arc(mx + R.x * k, my + R.y * k, R.r * k, 0, 7); ctx.fill(); }
+  ctx.fillStyle = 'rgba(8,8,16,.85)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8); ctx.fillStyle = '#4b6b2f'; ctx.fillRect(mx, my, mw, mh);
+  for (const L of J.lakes) { ctx.fillStyle = '#2b6594'; ctx.beginPath(); ctx.arc(mx + L.x * k, my + L.y * k, L.r * k, 0, 7); ctx.fill(); }
+  for (const R of J.rocks) { ctx.fillStyle = '#7a756c'; ctx.beginPath(); ctx.arc(mx + R.x * k, my + R.y * k, R.r * k, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = '#9c8a5c'; ctx.lineWidth = 1.5; for (const R of J.roads || []) { ctx.beginPath(); R.forEach((p, i) => i ? ctx.lineTo(mx + p.x * k, my + p.y * k) : ctx.moveTo(mx + p.x * k, my + p.y * k)); ctx.stroke(); }
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(fc, mx - FOG * k, my - FOG * k, (FW + 2) * FOG * k, (FH + 2) * FOG * k); ctx.restore();
-  for (const o of J.objs) { if (o.gone || o.t === 'item' || !seen(o.x, o.y)) continue; ctx.fillStyle = o.t === 'camp' ? (o.done ? '#777' : '#ff6b5a') : o.t === 'fire' ? '#ff8a3d' : o.t === 'friend' ? '#7ad7ff' : '#c9a8ff'; ctx.beginPath(); ctx.arc(mx + o.x * k, my + o.y * k, o.tier === 'boss' ? 5 : 3, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(mx + J.x * k, my + J.y * k, 4, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(246,238,223,.5)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins + ' · map ' + Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100) + '% explored', W / 2, H - 18);
+  for (const o of J.objs) { if (o.gone || o.t === 'item' || !seen(o.x, o.y)) continue; ctx.fillStyle = o.t === 'camp' ? (o.done ? '#777' : '#ff6b5a') : o.t === 'fire' ? '#ff8a3d' : o.t === 'friend' ? '#7ad7ff' : '#c9a8ff'; ctx.fillRect(mx + o.x * k - (o.tier === 'boss' ? 4 : 2.5), my + o.y * k - (o.tier === 'boss' ? 4 : 2.5), o.tier === 'boss' ? 8 : 5, o.tier === 'boss' ? 8 : 5); }
+  for (const p of J.patrols || []) if (Math.hypot(p.x - J.x, p.y - J.y) < 14) { ctx.fillStyle = '#ff3b2f'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 2.5, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(mx + J.x * k, my + J.y * k, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(mx + (J.cx - W / z / 2) * k, my + (J.cy - H / z / 2) * k, W / z * k, H / z * k);
+  ctx.fillStyle = 'rgba(246,238,223,.55)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🗺 ' + J.cls.toUpperCase() + ' · camps beaten ' + J.wins + ' · map ' + Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100) + '% explored', W / 2, H - 18);
   if (PLAY) { const M = padRects().mv; ctx.fillStyle = 'rgba(110,190,255,.13)'; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R + 3, 0, 7); ctx.stroke();
     ctx.textAlign = 'center'; ctx.font = '800 15px system-ui'; ctx.fillStyle = 'rgba(140,200,255,.8)'; ctx.fillText('MOVE', M.cx, M.cy - M.R * 0.55); ctx.font = '700 10px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.45)'; ctx.fillText('SLIDE ANY WAY', M.cx, M.cy + M.R * 0.6);
     for (const T of touches.values()) if (T.zone === 'move') { const dx = T.x - T.x0, dy = T.y - T.y0, d = Math.hypot(dx, dy), s = d > 60 ? 60 / d : 1; ctx.fillStyle = 'rgba(255,210,122,.5)'; ctx.beginPath(); ctx.arc(T.x0 + dx * s, T.y0 + dy * s, 18, 0, 7); ctx.fill(); } }
 }
-const BUILD = 'build 10';   // shown bottom-left so a stale (cached) copy is easy to spot
+const BUILD = 'build 11';   // shown bottom-left so a stale (cached) copy is easy to spot
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 window.addEventListener('error', ev => showErr(ev.error || ev.message));
 const SPEEDS = [{ k: 1, t: '⏩ Normal speed' }, { k: 0.65, t: '🐢 Slow' }, { k: 0.45, t: '🐌 Very slow' }];
