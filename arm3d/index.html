@@ -267,8 +267,11 @@ function playerStep(dt) {
   bodyStep(F, fw, st, jmp && !F.ko, !!u.duck && !F.ko, !!(stouch || keys.shift || keys.q) && !F.ko, dt);
   armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
 }
+// Craig's rule: auto-focus always goes to the NEAREST enemy (a 0.5 m margin keeps it from flicking between two at nearly the same distance)
+function nearestFoe(F, foes) { let best = null, bd = 1e9; for (const o of foes) { if (o.ko) continue; const d = Math.hypot(o.x - F.x, o.z - F.z) - (o === F.focus ? 0.5 : 0); if (d < bd) { bd = d; best = o; } } return best; }
+const foesOf = F => F === P ? [E] : [P];   // one red man for now; more enemies just go in this list
 function update(dt) {
-  if (!P.ko && !E.ko) { const a = Math.atan2(E.x - P.x, E.z - P.z); P.yaw = a; E.yaw = a + Math.PI; }   // they always face each other
+  for (const F of [P, E]) { if (F.ko) continue; F.focus = nearestFoe(F, foesOf(F)) || F.focus; if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
   playerStep(dt); aiStep(dt);
   const dx = E.x - P.x, dz = E.z - P.z, dd = Math.hypot(dx, dz) || 1e-3;
   if (dd < 0.6 && P.y < 0.6 && E.y < 0.6) { const push = (0.6 - dd) / 2; P.x -= dx / dd * push; P.z -= dz / dd * push; E.x += dx / dd * push; E.z += dz / dd * push; }
@@ -280,7 +283,7 @@ function update(dt) {
   // the camera: behind your right shoulder, looking past you at him
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
   const want = base.clone().addScaledVector(fv, -3.3).addScaledVector(rv, 1.3).add(V(0, 2.65 + P.y * 0.5, 0));
-  const look = V(lerp(P.x, E.x, 0.62), 1.0, lerp(P.z, E.z, 0.62)).addScaledVector(rv, 0.35);
+  const Fo = P.focus || E, look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);   // the camera looks at the one you're focused on
   const kc = 1 - Math.exp(-6 * dt); camPos.lerp(want, kc); camLook.lerp(look, kc);
 }
 
