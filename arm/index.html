@@ -34,9 +34,10 @@ let W, H, DPR, S, OX, OY, camX = 2.2;   // S = pixels per metre; OX = screen mid
 function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; S = H / 6.2; OX = W * 0.5; OY = H * 0.76; }
 addEventListener('resize', resize); resize();
 const SXw = x => OX + (x - camX) * S, SYw = y => OY - y * S;   // a world point (metres, y up) -> screen
-const pad = () => { const R = Math.min(W, H) * 0.27; return { cx: W - R - 30, cy: H - R - 30, R }; };
-const mpad = () => { const R = Math.min(W, H) * 0.2; return { cx: R + 30, cy: H - R - 30, R }; };
-const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: M.cx + M.R + 26 + r, cy: H - r - 30, r }; };
+const pad = () => { const R = Math.min(W * 0.24, H * 0.27); return { cx: W - R - 30, cy: H - R - 30, R }; };
+const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30, R }; };
+const sbtn = () => { const M = mpad(), Pd = pad(), r = Math.min(W, H) * 0.075, cx = M.cx + M.R + 26 + r;   // beside the move pad; above it if the screen is too narrow (portrait)
+  return cx + r + 20 < Pd.cx - Pd.R ? { cx, cy: H - r - 30, r } : { cx: M.cx + M.R * 0.75, cy: M.cy - M.R - r - 34, r }; };
 
 // a body, side-on, in metres; x = forward (each fighter is mirrored to face the other)
 const HIP = { x: 0, y: 0.98 }, NECK = { x: 0.05, y: 1.52 }, SHO = { x: 0.06, y: 1.47 }, HEAD = { x: 0.08, y: 1.7 };
@@ -260,8 +261,8 @@ function frame(ms) { requestAnimationFrame(frame); const dt = Math.min(0.05, (ms
 requestAnimationFrame(frame);
 // touch: each control takes its own finger, so all three work at once
 cv.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(), M = mpad(), B = sbtn();
-  if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cv.setPointerCapture(e.pointerId); e.preventDefault(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
-  else if (!stouch && Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * 1.2) { cv.setPointerCapture(e.pointerId); e.preventDefault(); stouch = { id: e.pointerId }; }
+  if (!stouch && Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * 1.2) { cv.setPointerCapture(e.pointerId); e.preventDefault(); stouch = { id: e.pointerId }; }
+  else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cv.setPointerCapture(e.pointerId); e.preventDefault(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
   else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cv.setPointerCapture(e.pointerId); e.preventDefault(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
 cv.addEventListener('pointermove', e => { if (touch && e.pointerId === touch.id) { touch.x = e.clientX; touch.y = e.clientY; } if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; } });
 const up = e => { if (touch && e.pointerId === touch.id) touch = null; if (stouch && e.pointerId === stouch.id) stouch = null; if (mtouch && e.pointerId === mtouch.id) mtouch = null; };
