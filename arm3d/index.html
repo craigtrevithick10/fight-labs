@@ -27,7 +27,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>Arm Lab 3D</b> — the camera is over your shoulder. You (blue) against the red man.</p>
   <p><b>🎯 / ⚔️ Live button</b> (top right). <b>Dummies</b> = the team test: you are the blue ARCHER at the back, your blue FIGHTER in front of you, then the red FIGHTER and the red ARCHER far back. They all stand still — practise your shots. You aim at the nearest red one; knock the fighter out and you move on to their archer. <b>Live</b> = red fighters come at you (computer for now).</p>
   <p><b>🏹 / ⚔️ button</b> (Live only) (top right) = play as the ARCHER or the FIGHTER. The red men are always fighters (computer for now — in the real game, another player).</p>
-  <p><b>Archer — right circle = the bow</b> (like Stick Duel): touch, <b>pull back</b> (drag down) and <b>let go</b>. The longer the pull, the harder and flatter the shot — a full draw takes a moment. Pull a bit left or right to aim the other way (to lead a moving man). The dotted line shows where it will fly. Arrows aim at the man you're focused on. Leg hits slow him down. A raised shield stops arrows.</p>
+  <p><b>Archer — right circle = the bow</b> (like Stick Duel): touch, <b>pull back</b> (drag down) and <b>let go</b>. <b>You aim it yourself</b> — no auto-aim. Pull further down = the arrow goes higher (for far men); a short pull = flat. Pull left or right to aim the other way. <b>Hold</b> = more power (the ring fills in about half a second; weak shots drop short). The dots show only the start of the flight — judge the rest. You still face the man you're focused on. Leg hits slow him down. A raised shield stops arrows.</p>
   <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). <b>Fast flick sideways</b> = <b>roll</b> that way. Hold the <b>SHIELD</b> button (above it, to the left) to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
   <p><b>Tap a red man</b> on the screen to aim at him (red ring under him). Tap empty ground to go back to the nearest one (yellow ring).</p>
@@ -251,13 +251,11 @@ function checkHit(A, G) {
 // ── ARCHER: the bow pad (pull back + let go, like Stick Duel) and the arrows
 const BOW_TIP = new THREE.Vector3();
 function bowOrigin() { return W3(P, { f: 0.4, u: 1.45, s: -0.08 }); }
-function bowAim() {   // from the finger's pull -> aim direction + speed (auto-aims at the focused man's chest; your pull adds left/right and power)
+function bowAim() {   // YOUR aim, no help: pull further down = aim higher, pull left/right = aim the other way (slingshot). Hold longer = more power.
   const Pd = pad(), px = bow.x0 - touch.x, py = bow.y0 - touch.y, pullF = clamp(Math.hypot(px, py) / (Pd.R * 0.85), 0, 1);
-  const yawOff = clamp(px / Pd.R, -1, 1) * 0.35, speed = lerp(13, 40, bow.draw), o = bowOrigin(), fv = fwdOf(P), rv = rightOf(P);
+  const yawOff = clamp(px / Pd.R, -1, 1) * 0.3, speed = lerp(13, 40, bow.draw), o = bowOrigin(), fv = fwdOf(P), rv = rightOf(P);
   const hdir = fv.clone().multiplyScalar(Math.cos(yawOff)).addScaledVector(rv, Math.sin(yawOff)).normalize();
-  let el = 0.04; const Fo = P.focus && !P.focus.ko ? P.focus : null;
-  if (Fo) { const D = Math.hypot(Fo.x - o.x, Fo.z - o.z), dh = 1.25 + Fo.bob - o.y, g = 9.8, v2 = speed * speed, disc = v2 * v2 - g * (g * D * D + 2 * dh * v2);
-    el = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * D)) : Math.PI / 4; }
+  const el = lerp(-0.05, 0.5, clamp((-py / Pd.R - 0.25) / 0.6, 0, 1));   // short pull = flat (slightly down), long pull = high lob (~29°)
   return { pullF, dir: hdir.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
 }
 function makeArrowMesh() { const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), new THREE.MeshStandardMaterial({ color: '#d8c49a' })), tp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.6 })), fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004), new THREE.MeshBasicMaterial({ color: '#7ab8ff' }));
@@ -347,7 +345,7 @@ function playerStep(dt) {
   bodyStep(F, fw, st, jmp && !F.ko, (!!u.duck || F.rollT > 0) && !F.ko, !F.archer && !!(stouch || keys.shift || keys.q) && !F.ko, dt);
   if (F.archer) {   // the bow: the draw builds up while you hold the pull (a full draw takes ~0.45 s)
     bow.cd = Math.max(0, bow.cd - dt); F.blade = null; F.tipSpd = 0; F.trail = [];
-    if (bow.drawing && touch && !F.ko) { const a = bowAim(); bow.draw = Math.min(a.pullF, bow.draw + dt * 2.2); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
+    if (bow.drawing && touch && !F.ko) { const a = bowAim(); bow.draw = Math.min(1, bow.draw + dt * 1.6); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
   } else armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
 }
 // Craig's rule: auto-focus always goes to the NEAREST enemy (a 0.5 m margin keeps it from flicking between two at nearly the same distance)
@@ -462,14 +460,14 @@ function drawHUD() {
     const Pd = pad(); hx.textAlign = 'center';
     hx.fillStyle = 'rgba(150,220,140,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(160,230,150,.6)'; hx.lineWidth = 4; hx.stroke();
     hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(170,235,160,.9)'; hx.fillText('BOW — TOUCH, PULL BACK, LET GO', Pd.cx, Pd.cy - Pd.R - 10);
-    hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(210,240,200,.6)'; hx.fillText('pull ↓ = power · pull ← → = aim the other way', Pd.cx, Pd.cy + Pd.R * 0.86);
+    hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(210,240,200,.6)'; hx.fillText('pull further ↓ = higher · ← → = aim the other way · hold = power', Pd.cx, Pd.cy + Pd.R * 0.86);
     if (bow.drawing && touch) {
       hx.strokeStyle = 'rgba(240,230,200,.8)'; hx.lineWidth = 4; hx.beginPath(); hx.moveTo(bow.x0, bow.y0); hx.lineTo(touch.x, touch.y); hx.stroke();
       hx.fillStyle = 'rgba(255,255,255,.6)'; hx.beginPath(); hx.arc(bow.x0, bow.y0, 8, 0, 7); hx.fill();
       hx.strokeStyle = bow.draw > 0.95 ? '#ffd27a' : 'rgba(170,235,160,.95)'; hx.lineWidth = 7; hx.beginPath(); hx.arc(touch.x, touch.y, 30, -Math.PI / 2, -Math.PI / 2 + bow.draw * Math.PI * 2); hx.stroke();
       hx.font = '900 16px system-ui'; hx.fillStyle = '#fff'; hx.fillText(Math.round(bow.draw * 100) + '%', touch.x, touch.y - 40);
       if (bow.aim) { const a = bow.aim, pp = a.o.clone(), vv = a.dir.clone().multiplyScalar(a.speed); hx.fillStyle = 'rgba(255,240,200,.85)';   // where it will fly
-        for (let i = 0; i < 60; i++) { vv.y -= 9.8 * 0.03; pp.addScaledVector(vv, 0.03); if (pp.y < 0) break; if (i % 2) continue; const q = scr(pp); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, 3, 0, 7); hx.fill(); } } }
+        for (let i = 0; i < 9; i++) { vv.y -= 9.8 * 0.02; pp.addScaledVector(vv, 0.02); if (pp.y < 0) break; if (i < 2) continue; const q = scr(pp); if (q.ok) { hx.globalAlpha = 1 - i / 10; hx.beginPath(); hx.arc(q.x, q.y, 3, 0, 7); hx.fill(); } } hx.globalAlpha = 1; }
     }
     if (lastMove && performance.now() - lastMove.at < 1000) { hx.globalAlpha = clamp(1.6 - (performance.now() - lastMove.at) / 650, 0, 1); hx.font = '900 20px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(lastMove.txt, Pd.cx, Pd.cy - Pd.R - 34); hx.globalAlpha = 1; }
   } else {
