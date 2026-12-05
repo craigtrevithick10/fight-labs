@@ -106,7 +106,12 @@ const GEAR_WORD = { sword: 'damage ×', shield: 'arrows it can stop: ', armour: 
 // Mage: spells (keys match the 3D mage). Learned at camp sites; the big ones need a spell book.
 const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1, 'curve )'], wall: ['SHIELD WALL', 1, 'line down |'], fire: ['FIREBALL', 2, 'circle ○'],
   ice: ['ICE SPIKES', 3, 'peak Λ'], blink: ['BLINK', 4, 'tick ✓'], lightning: ['LIGHTNING', 5, 'zig-zag ⚡'], cage: ['STONE CAGE', 6, 'square □'],
-  tornado: ['TORNADO', 7, 'spiral @'], meteor: ['METEOR', 9, 'star ☆'] };
+  tornado: ['TORNADO', 7, 'spiral @'], meteor: ['METEOR', 9, 'star ☆'],
+  darts: ['MAGIC DARTS', 1, 'arrow head >'], poison: ['POISON CLOUD', 2, 'wavy line ~'], bubble: ['BUBBLE', 2, 'cup U'],
+  web: ['WEB', 3, 'letter W'], trap: ['FIRE TRAP', 3, 'triangle △'], whip: ['WATER WHIP', 3, 'letter S'],
+  sleep: ['SLEEP', 4, 'letter Z'], sand: ['QUICKSAND', 4, 'loopy squiggle ℓℓℓ'], quake: ['EARTHQUAKE', 5, 'double peak M'], vines: ['VINE GRAB', 5, 'lasso (tail, then a loop)'],
+  swap: ['SWAP', 6, 'bow-tie ⋈'], slowtime: ['SLOW TIME', 7, 'figure 8'], shadow: ['SHADOW TWIN', 7, 'moon ☾'], heal: ['HEALING CIRCLE', 8, 'heart ♡'],
+  giant: ['STONE GIANT', 10, 'pentagon ⬠'] };
 function spellCost(k) { const lv = SPELL_INFO[k][1]; const c = { mana: 1 + lv, herb: Math.ceil(lv / 2) }; if (lv >= 7) c.book = 1; return c; }
 const POTION = { herb: 3 };
 
