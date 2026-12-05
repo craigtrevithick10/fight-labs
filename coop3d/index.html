@@ -73,6 +73,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>Red archers</b> show <b>AIMING</b> over their head before they shoot — move, roll or raise your shield. Fighters show <b>!</b> and the move name before they swing. Your arrows can't hurt your team mate.</p>
   <p><b>Archer — right circle = side view of your bow arm:</b> touch, pull <b>left</b> = more force, pull <b>down-left</b> = higher, let go to shoot. <b>Tap the screen</b> to set your aim line: tap a red man = aim at him, tap the ground = aim along that line, tap the sky = back to the nearest. <b>🎥</b> = arrow cam (tap = on/off, hold = while held).</p>
   <p><b>Archers can't move while drawing.</b> While you hold the bow back, the left circle turns into the <b>AIM pad</b>: hold it to <b>zoom in</b> on where the arrow will go (yellow cross), drag up / down / left / right to nudge the aim a little, then let go of the bow to shoot.</p>
+  <p><b>🎯 Quick target</b> (archers and mages): tap the red 🎯 button to lock onto an enemy — nearest first; tap again for the next one. Your aim follows him. (Tapping an enemy on screen still works too.)</p>
   <p><b>Special arrows:</b> the round button at the top-left of the bow circle shows your arrow. Tap it to pick another: every single arrow from Stick Duel is there (fire, ice, explosive, black hole, portal, clone…). As many shots as you like for now.</p>
   <p><b>Shields</b> break after 4 arrows (it says how many are left) — then he can't block any more.</p>
   <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = stab. <b>SHIELD</b> button blocks swords and arrows.</p>
@@ -179,6 +180,14 @@ const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a
 const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a']];   // you blue, player 2 green
 const SET = { n: clamp(+(localStorage.getItem('coop3d_n') || 3), 1, 6), mix: localStorage.getItem('coop3d_mix') || 'random', still: localStorage.getItem('coop3d_still') === '1' };   // the computer men (host chooses)
 let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorage.getItem('coop3d_name') || '';
+// ── QUEST MODE (Stick Quest map, Craig 2026-12-05): the map opens this page in a frame with the fight in the URL (#q=…);
+//    we set up those enemies + your level/gear, count the damage YOU deal (and friendly fire), and send the result back.
+const QUEST = (() => { try { if (!/quest=1/.test(location.search)) return null; const m = location.hash.match(/q=([^&]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { return null; } })();
+if (QUEST) myCls = ['fighter', 'archer', 'mage'].includes(QUEST.cls) ? QUEST.cls : 'archer';
+const QT = { dealt: 0, ff: 0, sent: false }; let DMG_SRC = null;   // who is dealing the damage right now (null = not known)
+function qScale(G, dmg) { return QUEST && G.team === 'red' && !DMG_SRC && P && P.mage ? Math.round(dmg * (P.qd || 1)) : dmg; }   // your spells get your level / gear bonus
+function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; if (src && src !== P) return;
+  if (G.team === 'red') QT.dealt += dmg; else if (src === P && G !== P) QT.ff += dmg; }
 const blankInp = () => ({ f: 0, s: 0, duck: false, shield: false, jump: false, roll: 0, bw: { drawing: false, draw: 0, el: 0 } });
 function newRound() {   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
   for (const a of arrows) scene.remove(a.mesh); arrows = []; clearMagic(); spell.loaded = null; for (const Z of ZONES) scene.remove(Z.mesh); ZONES = []; ALLIES = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
@@ -191,7 +200,28 @@ function newRound() {   // alone or hosting: everyone back to the start. Your te
   const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
     FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, name: (archer ? 'RED ARCHER' : 'RED FIGHTER') + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
   spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
+  if (QUEST) questSetup();
 }
+function questSetup() {   // your level + gear, the enemies the map sent, and your friends from the map
+  const H = P; H.qd = QUEST.dmgMul || 1; H.maxHp = Math.round(100 * (QUEST.hpMul || 1)); H.hp = Math.max(1, Math.round(H.maxHp * (QUEST.hp ?? 1))); H.shN = QUEST.shieldN || SHIELD_ARROWS;
+  const list = (QUEST.foes || []).slice(0, 6), nA = list.filter(q => q.c === 'archer' || q.c === 'mage').length, nF = list.length - nA, cnt = { a: 0, f: 0 };
+  FOES = list.map((q, i) => { const boss = q.c === 'boss', archer = q.c === 'archer' || q.c === 'mage', k = archer ? cnt.a++ : cnt.f++, n = archer ? nA : nF, lv = q.lv || 1;
+    const F = newF((k - (n - 1) / 2) * (archer ? 3 : 2.2), boss ? 10 : archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, true);
+    Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, mage: q.c === 'mage', dummy: false, strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5,
+      name: boss ? 'THE BOSS' : 'RED ' + q.c.toUpperCase() + ' L' + lv, maxHp: boss ? 420 : Math.round(100 * (1 + 0.18 * (lv - 1))), qd: boss ? 1.5 : 1 + 0.08 * (lv - 1) });
+    if (boss) { F.sc = F.sc0 = 1.35; F.shN = 12; } F.hp = F.maxHp; return F; });
+  (QUEST.allies || []).slice(0, 2).forEach((q, i) => { const archer = q.c === 'archer' || q.c === 'mage', slot = 'q' + i; if (!rigs[slot]) rigs[slot] = makeRig('#7fe08a', '#4f9a5a');
+    const A = newF(i ? 3.2 : -3.2, archer ? -12 : -4.5, true);
+    Object.assign(A, { team: 'blue', slot, idx: 30 + i, archer, mage: q.c === 'mage', qAlly: true, name: 'FRIEND (' + q.c + ')', strafe: i ? -1 : 1, stT: 0.5, yaw: 0, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.5, maxHp: 100 });
+    A.hp = Math.max(10, Math.round(100 * (q.hp ?? 1))); ALLIES.push(A); });
+}
+function questStart() { netClose(); NET.role = 'solo'; NET.players = [{ id: 'host', name: QUEST.name || 'YOU', cls: myCls }]; newRound(); round = 1; beginPlay(); $('bSet').hidden = true;
+  if (myArrow !== 'plain' && !((QUEST.arrows || {})[myArrow] > 0)) myArrow = 'plain'; }
+function questDone() { if (QT.sent) return; QT.sent = true; started = false;
+  const won = FOES.every(o => o.ko) && !HUMANS.every(h => h.ko);
+  const r = { t: 'questEnd', won, dealt: Math.round(QT.dealt), ff: Math.round(QT.ff), hp: P.ko ? 0 : clamp(P.hp / (P.maxHp || 100), 0, 1), arrows: QUEST.arrows || {},
+    allies: (QUEST.allies || []).map((a, i) => { const A = ALLIES.find(F => F.slot === 'q' + i); return A && !A.ko ? clamp(A.hp / (A.maxHp || 100), 0, 1) : 0; }) };
+  window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); try { parent.postMessage(r, '*'); } catch (e) {} }
 const rigs = {}; HUM_COL.forEach((c, i) => rigs['h' + i] = makeRig(c[0], c[1])); FOE_COL.forEach((c, i) => rigs['e' + i] = makeRig(c[0], c[1]));
 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
 let touch = null, mtouch = null, stouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
@@ -301,8 +331,8 @@ function checkHit(A, G) {
   let part = null;
   if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
   if (!part) return;
-  const dmg = Math.round(clamp(A.tipSpd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1));
-  G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, 2.4); A.hitCD = 0.4; freeze = 0.07;
+  const dmg = Math.round(clamp(A.tipSpd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1));
+  qTally(G, dmg, A); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, 2.4); A.hitCD = 0.4; freeze = 0.07;
   const at = part === 'head' ? head : part === 'body' ? hip.clone().add(neck).multiplyScalar(0.5) : hip.clone().add(foot).multiplyScalar(0.5);
   spark(at, '#ff6b5a', 12); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
   if (G.hp <= 0) koNow(G);
@@ -326,7 +356,7 @@ function fireArrow(F, el, draw, yawErr = 0, pk = 'plain', child = false) {   // 
   if (!ARROWS[pk]) pk = 'plain';
   if (pk === 'triple' && !child) for (const y of [-0.07, 0.07]) fireArrow(F, el, draw, yawErr + y, 'triple', true);   // the two side arrows of the fan
   const fv = fwdOf(F).applyAxisAngle(UPY, yawErr), dir = fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), team = F.confT > 0 ? 'x' : F.team;
-  const ar = { id: ++arrowSeq, p: bowOrigin(F), v: dir.multiplyScalar(arrowSpeed(draw) * (pk === 'heavy' ? 1.12 : 1)), stuck: false, t: 0, team, owner: F.slot, dmgMul: F.ai ? 0.7 : 1, pk, hit: new Set(), bn: 0,
+  const ar = { id: ++arrowSeq, p: bowOrigin(F), v: dir.multiplyScalar(arrowSpeed(draw) * (pk === 'heavy' ? 1.12 : 1)), stuck: false, t: 0, team, owner: F.slot, dmgMul: (F.ai ? 0.7 : 1) * (F.qd || 1), pk, hit: new Set(), bn: 0,
     tgt: pk === 'homing' ? (F.lock && !F.lock.ko ? F.lock : F.focus) : null, mesh: makeArrowMesh(F.team === 'red' ? '#ff7a6a' : '#7ab8ff', pk) };
   arrows.push(ar); if (F === P && !child) { acam.ar = ar; acam.landT = 0; } return ar;
 }
@@ -334,7 +364,9 @@ function shootLocal() {   // you let go of the bow pad
   const a = bowAim(); if (!a.ok || a.pullF < 0.12 || bow.draw < 0.1) return false;   // barely pulled (or pushed the wrong way) = no shot
   if (NET.role === 'guest') { sendHost({ t: 'shot', el: a.el, draw: bow.draw, yw: -bow.yf, pk: myArrow }); acam.wait = performance.now(); } else fireArrow(P, a.el, bow.draw, -bow.yf, myArrow);
   bow.yf = bow.ef = 0;   // the nudge is used up
-  bow.cd = myArrow === 'rapid' ? 0.05 : 0.35; lastMove = { txt: (myArrow !== 'plain' ? ARROWS[myArrow].n + '  ' : 'SHOT  ') + Math.round(bow.draw * 100) + '%', at: performance.now() }; LOG.push('shot ' + Math.round(bow.draw * 100)); return true;
+  bow.cd = myArrow === 'rapid' ? 0.05 : 0.35; lastMove = { txt: (myArrow !== 'plain' ? ARROWS[myArrow].n + '  ' : 'SHOT  ') + Math.round(bow.draw * 100) + '%', at: performance.now() }; LOG.push('shot ' + Math.round(bow.draw * 100));
+  if (QUEST && myArrow !== 'plain') { const A = QUEST.arrows = QUEST.arrows || {}; A[myArrow] = (A[myArrow] || 0) - 1; if (A[myArrow] <= 0) { lastMove = { txt: ARROWS[myArrow].n + ' — none left, back to plain', at: performance.now() }; myArrow = 'plain'; } }
+  return true;
 }
 // ── SPECIAL ARROWS (all the single arrows from Stick Duel, rough 3D versions). Pick one with the arrow button by the bow.
 const ARROWS = {
@@ -380,7 +412,7 @@ let ZONES = [], zoneSeq = 0; const fx3 = [];
 ['c0', 'c1', 'c2'].forEach(s => rigs[s] = makeRig('#4fe3c1', '#2f9a82'));   // clones (teal)
 const everyone = () => [...HUMANS, ...ALLIES, ...FOES];
 const bySlot = s => everyone().find(F => F.slot === s);
-const isFoe = (G, team, owner) => !G.ko && G.slot !== owner && (team === 'x' || G.team !== team);   // team 'x' = a confused man's arrow: hits anyone
+const isFoe = (G, team, owner) => !G.ko && G.slot !== owner && (team === 'x' || G.team !== team || (QUEST && G.qAlly && P && owner === P.slot));   // team 'x' = a confused man's arrow: hits anyone
 const pkMul = k => ({ heavy: 1.35, fire: 1.2, slowmo: 0.3, grow: 1.3, boom: 0.6, bone: 0.8 })[k] || 1;
 const fxStr = F => (F.frozenT > 0 ? 'f' : '') + (F.webT > 0 ? 'w' : '') + (F.burnT > 0 ? 'b' : '') + (F.heldT > 0 ? 'h' : '') + (F.confT > 0 ? 'x' : '') + (F.curseT > 0 ? 'c' : '') + (F.slowmoT > 0 ? 's' : '') + (F.raised ? 'r' : '') + (F.clone ? 'k' : '');
 const FX_IC = { f: '🧊', w: '🕸️', b: '🔥', h: '✋', x: '😵', c: '🔮', s: '🐌', r: '🧟', k: '👥' };
@@ -398,10 +430,10 @@ function bolt(a, b, col = '#fff36b', net = true) { const g = new THREE.Group(), 
   scene.add(g); fx3.push({ m: g, t: 0, life: 0.3, line: true, mat }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['b', a.x, a.y, a.z, b.x, b.y, b.z, col]); }
 function fx3Step(dt) { for (const e of fx3) { e.t += dt; const k = e.t / e.life; if (e.line) e.mat.opacity = 1 - k; else { e.m.scale.setScalar(e.r * (0.25 + 0.75 * Math.min(1, k * 1.6))); e.m.material.opacity = 0.6 * (1 - k); } if (k >= 1) scene.remove(e.m); }
   for (let i = fx3.length - 1; i >= 0; i--) if (fx3[i].t >= fx3[i].life) fx3.splice(i, 1); }
-function tickHurt(G, dmg, label, col = '#ff8a7a') { if (G.ko) return; G.hp = Math.max(0, G.hp - dmg); G.flash = 0.08; pop(label + '-' + dmg, V(G.x, 1.9 + G.bob, G.z), col, 0.8); if (G.hp <= 0) koNow(G); }
+function tickHurt(G, dmg, label, col = '#ff8a7a') { if (G.ko) return; qTally(G, dmg, null); G.hp = Math.max(0, G.hp - dmg); G.flash = 0.08; pop(label + '-' + dmg, V(G.x, 1.9 + G.bob, G.z), col, 0.8); if (G.hp <= 0) koNow(G); }
 function blast(at, r, dmg, team, owner, col = '#ff7a3a') { burst(at, r, col);
   for (const G of everyone()) { if (!isFoe(G, team, owner)) continue; const mid = V(G.x, G.y + 1, G.z), d = mid.distanceTo(at); if (d > r) continue;
-    const k = 1 - d / r * 0.6, dir = V(G.x - at.x, 0, G.z - at.z); if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1); dir.normalize(); hurtBy(G, Math.round(dmg * k), mid, 'BOOM ', 5 * k, dir); } }
+    const k = 1 - d / r * 0.6, dir = V(G.x - at.x, 0, G.z - at.z); if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1); dir.normalize(); { const s0 = DMG_SRC; DMG_SRC = bySlot(owner) || s0; hurtBy(G, Math.round(dmg * k), mid, 'BOOM ', 5 * k, dir); DMG_SRC = s0; } } }
 function chainZap(a, G) { const hit = new Set([G]); let from = G; bolt(V(G.x, 5, G.z), V(G.x, 1.2 + G.bob, G.z));
   for (let i = 0; i < 3; i++) { let b = null, bd = 6; for (const O of everyone()) { if (!isFoe(O, a.team, a.owner) || hit.has(O)) continue; const d = Math.hypot(O.x - from.x, O.z - from.z); if (d < bd) { bd = d; b = O; } }
     if (!b) break; hit.add(b); const p1 = V(from.x, 1.2 + from.bob, from.z), p2 = V(b.x, 1.2 + b.bob, b.z); bolt(p1, p2); hurtBy(b, 12, p2, 'ZAP ', 0.8, p2.clone().sub(p1).setY(0).normalize()); from = b; } }
@@ -521,17 +553,22 @@ function statusStep(F, dt) {   // burning, frozen, webbed, held, confused, slow-
   for (const k of ['burnT', 'frozenT', 'webT', 'heldT', 'curseT', 'slowmoT', 'confT', 'shrinkT', 'portT']) if (F[k] > 0) F[k] = Math.max(0, F[k] - dt);
   if (F.burnT > 0 && !F.ko) { F.burnTick = (F.burnTick || 0) - dt; if (F.burnTick <= 0) { F.burnTick = 0.5; tickHurt(F, 2, '', '#ff9a45'); spark(V(F.x, 1.2 + F.bob, F.z), '#ff9a45', 4); } }
   if (F.frozenT > 0 || F.webT > 0) { F.mv = null; F.queue = null; if (F.ai && F.bw) { F.bw.drawing = false; F.bw.draw = 0; } }
-  F.sc = lerp(F.sc || 1, F.shrinkT > 0 ? 0.55 : 1, 1 - Math.exp(-6 * dt)); if (Math.abs(F.sc - 1) < 0.002) F.sc = 1;
+  F.sc = lerp(F.sc || 1, (F.shrinkT > 0 ? 0.55 : 1) * (F.sc0 || 1), 1 - Math.exp(-6 * dt)); if (Math.abs(F.sc - (F.sc0 || 1)) < 0.002) F.sc = F.sc0 || 1;
   if (F.clone && !F.gone && ((F.life -= dt) <= 0 || F.ko > 1.5)) { F.gone = true; spark(V(F.x, 1, F.z), '#4fe3c1', 18); pop('POOF', V(F.x, 2, F.z), '#4fe3c1'); }
   if (!F.ko && !(F.portT > 0)) for (const Z of ZONES) if (Z.k === 'portal' && Math.hypot(F.x - Z.x, F.z - Z.z) < 0.6) { const Q = partnerOf(Z); if (!Q) continue;
     spark(V(F.x, 1, F.z), '#8f7bff', 12); F.x = Q.x + Q.dx; F.z = Q.z + Q.dz; F.portT = 1.5; spark(V(F.x, 1, F.z), '#8f7bff', 12); pop('WHOOSH', V(F.x, 2.3, F.z), '#8f7bff'); break; } }
 // ── the arrow picker (the rack)
 const GROUPS = [['ARROWS', k => !ARROWS[k].g], ['BIG ONES (rare in Stick Duel)', k => ARROWS[k].g === 'big'], ['UNDEAD (skeleton arrows in Stick Duel)', k => ARROWS[k].g === 'undead']];
+const tbtn = () => { const Q = qbtn(); if (!(P && P.archer && !P.mage)) return Q; const cy = Q.cy - Q.r * 2.5; return cy > Q.r + 50 ? { cx: Q.cx, cy, r: Q.r } : { cx: Q.cx - Q.r * 2.6, cy: Q.cy + Q.r * 1.3, r: Q.r }; };   // 🎯 above the arrow button (mage: where the arrow button would be)
+function quickTarget() { if (!P || P.ko) return; const live = FOES.filter(o => !o.ko).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)); if (!live.length) return;
+  const best = live[(live.indexOf(P.lock) + 1) % live.length]; P.lock = best; P.aimPt = null;
+  pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9, false); lastMove = { txt: '🎯 ' + best.name, at: performance.now() }; LOG.push('qt ' + best.name);
+  if (NET.role === 'guest') sendHost({ t: 'tap', foe: best.slot, pt: null }); }
 const qbtn = () => { const c = cbtn(); return { cx: c.cx, cy: Math.max(c.r + 58, c.cy - c.r * 2.6), r: c.r }; };   // right side, above the arrow cam
 function renderRack() { const L = $('rackList'); L.innerHTML = '';
   for (const [t, f] of GROUPS) { const h = document.createElement('h3'); h.textContent = t; L.appendChild(h); const g = document.createElement('div'); g.className = 'grid';
-    for (const k of Object.keys(ARROWS).filter(f)) { const A = ARROWS[k], b = document.createElement('button'); b.className = 'ab' + (k === myArrow ? ' on' : ''); b.dataset.k = k; b.style.setProperty('--c', A.col);
-      b.innerHTML = '<span class="i">' + A.ic + '</span><span class="t"><b>' + A.n + '</b><small>' + A.d + '</small></span>'; b.onclick = () => { if (performance.now() - rackAt > 400) setArrow(k); }; g.appendChild(b); }   // (ignore the same tap that opened it)
+    for (const k of Object.keys(ARROWS).filter(f).filter(k => !QUEST || k === 'plain' || ((QUEST.arrows || {})[k] || 0) > 0)) { const A = ARROWS[k], b = document.createElement('button'); b.className = 'ab' + (k === myArrow ? ' on' : ''); b.dataset.k = k; b.style.setProperty('--c', A.col);
+      b.innerHTML = '<span class="i">' + A.ic + '</span><span class="t"><b>' + A.n + (QUEST && k !== 'plain' ? ' ×' + ((QUEST.arrows || {})[k] || 0) : '') + '</b><small>' + A.d + '</small></span>'; b.onclick = () => { if (performance.now() - rackAt > 400) setArrow(k); }; g.appendChild(b); }   // (ignore the same tap that opened it)
     L.appendChild(g); } }
 let rackAt = 0; function openRack() { renderRack(); $('rack').hidden = false; rackAt = performance.now(); }
 function setArrow(k) { if (!ARROWS[k]) return; myArrow = k; try { localStorage.setItem('coop3d_arrow', k); } catch (e) {} $('rack').hidden = true; lastMove = { txt: 'LOADED: ' + ARROWS[k].n, at: performance.now() }; LOG.push('arrow ' + k); }
@@ -541,7 +578,7 @@ function koNow(G) {   // knocked out. The round ends when all of you are down, o
   if (!(resetT > 0) && (HUMANS.every(h => h.ko) || FOES.every(o => o.ko))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
 }
 function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
-  G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; G.kx += dir.x * push; G.kz += dir.z * push; freeze = 0.05;
+  dmg = qScale(G, dmg); qTally(G, dmg, DMG_SRC); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; G.kx += dir.x * push; G.kz += dir.z * push; freeze = 0.05;
   spark(at, '#ff6b5a', 12); pop(label + '-' + dmg, at, '#ff8a7a');
   if (G.hp <= 0) koNow(G);
 }
@@ -560,7 +597,7 @@ function arrowStep(dt) {
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
       const sk = G.sc || 1, big = a.pk === 'grow' ? 0.15 : 0, sc = W3(G, shieldPos(G));
       if (!G.archer && G.sh > 0.4 && !G.noShield && a.pk !== 'pierce' && a.pk !== 'soul' && ptSeg(sc, prev, a.p) < 0.3 * sk + big) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; a.onShield = true; spark(sc, '#ffd27a', 8); G.shHits = (G.shHits || 0) + (a.pk === 'heavy' ? 2 : 1);
-        if (G.shHits >= SHIELD_ARROWS) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD BROKEN!', sc, '#ff9a5a', 1.3); for (const b of arrows) if (b.host === G && b.onShield) b.t = 0; } else pop('BLOCKED · ' + (SHIELD_ARROWS - G.shHits) + ' left', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02;
+        if (G.shHits >= (G.shN || SHIELD_ARROWS)) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD BROKEN!', sc, '#ff9a5a', 1.3); for (const b of arrows) if (b.host === G && b.onShield) b.t = 0; } else pop('BLOCKED · ' + ((G.shN || SHIELD_ARROWS) - G.shHits) + ' left', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02;
         if (LANDERS.includes(a.pk)) landFX(a, sc, false); done = true; break; }
       const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z); let part = null;
       if (ptSeg(head, prev, a.p) < 0.16 * sk + big) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17 * sk + big) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14 * sk + big) part = 'legs';
@@ -568,8 +605,8 @@ function arrowStep(dt) {
       const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1) * a.dmgMul * pkMul(a.pk) * (G.curseT > 0 ? 2 : 1)), hp = a.p.clone();
       a.hit.add(G);
       if (part === 'legs') { G.slowT = 1.8; pop('SLOWED', V(G.x, 0.6, G.z), '#7ad7ff'); }
-      hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize());
-      arrowHitFX(a, G, hp, dmg);
+      DMG_SRC = bySlot(a.owner) || null; hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize());
+      arrowHitFX(a, G, hp, dmg); DMG_SRC = null;
       if (a.pk === 'pierce') continue;   // keeps going into the next man
       if (a.pk === 'bounce' && a.bn < 3) { a.v.set(a.v.x * 0.6, 4.3, a.v.z * 0.6); a.bn++; done = true; break; }
       a.stuck = true; a.t = 1.0; a.host = G; a.off = { f: 0.05, u: (hp.y - G.bob) / sk, s: 0 }; done = true; break; }
@@ -906,7 +943,7 @@ function splash(F, at, R, dmgIn, dmgOut, push, lift, extra) {   // everyone of t
     const k = d / R, dir = d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F).clone(); hurtBy(G, Math.round(lerp(dmgIn, dmgOut, k)), chest(G), '', push * (1 - k * 0.5), dir);
     if (lift) { G.vy = Math.max(G.vy, lift * (1 - k * 0.4)); G.y = Math.max(G.y, 0.01); } if (extra && !G.ko) extra(G); }
 }
-function dot(G, amt) { if (G.ko) return; G.hp = Math.max(0, G.hp - amt); G.dotAcc = (G.dotAcc || 0) + amt; G.flash = Math.max(G.flash, 0.05); if (G.dotAcc >= 3) { pop('-' + Math.round(G.dotAcc), chest(G), '#ffb070', 0.8); G.dotAcc = 0; } if (G.hp <= 0) koNow(G); }
+function dot(G, amt) { if (G.ko) return; qTally(G, amt, null); G.hp = Math.max(0, G.hp - amt); G.dotAcc = (G.dotAcc || 0) + amt; G.flash = Math.max(G.flash, 0.05); if (G.dotAcc >= 3) { pop('-' + Math.round(G.dotAcc), chest(G), '#ffb070', 0.8); G.dotAcc = 0; } if (G.hp <= 0) koNow(G); }
 const timer = (T, fn) => { let t = 0; return { step(dt) { t += dt; if (t >= T) { fn(); return false; } return true; } }; };
 function landSpell(o, at, hitF) {   // (host) a thrown spell came down, or hit someone
   o.stuck = true; o.p.copy(at); const k = o.k, F = o.F, d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(F)); d.normalize();
@@ -995,6 +1032,7 @@ function magicVis(dt) {   // (both screens) every frame: specks, rings, lights, 
 function readSpell(pts) {   // you lifted your finger off the spell pad: what did you draw?
   const c = classify(pts), now = performance.now(), h = castOrigin(P); spell.trEnd = now; spell.last = c; LOG.push('read ' + (c.spell || 'fizzle') + ' | ' + c.why);
   if (!c.spell) { spell.msg = { txt: '✗ FIZZLE — ' + c.why, ok: false, at: now }; FXN.fizzle(h.x, h.y, h.z); return; }
+  if (QUEST && !(QUEST.spells || []).includes(c.spell)) { spell.msg = { txt: '✗ ' + SPELLS[c.spell].name + ' — not learned yet (learn it at a camp site)', ok: false, at: now }; FXN.fizzle(h.x, h.y, h.z); return; }
   const S = SPELLS[c.spell], cd = spell.cd[c.spell] || 0;
   if (cd > 0) { spell.msg = { txt: '✗ ' + S.name + ' not ready — ' + Math.ceil(cd) + ' s', ok: false, at: now }; return; }
   spell.loaded = c.spell; spell.msg = { txt: '✓ ' + S.name + ' — pull back and let go', ok: true, at: now }; FXN.load(h.x, h.y, h.z, S.col);
@@ -1192,10 +1230,11 @@ function update(dt) {   // alone or hosting: the whole fight
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const A = all[i], B = all[j], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz) || 1e-3;
     if (dd < 0.6 && A.y < 0.6 && B.y < 0.6) { const push = (0.6 - dd) / 2; A.x -= dx / dd * push; A.z -= dz / dd * push; B.x += dx / dd * push; B.z += dz / dd * push; } }
   for (const F of [...HUMANS, ...ALLIES, ...FOES]) { const r = Math.hypot(F.x, F.z); if (r > ARENA - 0.7) { F.x *= (ARENA - 0.7) / r; F.z *= (ARENA - 0.7) / r; } }   // the ring of posts
-  for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { checkHit(H, F); checkHit(F, H); }
+  DMG_SRC = null; for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { checkHit(H, F); checkHit(F, H); }
+  if (QUEST) for (const A of ALLIES) if (A.qAlly) checkHit(P, A);
   for (const F of FOES) if (F.confT > 0) for (const O of FOES) if (O !== F) checkHit(F, O);
   arrowStep(dt); zoneStep(dt); magicStep(dt); ALLIES = ALLIES.filter(a => !a.gone);
-  if (resetT > 0) { resetT -= dt; if (resetT <= 0) { newRound(); round++; } }
+  if (resetT > 0) { resetT -= dt; if (resetT <= 0) { if (QUEST) questDone(); else { newRound(); round++; } } }
 }
 function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); magicVis(dt); }
 function camStep(dt) {   // the camera: behind your right shoulder, looking past you at the one you're focused on
@@ -1299,7 +1338,7 @@ function tapTarget(x, y) {   // tap a red man = aim at him; tap the ground = aim
 }
 function scr(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, ok: p.z < 1 }; }
 function hpBar(x, y, w, F, col, name, right) {
-  hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(x - 3, y - 3, w + 6, 26); const f = clamp(F.hp / 100, 0, 1);
+  hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(x - 3, y - 3, w + 6, 26); const f = clamp(F.hp / (F.maxHp || 100), 0, 1);
   hx.fillStyle = col; if (right) hx.fillRect(x + w * (1 - f), y, w * f, 20); else hx.fillRect(x, y, w * f, 20);
   hx.font = '900 15px system-ui'; hx.textAlign = right ? 'right' : 'left'; hx.fillStyle = '#fff'; hx.fillText(name, right ? x + w : x, y + 42);
 }
@@ -1318,13 +1357,13 @@ function drawHUD() {
   if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
     hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
   for (const A of ALLIES) { if (A.ko) continue; const s = scr(W3(A, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // your helpers (clones, risen): green-blue bar + name
-    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = '#4fe3c1'; hx.fillRect(s.x - 25, s.y - 2, 50 * A.hp / 100, 4); hx.textAlign = 'center'; hx.font = '800 11px system-ui'; hx.fillStyle = '#9ff5e0'; hx.fillText(A.name, s.x, s.y - 8); }
+    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = '#4fe3c1'; hx.fillRect(s.x - 25, s.y - 2, 50 * clamp(A.hp / (A.maxHp || 100), 0, 1), 4); hx.textAlign = 'center'; hx.font = '800 11px system-ui'; hx.fillStyle = '#9ff5e0'; hx.fillText(A.name, s.x, s.y - 8); }
   for (const F of everyone()) { if (F.ko || !F.fx) continue; const s = scr(W3(F, { f: 0, u: 2.55, s: 0 })); if (!s.ok) continue; let t = ''; for (const ch of F.fx) t += FX_IC[ch] || ''; hx.textAlign = 'center'; hx.font = '22px system-ui'; hx.fillText(t, s.x, s.y); }   // burning, frozen, webbed …
   if (P.archer && !P.mage && myArrow === 'scope' && bow.drawing && touch && bow.aim && bow.aim.ok) {   // SCOPE: the whole flight path
     const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed); hx.fillStyle = '#a8ffef';
     for (let i = 0; i < 90; i++) { for (let j = 0; j < 5; j++) { v.y -= 9.8 * 0.01; p.addScaledVector(v, 0.01); } if (p.y <= 0) { const q = scr(V(p.x, 0.03, p.z)); if (q.ok) { hx.strokeStyle = '#a8ffef'; hx.lineWidth = 3; hx.beginPath(); hx.arc(q.x, q.y, 12, 0, 7); hx.stroke(); } break; }
       const q = scr(p); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, 3, 0, 7); hx.fill(); } } }
-  if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(RES, W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText('next round…', W / 2, H * 0.18 + 26); }
+  if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(RES, W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText(QUEST ? 'back to the map…' : 'next round…', W / 2, H * 0.18 + 26); }
   if (P.archer && !P.ko && !((acam.on || acam.held) && acam.ar)) {   // ── your aim line on the ground (hidden while the arrow cam is riding): from you, the way you're facing
     const fv = fwdOf(P), L = P.aimPt ? Math.hypot(P.aimPt.x - P.x, P.aimPt.z - P.z) : 30; hx.fillStyle = 'rgba(255,230,160,.75)';
     for (let d = 1.2; d < Math.min(L, 34); d += 0.8) { const q = scr(V(P.x + fv.x * d, 0.03, P.z + fv.z * d)); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, clamp(5 - d * 0.12, 1.5, 4), 0, 7); hx.fill(); } }
@@ -1389,6 +1428,7 @@ function drawHUD() {
       hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText('WHERE IT GOES', q.x, q.y - 36); } }
   if (P.archer && !P.mage) { const Q = qbtn(), A = ARROWS[myArrow]; hx.globalAlpha = 0.85; hx.fillStyle = A.col; hx.beginPath(); hx.arc(Q.cx, Q.cy, Q.r, 0, 7); hx.fill(); hx.globalAlpha = 1; hx.strokeStyle = '#ffffff'; hx.lineWidth = 3; hx.stroke();   // your arrow: tap to change
     hx.textAlign = 'center'; hx.font = Math.round(Q.r * 0.8) + 'px system-ui'; hx.fillText(A.ic, Q.cx, Q.cy + Q.r * 0.28); hx.textAlign = 'right'; hx.font = '900 13px system-ui'; hx.fillStyle = '#ffffff'; hx.fillText(A.n, Q.cx - Q.r - 8, Q.cy); hx.font = '800 10px system-ui'; hx.fillStyle = 'rgba(255,255,255,.7)'; hx.fillText('TAP = CHANGE ARROW', Q.cx - Q.r - 8, Q.cy + 14); }
+  if (P.archer && !P.ko) { const T = tbtn(), L = P.lock && !P.lock.ko ? P.lock : null; btn(T, !!L, '255,106,90', ''); hx.textAlign = 'center'; hx.font = Math.round(T.r * 0.85) + 'px system-ui'; hx.fillText('🎯', T.cx, T.cy + T.r * 0.3); hx.font = '800 11px system-ui'; hx.fillStyle = L ? '#ffb0a6' : 'rgba(246,238,223,.6)'; hx.fillText(L ? L.name : 'TARGET', T.cx, T.cy + T.r + 14); }
   if (P.archer) { btn(cbtn(), acam.on || acam.held, '140,190,255', acam.on ? '🎥 ON' : P.mage ? '🎥 SPELL' : '🎥 ARROW'); if ((acam.on || acam.held) && acam.ar) { hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = '#bcd8ff'; hx.fillText(acam.ar.stuck ? '🎥 WHERE IT LANDED' : P.mage ? '🎥 SPELL CAM' : '🎥 ARROW CAM', W / 2, 74); } }
 }
 
@@ -1415,6 +1455,7 @@ requestAnimationFrame(frame);
 // ── touches: every control takes its own finger, so they all work at once
 const near = (e, B, k = 1.15) => Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * k;
 hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(), M = mpad(); const cap = () => { hud.setPointerCapture(e.pointerId); e.preventDefault(); };
+  if (P.archer && !P.ko && near(e, tbtn())) { e.preventDefault(); quickTarget(); return; }
   if (P.archer && !P.mage && !bow.drawing && near(e, qbtn())) { e.preventDefault(); openRack(); return; }
   if (P.archer && acam.id === null && near(e, cbtn())) { cap(); acam.id = e.pointerId; acam.downAt = performance.now(); acam.held = true; }
   else if (!stouch && !P.archer && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
@@ -1440,7 +1481,7 @@ const up = e => { const id = e.pointerId;
   if (acam.id === id) { acam.id = null; acam.held = false; if (performance.now() - acam.downAt < 280) acam.on = !acam.on; LOG.push('acam ' + (acam.on ? 'on' : 'off')); }   // quick tap = switch on/off; a hold = only while held
   if (stouch && id === stouch.id) stouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
-addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keydown', e => { if (e.code === 'KeyT' && started && P && P.archer) quickTarget(); }); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 // ── CO-OP: one screen (the host) runs the fight; the other player's screen sends its fingers and draws what the host sends back
 const NET = { role: null, peer: null, conn: null, guest: null, code: '', myId: 'host', players: [], ev: [] };
 const RELAY_URL = 'https://stick-duel-relay.craigtrevithick.workers.dev', PEER_PREFIX = 'stickarm3d-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -1618,8 +1659,9 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 { let code = ''; try { code = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); } catch (e) {}   // opened from an invite link
   if (code.length === 4) { $('codeIn').value = code; lobbyView('join'); show('bBack', true); status('You are invited to game ' + code + '. Pick Mage, Fighter or Archer, then tap JOIN.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } else lobbyView('main'); }
 newRound();
+if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { QUEST, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; } };
 </script>
 </body></html>
