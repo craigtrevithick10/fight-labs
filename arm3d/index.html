@@ -25,7 +25,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
 <div id="err"></div>
 <div id="help"><div class="card">
   <p><b>Arm Lab 3D</b> — the camera is over your shoulder. You (blue) against the red man.</p>
-  <p><b>Left circle:</b> up = walk at him (edge = run), down = step back, left / right = circle round him. <b>JUMP</b> and <b>DUCK</b> buttons are above the <b>SHIELD</b> button (hold shield to block).</p>
+  <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). Hold the <b>SHIELD</b> button next to it to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
   <p><b>The red man</b> lifts his sword slowly first (a <b>!</b> and the move name show over him). Watch which side his sword goes to.</p>
   <button id="bClose">OK</button>
@@ -113,14 +113,12 @@ function makeRig(col, dark) {
 let P, E, rigP, rigE, camPos = V(0, 2, -3), camLook = V(0, 1.2, 2);
 function newRound() { P = newF(0, 0, false); E = newF(0, 4.5, true); P.yaw = 0; E.yaw = Math.PI; }
 newRound(); rigP = makeRig('#7ab8ff', '#4f7fb8'); rigE = makeRig('#ff7a6a', '#b8504a');
-let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
+let touch = null, mtouch = null, stouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
 const keys = {};
 
 // ── control layout (HUD)
 const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30, R }; };
 const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: M.cx + M.R + 22 + r, cy: H - r - 30, r }; };   // always right next to the move pad
-const jbtn = () => { const B = sbtn(), r = B.r * 0.7; return { cx: B.cx, cy: B.cy - B.r - r - 14 - (r * 2 + 12), r }; };
-const dbtn = () => { const B = sbtn(), r = B.r * 0.7; return { cx: B.cx, cy: B.cy - B.r - r - 14, r }; };
 const pad = () => { const B = sbtn(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (B.cx + B.r + 24)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
 
 // ── reading a flick (like the kick/punch game: only the last 450 ms counts). In 3D, left and right DO matter.
@@ -245,9 +243,18 @@ function aiStep(dt) {
   bodyStep(F, fw, st, false, false, shield && !F.ko, dt);
   armStep(F, T, k, active, dt);
 }
+function padFlick() {   // a FAST flick on the move pad: up = jump, down = duck (a slow push just walks)
+  const M = mpad(), now = performance.now(), h = mtouch.hist; while (h.length > 2 && now - h[0][2] > 200) h.shift();
+  const o = h[0], dx = mtouch.x - o[0], dy = mtouch.y - o[1], need = M.R * 0.4;
+  if (-dy > need && -dy > Math.abs(dx) * 1.2 && !mtouch.jumped) { jumpReq = true; mtouch.jumped = true; mtouch.duck = false; }
+  if (dy > need && dy > Math.abs(dx) * 1.2) mtouch.duck = true;
+  if (Math.hypot(dx, dy) < M.R * 0.1) mtouch.jumped = false;   // finger has settled: ready to jump again
+  if (mtouch.duck && mtouch.y < M.cy - M.R * 0.15) mtouch.duck = false;   // slid back up = stand up
+}
 function padMove() {
-  if (mtouch) { const M = mpad(); let ux = clamp((mtouch.x - M.cx) / M.R, -1, 1), uy = clamp(-(mtouch.y - M.cy) / M.R, -1, 1); if (Math.hypot(ux, uy) < 0.12) ux = uy = 0; return { f: uy, s: ux }; }
-  return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) };
+  if (mtouch) { const M = mpad(); let ux = clamp((mtouch.x - M.cx) / M.R, -1, 1), uy = clamp(-(mtouch.y - M.cy) / M.R, -1, 1); if (Math.hypot(ux, uy) < 0.12) ux = uy = 0;
+    return mtouch.duck ? { f: 0, s: ux * 0.6, duck: true } : { f: uy, s: ux }; }
+  return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), duck: !!keys.c };
 }
 function playerStep(dt) {
   const F = P, u = F.ko ? { f: 0, s: 0 } : padMove(), slow = (1 - F.cr * 0.6) * (1 - F.sh * 0.35);
@@ -256,7 +263,8 @@ function playerStep(dt) {
   if (F.queue && now - F.queue.at > 600) F.queue = null;
   if (F.queue && !F.ko && (!F.mv || F.mv.t > F.mv.d.w * F.mv.wm + F.mv.d.st)) { startMove(F, F.queue.k, F.queue.power, 1); F.queue = null; }
   const r = F.mv && !F.ko ? moveStep(F, dt) : null; if (r && r.step !== undefined) fw = r.step;
-  bodyStep(F, fw, st, !!(jtouch || keys[' ']) && !F.ko, !!(dtouch || keys.c) && !F.ko, !!(stouch || keys.shift || keys.q) && !F.ko, dt);
+  const jmp = jumpReq || !!keys[' ']; jumpReq = false;
+  bodyStep(F, fw, st, jmp && !F.ko, !!u.duck && !F.ko, !!(stouch || keys.shift || keys.q) && !F.ko, dt);
   armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
 }
 function update(dt) {
@@ -344,11 +352,12 @@ function drawHUD() {
   // move pad: up = at him, down = back, sides = circle round him
   const M = mpad();
   hx.fillStyle = 'rgba(110,200,255,.1)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(120,200,255,.55)'; hx.lineWidth = 4; hx.stroke();
-  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.62); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.72); hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4);
+  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ⇈ JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('flick ⇊ DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4);
   hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(140,205,255,.85)'; hx.fillText('MOVE', M.cx, M.cy - M.R - 10);
   let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > M.R ? M.R / d : 1; kx += dx * f; ky += dy * f; }
-  hx.fillStyle = mtouch ? 'rgba(140,205,255,.7)' : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
-  btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD'); btn(dbtn(), !!dtouch, '150,190,240', '⤓ DUCK'); btn(jbtn(), !!jtouch, '150,190,240', '⤒ JUMP');
+  hx.fillStyle = mtouch ? (mtouch.duck ? 'rgba(255,200,120,.8)' : 'rgba(140,205,255,.7)') : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
+  if (mtouch && mtouch.duck) { hx.fillStyle = '#ffd27a'; hx.font = '900 13px system-ui'; hx.fillText('DUCKING', kx, ky - 30); }
+  btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
 }
 
 // ── loop
@@ -365,21 +374,19 @@ requestAnimationFrame(frame);
 const near = (e, B, k = 1.15) => Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * k;
 hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(), M = mpad(); const cap = () => { hud.setPointerCapture(e.pointerId); e.preventDefault(); };
   if (!stouch && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
-  else if (!jtouch && near(e, jbtn())) { cap(); jtouch = { id: e.pointerId }; }
-  else if (!dtouch && near(e, dbtn())) { cap(); dtouch = { id: e.pointerId }; }
   else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, pts: [[e.clientX, e.clientY, performance.now()]], inner: Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.r }; padTrail = { pts: [[e.clientX, e.clientY]], end: 0 }; }
-  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
+  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; } });
 hud.addEventListener('pointermove', e => {
   if (touch && e.pointerId === touch.id) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) { touch.pts.push([ev.clientX, ev.clientY, performance.now()]); padTrail.pts.push([ev.clientX, ev.clientY]); } if (padTrail.pts.length > 60) padTrail.pts.splice(0, padTrail.pts.length - 60); }
-  if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; } });
+  if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; mtouch.hist.push([e.clientX, e.clientY, performance.now()]); padFlick(); } });
 const up = e => { const id = e.pointerId;
   if (touch && id === touch.id) { const c = classifySword(touch.pts, touch.inner); padTrail.end = performance.now();
     if (c && !P.ko) { P.queue = { ...c, at: performance.now() }; lastMove = { txt: MOVES[c.k].name + '  ×' + c.power.toFixed(1), at: performance.now() }; } touch = null; }
-  if (stouch && id === stouch.id) stouch = null; if (jtouch && id === jtouch.id) jtouch = null; if (dtouch && id === dtouch.id) dtouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
+  if (stouch && id === stouch.id) stouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 $('bGo').onclick = () => { $('start').style.display = 'none'; started = true; };
 $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
-window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return E; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; E.hp = b; }, pad, mpad, sbtn, jbtn, dbtn };
+window.__arm = { LOG, get lastMove() { return lastMove; }, get P() { return P; }, get E() { return E; }, get round() { return round; }, get touch() { return touch; }, get mtouch() { return mtouch; }, get stouch() { return stouch; }, setHP(a, b) { P.hp = a; E.hp = b; }, pad, mpad, sbtn };
 </script>
 </body></html>
