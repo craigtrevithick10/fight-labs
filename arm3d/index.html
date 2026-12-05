@@ -25,7 +25,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
 <div id="err"></div>
 <div id="help"><div class="card">
   <p><b>Arm Lab 3D</b> — the camera is over your shoulder. You (blue) against the red man.</p>
-  <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). Hold the <b>SHIELD</b> button next to it to block.</p>
+  <p><b>Left circle:</b> push up = walk at him (edge = run), down = step back, left / right = circle round him. <b>Flick up</b> fast = <b>jump</b> (keep holding to jump forward). <b>Flick down</b> fast and hold = <b>duck</b> (slide back up to stand). Hold the <b>SHIELD</b> button (above it, to the left) to block.</p>
   <p><b>Sword circle — flick</b> (left and right now matter): <b>down</b> = chop · <b>up</b> = rising cut · <b>right-to-left</b> = cut from your right · <b>left-to-right</b> = backhand cut from your left · <b>diagonal down</b> = low cut from that side · <b>curved</b> = big swing · small flick in the <b>inner circle</b> = stab.</p>
   <p><b>The red man</b> lifts his sword slowly first (a <b>!</b> and the move name show over him). Watch which side his sword goes to.</p>
   <button id="bClose">OK</button>
@@ -118,8 +118,8 @@ const keys = {};
 
 // ── control layout (HUD)
 const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30, R }; };
-const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: M.cx + M.R + 22 + r, cy: H - r - 30, r }; };   // always right next to the move pad
-const pad = () => { const B = sbtn(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (B.cx + B.r + 24)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
+const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: Math.max(r + 16, M.cx - M.R * 0.55), cy: M.cy - M.R - r - 34, r }; };   // above the move pad, to the left (Craig)
+const pad = () => { const M = mpad(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (M.cx + M.R + 40)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
 
 // ── reading a flick (like the kick/punch game: only the last 450 ms counts). In 3D, left and right DO matter.
 function classifySword(pts, startInner) {
