@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Arm Lab 3D · Co-op</title>
+<style>
+:root{--bg:#141022;--ink:#f6eedf;--gold:#ffd27a;--panel:rgba(30,24,52,.92);--line:#3a3160}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-action:none}
+.bar{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:flex;gap:6px;z-index:5}
+.bar button{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:8px 13px;font:700 14px system-ui;min-height:40px}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.72);z-index:10}
+#start button{background:var(--gold);color:#241a00;border:0;border-radius:12px;padding:14px 60px;font:800 17px system-ui}
+#help{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,20,.78);z-index:11}
+#help .card{max-width:540px;margin:16px;background:#211b38;border:2px solid var(--gold);border-radius:16px;padding:14px 20px}
+#help b{color:var(--gold)} #help p{margin:7px 0} #help button{margin-top:8px;width:100%;background:var(--gold);border:0;border-radius:10px;padding:10px;font:800 15px system-ui}
+#err{position:fixed;left:0;right:0;bottom:0;background:#a3242a;color:#fff;font:600 12px system-ui;padding:6px 10px;display:none;z-index:20}
+#lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.86);z-index:10;overflow-y:auto}
+#lobby .card{width:min(580px,94vw);max-height:96vh;overflow-y:auto;background:#211b38;border:2px solid var(--gold);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+#lobby h1{margin:0;font:900 21px system-ui;color:var(--gold)}
+#lobby .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center} #lobby .col{display:flex;flex-direction:column;gap:8px;align-items:center}
+#lobby button{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 15px;font:800 15px system-ui;min-height:44px}
+#lobby button.on{background:var(--gold);color:#241a00;border-color:var(--gold)}
+#lobby button.big{background:var(--gold);color:#241a00;border:0;padding:13px 30px;font:900 17px system-ui}
+#lobby input{font:800 18px system-ui;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:#16122a;color:var(--ink);text-align:center;width:9em;-webkit-user-select:text;user-select:text}
+#lobby input.code{font:900 28px system-ui;letter-spacing:.3em;width:6em;text-transform:uppercase}
+#lobby .code{font:900 46px system-ui;letter-spacing:.25em;color:var(--gold);margin:0} #lobby .num{font:900 22px system-ui;min-width:1.5em}
+#lobby .small{font-size:13px;color:#c9bfe0;margin:0}
+#lobby .qr{background:#fff;padding:6px;line-height:0;border-radius:6px} #lobby .qr svg{width:120px;height:120px}
+#lobby ul{list-style:none;margin:0;padding:0;font:800 16px system-ui} #lobby li{margin:3px 0}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div class="bar"><button id="bSet">⚙ Setup</button><button id="bHelp">?</button></div>
+<div id="lobby"><div class="card">
+  <h1>⚔️🏹 ARM LAB 3D · CO-OP</h1>
+  <div class="row"><span class="small">Your name</span><input id="nameIn" maxlength="10" placeholder="NAME" autocomplete="off"></div>
+  <div class="row"><span class="small">You play</span><button id="cFighter">⚔️ Fighter</button><button id="cArcher">🏹 Archer</button></div>
+  <div id="vMain" class="row"><button class="big" id="bSolo">PLAY ALONE</button><button id="bHost">HOST CO-OP</button><button id="bJoinOpen">JOIN</button></div>
+  <div id="vJoin" class="row" hidden><input id="codeIn" class="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="big" id="bJoin">JOIN</button></div>
+  <div id="vRoom" class="col" hidden>
+    <p class="small" id="codeLbl">Game code:</p>
+    <div class="row"><p class="code" id="codeOut">····</p><div class="qr" id="qrBox" hidden></div></div>
+    <div class="row"><button id="bShare">📤 Send link</button></div>
+    <ul id="roster"></ul>
+  </div>
+  <div id="vSet" class="col" hidden>
+    <div class="row"><span class="small">Computer enemies</span><button id="nDown">−</button><b id="nOut" class="num">3</b><button id="nUp">+</button></div>
+    <div class="row"><span class="small">They are</span><button data-mix="random">🎲 Random</button><button data-mix="fighters">⚔️ Fighters</button><button data-mix="archers">🏹 Archers</button></div>
+    <div class="row"><span class="small">They</span><button data-still="0">🏃 Fight</button><button data-still="1">🧍 Stand still</button></div>
+  </div>
+  <div class="row"><button class="big" id="bStart" hidden>START</button><button id="bResume" hidden>▶ Back to the fight</button><button id="bBack" hidden>✕ Leave</button></div>
+  <p class="small" id="status">Play alone, or HOST a game and the other player JOINS with the code.</p>
+</div></div>
+<div id="err"></div>
+<div id="help"><div class="card">
+  <p><b>Arm Lab 3D · Co-op</b> — two players on one team against computer fighters and archers. Each picks ⚔️ Fighter or 🏹 Archer (both the same is fine).</p>
+  <p><b>To play together:</b> one taps <b>HOST CO-OP</b> and gets a 4-letter code (and a QR code / link). The other taps <b>JOIN</b> and types the code. The host sets how many computer enemies and whether they are random, all fighters or all archers, then taps <b>START</b>. <b>⚙ Setup</b> (top right) changes it mid-game.</p>
+  <p><b>Red archers</b> show <b>AIMING</b> over their head before they shoot — move, roll or raise your shield. Fighters show <b>!</b> and the move name before they swing. Your arrows can't hurt your team mate.</p>
+  <p><b>Archer — right circle = side view of your bow arm:</b> touch, pull <b>left</b> = more force, pull <b>down-left</b> = higher, let go to shoot. <b>Tap the screen</b> to set your aim line: tap a red man = aim at him, tap the ground = aim along that line, tap the sky = back to the nearest. <b>🎥</b> = arrow cam (tap = on/off, hold = while held).</p>
+  <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = stab. <b>SHIELD</b> button blocks swords and arrows.</p>
+  <p><b>Left circle:</b> push = walk (edge = run). Flick up = jump, flick down and hold = duck, fast flick sideways = roll.</p>
+  <button id="bClose">OK</button>
+</div></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+const $ = id => document.getElementById(id);
+const showErr = m => { const e = $('err'); e.style.display = 'block'; e.textContent = '⚠ ' + m; };
+addEventListener('error', e => showErr(e.message));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+// ── renderer, scene, camera
+const gl = $('gl'), hud = $('hud'), hx = hud.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#1d1636'); scene.fog = new THREE.Fog('#1d1636', 16, 48);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 120);
+let W, H, DPR;
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
+  hud.width = W * DPR; hud.height = H * DPR; camera.aspect = W / H; camera.fov = W < H ? 70 : 55; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+scene.add(new THREE.HemisphereLight('#c9c3ff', '#3a2c22', 1.1));
+const sun = new THREE.DirectionalLight('#fff1dc', 1.6); sun.position.set(4, 9, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 50 }); scene.add(sun, sun.target);
+// ground: a painted earth texture so you can feel distance
+const gtx = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#3a2c22'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2200; i++) { g.fillStyle = ['#43332a', '#33261d', '#4a3a2c', '#3e3a26'][i % 4]; g.globalAlpha = 0.5; g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 9, 1 + Math.random() * 5, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const ARENA = 18;   // the ring of posts (radius, metres) — big enough for archers to stand well back
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: gtx, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+{ const postM = new THREE.MeshStandardMaterial({ color: '#4a3d6e', roughness: 0.9 }), stoneM = new THREE.MeshStandardMaterial({ color: '#5a4a3a', roughness: 1 });
+  for (let i = 0; i < 44; i++) { const a = i / 44 * Math.PI * 2, r = ARENA + 0.7; const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.1, 8), postM); p.position.set(Math.cos(a) * r, 0.55, Math.sin(a) * r); p.castShadow = true; scene.add(p); }
+  for (let i = 0; i < 160; i++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06 + Math.random() * 0.12, 0), stoneM); const a = Math.random() * 6.28, r = 1 + Math.random() * (ARENA - 1); s.position.set(Math.cos(a) * r, 0.03, Math.sin(a) * r); s.rotation.set(Math.random() * 3, Math.random() * 3, 0); s.castShadow = s.receiveShadow = true; scene.add(s); } }
+
+// ── a fighter. Body points are in his own frame: f = forward (toward the other man), u = up, s = to his right (metres)
+const HIP = { f: 0, u: 0.98, s: 0 }, NECK = { f: 0.03, u: 1.52, s: 0 }, HEAD = { f: 0.05, u: 1.72, s: 0 };
+const SHO_R = { f: 0.02, u: 1.45, s: 0.2 }, SHO_L = { f: 0.02, u: 1.45, s: -0.2 }, HIP_R = { f: 0, u: 0.95, s: 0.1 }, HIP_L = { f: 0, u: 0.95, s: -0.1 };
+const UP = 0.32, FORE = 0.3, REACH = UP + FORE - 0.005, BLADE = 0.95, THIGH = 0.5, SHIN = 0.48;
+const GUARD = { f: 0.32, u: 1.17, s: 0.12 };
+// the sword moves — yours and the red man's are the same. wind = where the hand goes first, hit = where it snaps to.
+const MOVES = {
+  chop:  { name: 'CHOP',            wind: { f: -0.05, u: 1.97, s: 0.15 }, hit: { f: 0.5, u: 1.05, s: 0.05 },  w: 0.14, st: 0.2, step: 1.2, dmg: 1 },
+  rise:  { name: 'RISING CUT',      wind: { f: 0.3, u: 0.9, s: 0.1 },     hit: { f: 0.4, u: 1.95, s: 0.05 },  w: 0.12, st: 0.2, step: 1.0, dmg: 1 },
+  cutR:  { name: 'CUT FROM RIGHT',  wind: { f: 0.05, u: 1.55, s: 0.6 },   hit: { f: 0.45, u: 1.3, s: -0.4 },  w: 0.14, st: 0.2, step: 1.2, dmg: 1 },
+  cutL:  { name: 'BACKHAND CUT',    wind: { f: 0.15, u: 1.55, s: -0.4 },  hit: { f: 0.45, u: 1.3, s: 0.55 },  w: 0.14, st: 0.2, step: 1.2, dmg: 0.9 },
+  lowR:  { name: 'LOW CUT (RIGHT)', wind: { f: 0.05, u: 1.8, s: 0.45 },   hit: { f: 0.45, u: 0.8, s: -0.35 }, w: 0.14, st: 0.2, step: 1.2, dmg: 0.9 },
+  lowL:  { name: 'LOW CUT (LEFT)',  wind: { f: 0.1, u: 1.8, s: -0.35 },   hit: { f: 0.45, u: 0.8, s: 0.45 },  w: 0.14, st: 0.2, step: 1.2, dmg: 0.9 },
+  stab:  { name: 'STAB',            wind: { f: -0.15, u: 1.4, s: 0.2 },   hit: { f: 0.62, u: 1.45, s: 0.05 }, w: 0.12, st: 0.18, step: 2.6, dmg: 1 },
+  swing: { name: 'BIG SWING',       wind: { f: -0.25, u: 1.6, s: 0.65 },  hit: { f: 0.5, u: 1.25, s: -0.5 },  w: 0.2, st: 0.24, step: 1.8, dmg: 1.3 },
+};
+const AI_MOVES = ['chop', 'rise', 'cutR', 'cutL', 'lowR', 'lowL', 'stab', 'swing'];
+
+function newF(x, z, ai, col) { return { x, z, yaw: 0, ai, col, vx: 0, vz: 0, kx: 0, kz: 0, ph: 0, m: 0, y: 0, vy: 0, cr: 0, sh: 0, jl: false, land: 0, bob: 0, mvF: 1, mvS: 0,
+  hand: V(GUARD.f, GUARD.u, GUARD.s), hv: V(), bdir: V(0.73, 0.68, 0).normalize(), tipPrev: null, tipSpd: 0, blade: null, trail: [],
+  hp: 100, hurt: 0, flash: 0, ko: 0, hitCD: 0, st: 'approach', stT: 0, mv: null, queue: null, blockT: 0, guardUp: false, strafe: 1 }; }
+// his frame -> world. Three.js world: x, y up, z
+const fwdOf = F => V(Math.sin(F.yaw), 0, Math.cos(F.yaw)), rightOf = F => V(-Math.cos(F.yaw), 0, Math.sin(F.yaw));
+function W3(F, p) { const fw = fwdOf(F), rt = rightOf(F); return V(F.x + fw.x * p.f + rt.x * p.s, p.u + F.bob, F.z + fw.z * p.f + rt.z * p.s); }
+const L3 = (p) => V(p.f, p.u, p.s);   // local (f,u,s) as a vector for maths in his frame
+const toFUS = v => ({ f: v.x, u: v.y, s: v.z });
+
+// two-bone reach in his frame; pole = which way the elbow / knee points
+function ik2(S0, T, a, b, pole) {
+  const d = T.clone().sub(S0); let L = d.length(); const n = d.clone().normalize(); L = clamp(L, 0.03, a + b - 1e-3);
+  const cosA = clamp((a * a + L * L - b * b) / (2 * a * L), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  const pp = pole.clone().sub(n.clone().multiplyScalar(pole.dot(n))); if (pp.lengthSq() < 1e-6) pp.set(0, -1, 0); pp.normalize();
+  return S0.clone().add(n.multiplyScalar(a * cosA)).add(pp.multiplyScalar(a * sinA));
+}
+
+// ── meshes: thick limbs so they read in 3D
+const UPY = V(0, 1, 0), sphGeo = new THREE.SphereGeometry(1, 16, 12);
+let collect = null;
+function limb(mat, r = 0.045, L0 = 0.3) { const m = new THREE.Mesh(r ? new THREE.CapsuleGeometry(r, L0, 4, 10) : new THREE.CylinderGeometry(1, 1, 1, 8), mat); m.userData.L0 = r ? L0 : 1; m.userData.cap = !!r; m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
+function ball(mat) { const m = new THREE.Mesh(sphGeo, mat); m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
+function setLimb(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); if (m.userData.cap) m.scale.set(1, L / m.userData.L0, 1); else m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
+function makeRig(col, dark) {
+  collect = [];
+  const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }), matD = new THREE.MeshStandardMaterial({ color: dark, roughness: 0.7 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#e4ebf5', metalness: 0.25, roughness: 0.3, emissive: '#5c6878' }), gold = new THREE.MeshStandardMaterial({ color: '#ffd27a', metalness: 0.6, roughness: 0.4 }), wood = new THREE.MeshStandardMaterial({ color: '#7a4f2e', roughness: 0.8 });
+  const R = { mat, matD, torso: limb(mat, 0.11, 0.54), head: ball(mat), legs: [limb(mat, 0.055, 0.5), limb(mat, 0.048, 0.48), limb(matD, 0.055, 0.5), limb(matD, 0.048, 0.48)], feet: [limb(mat, 0.04, 0.14), limb(matD, 0.04, 0.14)], arms: [limb(mat, 0.045, 0.32), limb(mat, 0.04, 0.3), limb(matD, 0.045, 0.32), limb(matD, 0.04, 0.3)], joints: [ball(mat), ball(matD), ball(mat), ball(matD)],   // knees R/L, elbows R/L
+    blade: limb(steel, 0), guard: limb(gold, 0), grip: limb(wood, 0), shield: new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 24), new THREE.MeshStandardMaterial({ color: '#7a4f2e', roughness: 0.8 })),
+    rim: new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.02, 8, 28), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.7, roughness: 0.3 })) };
+  const bowM = new THREE.MeshStandardMaterial({ color: '#8a5a32', roughness: 0.7 }), strM = new THREE.MeshBasicMaterial({ color: '#f2ead8' }), shaftM = new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.6 });
+  const bg = new THREE.TorusGeometry(0.62, 0.022, 6, 24, 1.7); bg.rotateZ(-0.85); bg.translate(-0.62, 0, 0);   // the bow: an arc whose middle (the grip) sits at the origin, bulging toward +x (the aim)
+  R.bow = new THREE.Mesh(bg, bowM); R.bow.castShadow = true; scene.add(R.bow); collect.push(R.bow);
+  R.str = [limb(strM, 0), limb(strM, 0)]; R.nock = limb(shaftM, 0);
+  R.mats = [mat, matD, steel, gold, wood, R.shield.material, R.rim.material, bowM];
+  R.shield.castShadow = true; R.rim.castShadow = true; scene.add(R.shield, R.rim); collect.push(R.shield, R.rim); R.all = collect; collect = null; return R;
+}
+
+let P = null, HUMANS = [], FOES = [], ALLIES = [], camPos = V(0, 2, -3), camLook = V(0, 1.2, 2), arrows = [], rollReq = 0, RES = '', arrowSeq = 0;
+const bow = { drawing: false, draw: 0, x0: 0, y0: 0, cd: 0, aim: null };   // YOUR bow pad (each screen has its own)
+const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a84a62'], ['#ff5a5a', '#a83838'], ['#ffb26a', '#b87a3a'], ['#d86aa8', '#98447a']];
+const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a']];   // you blue, player 2 green
+const SET = { n: clamp(+(localStorage.getItem('coop3d_n') || 3), 1, 6), mix: localStorage.getItem('coop3d_mix') || 'random', still: localStorage.getItem('coop3d_still') === '1' };   // the computer men (host chooses)
+let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorage.getItem('coop3d_name') || '';
+const blankInp = () => ({ f: 0, s: 0, duck: false, shield: false, jump: false, roll: 0, bw: { drawing: false, draw: 0, el: 0 } });
+function newRound() {   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
+  for (const a of arrows) scene.remove(a.mesh); arrows = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
+  const pl = NET.players.length ? NET.players : [{ id: 'host', name: myName || 'P1', cls: myCls }];
+  HUMANS = pl.map((q, i) => { const archer = q.cls === 'archer', H = newF(i ? 1.6 : -1.6, archer ? -13 : -6, false);
+    return Object.assign(H, { human: true, team: 'blue', slot: 'h' + i, archer, name: q.name || 'P' + (i + 1), pid: q.id, inp: blankInp(), bw: { drawing: false, draw: 0, el: 0 }, yaw: 0 }); });
+  P = HUMANS.find(H => H.pid === NET.myId) || HUMANS[0];
+  FOES = []; const fi = [], ai = [];
+  for (let i = 0; i < SET.n; i++) (SET.mix === 'archers' || (SET.mix === 'random' && Math.random() < 0.5) ? ai : fi).push(i);
+  const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
+    FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, name: (archer ? 'RED ARCHER' : 'RED FIGHTER') + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
+  spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
+}
+const rigs = {}; HUM_COL.forEach((c, i) => rigs['h' + i] = makeRig(c[0], c[1])); FOE_COL.forEach((c, i) => rigs['e' + i] = makeRig(c[0], c[1]));
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
+let touch = null, mtouch = null, stouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
+const keys = {};
+
+// ── control layout (HUD)
+const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30, R }; };
+const cbtn = () => { const Pd = pad(), r = Math.min(W, H) * 0.06; return { cx: Math.min(W - r - 8, Pd.cx + Pd.R * 0.98), cy: Math.max(r + 70, Pd.cy - Pd.R * 0.98), r }; };   // 🎥 arrow cam: top-right of the bow circle (Craig)
+const acam = { on: false, held: false, id: null, downAt: 0, ar: null, landT: 0 };   // tap = on/off for every shot · hold = only while held
+const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: Math.max(r + 16, M.cx - M.R * 0.55), cy: M.cy - M.R - r - 34, r }; };   // above the move pad, to the left (Craig)
+const pad = () => { const M = mpad(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (M.cx + M.R + 40)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
+
+// ── reading a flick (like the kick/punch game: only the last 450 ms counts). In 3D, left and right DO matter.
+function classifySword(pts, startInner) {
+  const Pd = pad(), pE = pts[pts.length - 1], i0 = Math.max(0, pts.findIndex(q => pE[2] - q[2] < 450)), seg = pts.slice(i0);
+  const p0 = seg[0], dx = pE[0] - p0[0], dy = pE[1] - p0[1], L = Math.hypot(dx, dy);
+  if (L < 14) return null;
+  let maxd = 0; for (const q of seg) { const d = Math.abs((q[0] - p0[0]) * dy - (q[1] - p0[1]) * dx) / L; if (d > maxd) maxd = d; }
+  const curve = maxd / L, inner = startInner && seg.every(q => Math.hypot(q[0] - Pd.cx, q[1] - Pd.cy) < Pd.r * 1.08);
+  const speed = L / Math.max(16, pE[2] - p0[2]), power = clamp(speed / (inner ? 0.45 : 0.8), 0.6, 1.6);
+  const ang = Math.atan2(-dy, dx) * 180 / Math.PI;   // 0 = flick right, 90 = up, -90 = down, ±180 = left
+  let k;
+  if (inner) k = 'stab';
+  else if (curve > 0.2) k = 'swing';
+  else if (ang > 30 && ang < 150) k = 'rise';
+  else if (ang < -60 && ang > -120) k = 'chop';
+  else if (ang <= -120 && ang > -165) k = 'lowR';   // down and to the left = from your right side
+  else if (ang >= -60 && ang < -15) k = 'lowL';
+  else if (Math.abs(ang) >= 150 || ang <= -165) k = 'cutR';   // right-to-left
+  else k = 'cutL';   // left-to-right
+  return { k, power };
+}
+function startMove(F, k, power, wm) { F.mv = { d: MOVES[k], k, t: 0, power, wm }; }
+function moveStep(F, dt) {
+  const m = F.mv, d = m.d, w = d.w * m.wm; m.t += dt;
+  if (m.t < w) return { T: d.wind, k: 1 - Math.exp(-(18 / m.wm) * dt), active: true, phase: 'wind' };
+  if (m.t < w + d.st) return { T: d.hit, k: 1 - Math.exp(-26 * m.power * dt), active: true, phase: 'strike', step: d.step * 1.4 };
+  if (m.t < w + d.st + 0.22) return { T: GUARD, k: 1 - Math.exp(-8 * dt), active: false, phase: 'recover' };
+  F.mv = null; return null;
+}
+const winding = F => F.mv && F.mv.t < F.mv.d.w * F.mv.wm;
+
+// ── body movement (walk / strafe / jump / duck / shield). fw, st = wanted speed forward and to his right (m/s)
+function bodyStep(F, fw, st, jump, duck, shield, dt) {
+  const fv = fwdOf(F), rv = rightOf(F), wx = fv.x * fw + rv.x * st, wz = fv.z * fw + rv.z * st, sp = Math.hypot(wx, wz), cur = Math.hypot(F.vx, F.vz);
+  const kk = 1 - Math.exp(-(sp > cur ? 5 : 8) * dt); F.vx = lerp(F.vx, wx, kk); F.vz = lerp(F.vz, wz, kk);
+  F.x += (F.vx + F.kx) * dt; F.z += (F.vz + F.kz) * dt; const kd = Math.exp(-7 * dt); F.kx *= kd; F.kz *= kd;
+  const ground = F.y <= 0;
+  if (jump && !F.jl && ground && !F.ko) { F.vy = 5.6 + Math.hypot(F.vx, F.vz) * 0.15; F.cr = 0; }
+  F.jl = jump;
+  if (!ground || F.vy > 0) { F.vy -= 15 * dt; F.y += F.vy * dt; if (F.y <= 0) { F.y = 0; F.vy = 0; F.land = 0.12; } }
+  F.land = Math.max(0, F.land - dt);
+  F.cr = lerp(F.cr, duck && F.y <= 0 ? 1 : F.land > 0 ? 0.35 : 0, 1 - Math.exp(-14 * dt));
+  F.sh = lerp(F.sh, shield ? 1 : 0, 1 - Math.exp(-16 * dt));
+  const v = Math.hypot(F.vx, F.vz), lf = F.vx * fv.x + F.vz * fv.z, ls = F.vx * rv.x + F.vz * rv.z;   // speed in his own frame
+  if (v > 0.1) { F.mvF = lf / v; F.mvS = ls / v; }
+  F.ph += v * dt * (Math.PI / 0.62); F.m = lerp(F.m, clamp(v / 1.2, 0, 1), 1 - Math.exp(-8 * dt));
+  const onG = F.y <= 0 ? 1 : 0;
+  F.bob = (-Math.abs(Math.sin(F.ph)) * 0.035 * F.m - 0.02 * clamp(v / 4, 0, 1)) * onG + F.y - F.cr * 0.4;
+  F.hurt = Math.max(0, F.hurt - dt); F.flash = Math.max(0, F.flash - dt); F.hitCD = Math.max(0, F.hitCD - dt); F.blockT = Math.max(0, F.blockT - dt);
+  if (F.ko) F.ko += dt;
+}
+// ── the sword arm: the hand chases its target; the blade points out along the arm and trails behind fast moves
+function armStep(F, T, k, active, dt) {
+  const S0 = L3(SHO_R), t = L3(T).sub(S0); if (t.length() > REACH) t.setLength(REACH); t.add(S0);
+  const prev = F.hand.clone(); F.hand.lerp(t, k); const vel = F.hand.clone().sub(prev).divideScalar(dt); F.hv.lerp(vel, 0.3);
+  const d = F.hand.clone().sub(S0), ext = clamp(d.length() / REACH, 0, 1);
+  let want = active ? d.normalize().add(V(0, lerp(0.9, 0.25, ext), 0)).normalize() : V(0.73, 0.68, -0.05).normalize();
+  const sp = F.hv.length(); if (sp > 0.5) want.add(F.hv.clone().normalize().multiplyScalar(-clamp(sp / 14, 0, 0.45) * 1.6)).normalize();
+  F.bdir.lerp(want, 1 - Math.exp(-14 * dt)).normalize();
+  bladeFrom(F, dt);
+}
+function bladeFrom(F, dt) {   // the sword in the world, from his hand and the blade's direction (the joined screen uses this too)
+  const h = W3(F, toFUS(F.hand)), fv = fwdOf(F), rv = rightOf(F), bw = fv.clone().multiplyScalar(F.bdir.x).add(V(0, F.bdir.y, 0)).add(rv.clone().multiplyScalar(F.bdir.z)).normalize();
+  const tip = h.clone().add(bw.clone().multiplyScalar(BLADE));
+  if (F.tipPrev) F.tipSpd = lerp(F.tipSpd, tip.distanceTo(F.tipPrev) / dt, 0.5); F.tipPrev = tip.clone();
+  F.blade = { a: h.clone().add(bw.clone().multiplyScalar(0.1)), b: tip, h, dir: bw };
+  const now = performance.now(); F.trail.push({ h: h.clone().add(bw.clone().multiplyScalar(0.2)), t: tip, at: now, sp: F.tipSpd }); F.trail = F.trail.filter(q => now - q.at < 110);
+}
+const shieldPos = F => { const sk = F.sh; return { f: lerp(0.3, 0.45, sk), u: lerp(1.25, 1.45, sk), s: lerp(-0.22, -0.02, sk) }; };
+
+// ── 3D distance helpers
+function segSeg(p1, q1, p2, q2) {   // closest distance between two segments
+  const d1 = q1.clone().sub(p1), d2 = q2.clone().sub(p2), r = p1.clone().sub(p2), a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r);
+  let s, t; if (a < 1e-9 && e < 1e-9) return p1.distanceTo(p2);
+  if (a < 1e-9) { s = 0; t = clamp(f / e, 0, 1); } else { const c = d1.dot(r); if (e < 1e-9) { t = 0; s = clamp(-c / a, 0, 1); } else { const b = d1.dot(d2), den = a * e - b * b;
+    s = den !== 0 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } } }
+  return p1.clone().add(d1.multiplyScalar(s)).distanceTo(p2.clone().add(d2.multiplyScalar(t)));
+}
+const ptSeg = (p, a, b) => segSeg(p, p, a, b);
+
+function spark(at, col, n = 8, net = true) { for (let i = 0; i < n; i++) sparks.push({ p: at.clone(), v: V((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), life: 0.35, col }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['s', at.x, at.y, at.z, col, n]); }
+const LOG = []; function pop(text, at, col, size = 1, net = true) { LOG.push(text); pops.push({ text, p: at.clone().add(V(0, 0.3, 0)), t: 0, col, size }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['p', text, at.x, at.y, at.z, col, size]); }
+function bounce(A) { A.hand.lerp(L3(GUARD), 0.6); A.mv = null; if (A.ai) { A.st = 'recover'; A.stT = 0.6; } }
+function shove(G, A, k) { const fv = fwdOf(A); G.kx += fv.x * k; G.kz += fv.z * k; }
+
+// ── a fast blade hurts; a moving blade or a raised shield stops it
+function checkHit(A, G) {
+  if (A.hitCD > 0 || A.ko || G.ko || !A.blade || A.tipSpd < 4) return;
+  const bl = A.blade;
+  if (G.blade && G.tipSpd > 2.5 && segSeg(bl.a, bl.b, G.blade.a, G.blade.b) < 0.06) {
+    const at = bl.b.clone().add(G.blade.b).multiplyScalar(0.5); spark(at, '#ffffff', 10); pop('CLASH', at, '#ffe9a8'); A.hitCD = 0.3; G.hitCD = Math.max(G.hitCD, 0.15); shove(A, A, -1.2); bounce(A); freeze = 0.04; return; }
+  const sc = W3(G, shieldPos(G));
+  if (G.sh > 0.5 && ptSeg(sc, bl.a, bl.b) < 0.32) { spark(sc, '#ffd27a', 10); pop('BLOCKED', sc, '#ffd27a'); A.hitCD = 0.35; shove(G, A, 1.4); shove(A, A, -0.8); bounce(A); freeze = 0.04; return; }
+  const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z);
+  let part = null;
+  if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
+  if (!part) return;
+  const dmg = Math.round(clamp(A.tipSpd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1));
+  G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, 2.4); A.hitCD = 0.4; freeze = 0.07;
+  const at = part === 'head' ? head : part === 'body' ? hip.clone().add(neck).multiplyScalar(0.5) : hip.clone().add(foot).multiplyScalar(0.5);
+  spark(at, '#ff6b5a', 12); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
+  if (G.hp <= 0) koNow(G);
+}
+
+// ── ARCHERS: your bow pad (pull back + let go) and everyone's arrows
+const BOW_TIP = new THREE.Vector3();
+const bowOrigin = F => W3(F, { f: 0.4, u: 1.45, s: -0.08 }), arrowSpeed = draw => lerp(6, 25, draw);
+function bowAim() {   // side-on bow: pull LEFT = more force (further), pull DOWN-left = the arrow goes higher. Left/right in the world comes from your aim line.
+  const Pd = pad(), back = bow.x0 - touch.x, down = touch.y - bow.y0, pullF = clamp(Math.hypot(back, down) / (Pd.R * 0.85), 0, 1), ok = back > Pd.R * 0.08;
+  const el = ok ? clamp(Math.atan2(down, back), -0.25, 1.15) : 0, speed = arrowSpeed(bow.draw), o = bowOrigin(P), fv = fwdOf(P);
+  return { pullF, ok, el, dir: fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
+}
+function makeArrowMesh(col = '#7ab8ff') { const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), new THREE.MeshStandardMaterial({ color: '#d8c49a' })), tp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.6 })), fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004), new THREE.MeshBasicMaterial({ color: col }));
+  tp.position.y = 0.42; fl.position.y = -0.32; g.add(sh, tp, fl); g.traverse(m => m.castShadow = true); scene.add(g); return g; }
+function fireArrow(F, el, draw, yawErr = 0) {   // (host) an arrow leaves F's bow
+  const fv = fwdOf(F).applyAxisAngle(UPY, yawErr), dir = fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize();
+  const ar = { id: ++arrowSeq, p: bowOrigin(F), v: dir.multiplyScalar(arrowSpeed(draw)), stuck: false, t: 0, team: F.team, owner: F.slot, dmgMul: F.ai ? 0.7 : 1, mesh: makeArrowMesh(F.team === 'red' ? '#ff7a6a' : '#7ab8ff') };
+  arrows.push(ar); if (F === P) { acam.ar = ar; acam.landT = 0; } return ar;
+}
+function shootLocal() {   // you let go of the bow pad
+  const a = bowAim(); if (!a.ok || a.pullF < 0.12 || bow.draw < 0.1) return false;   // barely pulled (or pushed the wrong way) = no shot
+  if (NET.role === 'guest') { sendHost({ t: 'shot', el: a.el, draw: bow.draw }); acam.wait = performance.now(); } else fireArrow(P, a.el, bow.draw);
+  bow.cd = 0.35; lastMove = { txt: 'SHOT  ' + Math.round(bow.draw * 100) + '%', at: performance.now() }; LOG.push('shot ' + Math.round(bow.draw * 100)); return true;
+}
+function koNow(G) {   // knocked out. The round ends when all of you are down, or all of them.
+  G.ko = 0.001; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); for (const H of HUMANS) if (H.attacker === G) H.attacker = null;
+  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || FOES.every(o => o.ko))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
+}
+function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
+  G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; G.kx += dir.x * push; G.kz += dir.z * push; freeze = 0.05;
+  spark(at, '#ff6b5a', 12); pop(label + '-' + dmg, at, '#ff8a7a');
+  if (G.hp <= 0) koNow(G);
+}
+function arrowStep(dt) {
+  for (const a of arrows) {
+    if (a.stuck) { a.t -= dt; if (a.host) a.p.copy(W3(a.host, a.off)); continue; }
+    const prev = a.p.clone(); a.v.y -= 9.8 * dt; a.p.addScaledVector(a.v, dt); a.t += dt;
+    for (const G of [...HUMANS, ...ALLIES, ...FOES]) { if (G.ko || G.team === a.team) continue;   // arrows only hurt the other team
+      const sc = W3(G, shieldPos(G));
+      if (!G.archer && G.sh > 0.4 && ptSeg(sc, prev, a.p) < 0.3) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; spark(sc, '#ffd27a', 8); pop('BLOCKED', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02; break; }
+      const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z); let part = null;
+      if (ptSeg(head, prev, a.p) < 0.16) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14) part = 'legs';
+      if (part) { const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1) * a.dmgMul);
+        a.stuck = true; a.t = 1.0; a.host = G; const hp = a.p.clone(); a.off = { f: 0.05, u: hp.y - G.bob, s: 0 };
+        if (part === 'legs') { G.slowT = 1.8; pop('SLOWED', V(G.x, 0.6, G.z), '#7ad7ff'); }
+        hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize()); break; }
+    }
+    if (!a.stuck && a.p.y <= 0.02) { a.p.y = 0.02; a.stuck = true; a.t = 3; }
+    if (!a.stuck && (a.t > 4 || Math.hypot(a.p.x, a.p.z) > ARENA + 12)) a.t = -1, a.stuck = true;
+  }
+  for (const a of arrows) if (a.stuck && a.t <= 0) scene.remove(a.mesh);
+  arrows = arrows.filter(a => !(a.stuck && a.t <= 0));
+}
+function poseArrows() { for (const a of arrows) { const d = a.stuck && a.host ? fwdOf(a.host).multiplyScalar(-1).add(V(0, -0.15, 0)).normalize() : a.v.clone().normalize();
+  if (!a.stuck || a.host) a.dir = d; a.mesh.position.copy(a.p).addScaledVector(a.dir || d, a.stuck ? -0.3 : -0.38); a.mesh.quaternion.setFromUnitVectors(UPY, a.dir || d); } }
+
+// ── the computer men. Fighters: walk up, circle, then wind up slowly (watch which side the sword goes) and strike — one at a time on each of you.
+function aiStep(F, dt) {
+  const tgt = F.focus && !F.focus.ko ? F.focus : null, d = tgt ? Math.hypot(tgt.x - F.x, tgt.z - F.z) : 99;
+  let fw = 0, st = 0, T = GUARD, k = 1 - Math.exp(-8 * dt), active = false, shield = false; F.wn = '';
+  if (F.archer) { aiArcher(F, tgt, d, dt); return; }
+  if (!F.ko && tgt && !F.dummy) {
+    const waiting = tgt.attacker && tgt.attacker !== F;
+    F.stT -= dt;
+    if (F.hurt > 0 && F.st !== 'recover') { F.st = 'recover'; F.stT = 0.5; F.mv = null; if (tgt.attacker === F) { tgt.attacker = null; tgt.restT = 0.5; } }
+    if (F.st === 'hover' && (tgt.tipSpd > 4 || winding(tgt)) && d < 2.6 && Math.random() < dt * 5) F.blockT = 0.5;
+    if (tgt.archer && tgt.bw && tgt.bw.drawing && tgt.bw.draw > 0.3 && d > 2.2 && Math.random() < dt * 3.5) F.blockT = 0.9 + Math.random() * 0.6;   // he sees you drawing: shield up
+    switch (F.st) {
+      case 'approach': fw = tgt.archer ? 3.4 : 2.0; if (tgt.archer) { shield = F.blockT > 0 || F.guardUp; if (d > 4) st = Math.sin(performance.now() / 420 + F.idx * 2) * 1.8; }   // vs an archer: run at him, zig-zag, shield up when he draws
+        if (d < (waiting ? 2.8 : 2.0)) { F.st = 'hover'; F.stT = 0.6 + Math.random() * 1.2; } break;
+      case 'hover': { const want = (waiting ? 2.7 : 1.8) + Math.sin(performance.now() / 600 + F.idx) * 0.25; fw = clamp((d - want) * 2, -1.2, 1.2); st = F.strafe * (waiting ? 1.1 : 0.9); shield = F.blockT > 0 || F.guardUp || waiting && d < 2.4;
+        if (d > 3.4 && !waiting || tgt.archer && d > 3.4) F.st = 'approach';
+        else if (F.stT <= 0 && !tgt.attacker && (tgt.restT || 0) <= 0) { tgt.attacker = F; F.st = 'closein'; F.stT = 2.5; } break; }
+      case 'closein': fw = 2.2; st = 0; if (d < 1.85 || F.stT <= 0) { startMove(F, AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)], 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
+      case 'attack': { const r = F.mv && moveStep(F, dt);
+        if (!r) { F.st = 'recover'; F.stT = 0.45; if (tgt.attacker === F) { tgt.attacker = null; tgt.restT = 0.5 + Math.random() * 0.7; } break; }
+        T = r.T; k = r.k; active = r.active; fw = r.step !== undefined ? r.step : r.phase === 'wind' ? clamp((d - 1.3) * 2, -1, 1) * 0.9 : 0; break; }
+      case 'recover': fw = -0.9; if (F.stT <= 0) { F.st = 'hover'; F.stT = 0.8 + Math.random() * 1.6; F.guardUp = Math.random() < (tgt.archer ? 0.3 : 0.4); if (Math.random() < 0.5) F.strafe = -F.strafe; } break;
+    }
+    if (winding(F)) F.wn = F.mv.d.name;
+  }
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = (F.slowT > 0 ? 0.5 : 1) * (1 - F.sh * 0.4); fw *= sl; st *= sl;   // shield up = slower; a leg hit = slower
+  bodyStep(F, fw, st, false, false, shield && !F.ko, dt);
+  armStep(F, T, k, active, dt);
+}
+function aiArcher(F, tgt, d, dt) {   // the computer archer: keeps his distance, draws (AIMING shows over him), lets go with a little error
+  let fw = 0, st = 0; const B = F.bw;
+  if (!F.ko && tgt && !F.dummy) {
+    F.acd -= dt;
+    if (F.hurt > 0 && B.drawing) { B.drawing = false; B.draw = 0; F.acd = 0.9; }
+    fw = d < 4 ? -3.2 : d < 10 ? -2.2 : d > 18 ? 2.4 : 0; st = F.strafe * 1.1;
+    if (B.drawing) { fw *= 0.4; st *= 0.3; B.draw = Math.min(1, B.draw + dt * 1.25);
+      const o = bowOrigin(F), D = Math.hypot(tgt.x - o.x, tgt.z - o.z), dh = 1.2 + tgt.bob - o.y, g = 9.8, v = arrowSpeed(B.draw), v2 = v * v, disc = v2 * v2 - g * (g * D * D + 2 * dh * v2);
+      B.el = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * D)) : 0.6;
+      if (B.draw >= 1) { fireArrow(F, B.el + (Math.random() - 0.5) * 0.06, 1, (Math.random() - 0.5) * 0.07); B.drawing = false; B.draw = 0; F.acd = 1.8 + Math.random() * 1.8; if (Math.random() < 0.45) F.strafe = -F.strafe; } }
+    else if (F.acd <= 0 && d < 30 && d > 3) { B.drawing = true; B.draw = 0; }
+    if (B.drawing && B.draw > 0.15) F.wn = 'AIMING';
+  } else { B.drawing = false; B.draw = 0; }
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt);
+  F.blade = null; F.tipSpd = 0; F.trail = [];
+}
+function padFlick() {   // a FAST flick on the move pad: up = jump, down = duck (a slow push just walks)
+  const M = mpad(), now = performance.now(), h = mtouch.hist; while (h.length > 2 && now - h[0][2] > 200) h.shift();
+  const o = h[0], dx = mtouch.x - o[0], dy = mtouch.y - o[1], need = M.R * 0.4;
+  if (-dy > need && -dy > Math.abs(dx) * 1.2 && !mtouch.jumped) { jumpReq = true; mtouch.jumped = true; mtouch.duck = false; }
+  if (dy > need && dy > Math.abs(dx) * 1.2) mtouch.duck = true;
+  if (Math.abs(dx) > need && Math.abs(dx) > Math.abs(dy) * 1.2 && !mtouch.rolled) { rollReq = Math.sign(dx); mtouch.rolled = true; }
+  if (Math.hypot(dx, dy) < M.R * 0.1) mtouch.jumped = mtouch.rolled = false;   // finger has settled: ready to jump again
+  if (mtouch.duck && mtouch.y < M.cy - M.R * 0.15) mtouch.duck = false;   // slid back up = stand up
+}
+function padMove() {
+  if (mtouch) { const M = mpad(); let ux = clamp((mtouch.x - M.cx) / M.R, -1, 1), uy = clamp(-(mtouch.y - M.cy) / M.R, -1, 1); if (Math.hypot(ux, uy) < 0.12) ux = uy = 0;
+    return mtouch.duck ? { f: 0, s: ux * 0.6, duck: true } : { f: uy, s: ux }; }
+  return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), duck: !!keys.c };
+}
+function localInput() {   // what YOUR fingers say this frame
+  const u = P && !P.ko ? padMove() : { f: 0, s: 0 };
+  const I = { f: u.f, s: u.s, duck: !!u.duck, shield: !!(stouch || keys.shift || keys.q), jump: jumpReq || !!keys[' '], roll: rollReq, bw: { drawing: !!(bow.drawing && touch), draw: bow.draw, el: bow.aim ? bow.aim.el : 0 } };
+  jumpReq = false; rollReq = 0; return I;
+}
+function localBowStep(dt) {   // your bow pad: the pull builds the draw (each screen runs this for its own player)
+  if (!P || !P.archer) return; bow.cd = Math.max(0, bow.cd - dt);
+  if (bow.drawing && touch && !P.ko) { const a = bowAim(); bow.draw += (a.pullF - bow.draw) * Math.min(1, dt * 14); bow.aim = bowAim(); } else { bow.draw = Math.max(0, bow.draw - dt * 4); if (!touch) bow.drawing = false; }
+}
+function humanStep(F, dt) {   // a player: you, or the other player's fingers sent over the network
+  const I = F.inp, u = F.ko ? { f: 0, s: 0 } : I, B = F.bw = I.bw, slow = (1 - F.cr * 0.6) * (1 - F.sh * 0.35) * (F.archer && B.drawing ? 0.45 : 1);   // drawing the bow = walk slowly
+  let fw = u.f * (u.f > 0 ? (F.archer ? 3.8 : 4.2) : (F.archer ? 3.1 : 2.4)) * slow, st = u.s * (F.archer ? 3.0 : 2.6) * slow;   // the archer backs off faster (he has to keep his distance)
+  if (I.roll && !F.ko && F.y <= 0 && !(F.rollT > 0)) { F.rollT = 0.32; F.rollDir = I.roll; } I.roll = 0;
+  if (F.rollT > 0) { F.rollT -= dt; fw = 0; st = F.rollDir * 6.5; }   // roll: a quick dive to the side
+  const now = performance.now();
+  if (F.queue && now - F.queue.at > 600) F.queue = null;
+  if (F.queue && !F.ko && (!F.mv || F.mv.t > F.mv.d.w * F.mv.wm + F.mv.d.st)) { startMove(F, F.queue.k, F.queue.power, 1); F.queue = null; }
+  const r = !F.archer && F.mv && !F.ko ? moveStep(F, dt) : null; if (r && r.step !== undefined) fw = r.step;
+  const jmp = I.jump; I.jump = false;
+  bodyStep(F, fw, st, jmp && !F.ko, (!!u.duck || F.rollT > 0) && !F.ko, !F.archer && !!I.shield && !F.ko, dt);
+  if (F.archer) { F.blade = null; F.tipSpd = 0; F.trail = []; }
+  else armStep(F, r ? r.T : GUARD, r ? r.k : 1 - Math.exp(-8 * dt), r ? r.active : false, dt);
+}
+// Craig's rule: auto-focus always goes to the NEAREST enemy (a 0.5 m margin keeps it from flicking between two at nearly the same distance)
+function nearestFoe(F, foes) { let best = null, bd = 1e9; for (const o of foes) { if (o.ko) continue; const d = Math.hypot(o.x - F.x, o.z - F.z) - (o === F.focus ? 0.5 : 0); if (d < bd) { bd = d; best = o; } } return best; }
+const foesOf = F => F.team === 'blue' ? FOES : [...HUMANS, ...ALLIES];
+function update(dt) {   // alone or hosting: the whole fight
+  { const I = localInput(), J = P.inp; Object.assign(J, I, { jump: J.jump || I.jump, roll: I.roll || J.roll }); }
+  for (const H of HUMANS) { H.restT = (H.restT || 0) - dt; const A = H.attacker; if (A && (A.ko || A.focus !== H || (A.st !== 'attack' && A.st !== 'closein'))) H.attacker = null; }   // one red fighter attacks each of you at a time
+  for (const F of [...HUMANS, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = F.human && F.lock && !F.lock.ko ? F.lock : nearestFoe(F, foesOf(F)) || F.focus;
+    if (F.human && F.aimPt) { if (Math.hypot(F.aimPt.x - F.x, F.aimPt.z - F.z) < 1.2) F.aimPt = null; else { F.yaw = Math.atan2(F.aimPt.x - F.x, F.aimPt.z - F.z); continue; } }
+    if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
+  for (const H of HUMANS) humanStep(H, dt); for (const F of [...ALLIES, ...FOES]) aiStep(F, dt);
+  const all = [...HUMANS, ...ALLIES, ...FOES].filter(F => !F.ko);   // nobody walks through anybody (but you can jump over)
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const A = all[i], B = all[j], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz) || 1e-3;
+    if (dd < 0.6 && A.y < 0.6 && B.y < 0.6) { const push = (0.6 - dd) / 2; A.x -= dx / dd * push; A.z -= dz / dd * push; B.x += dx / dd * push; B.z += dz / dd * push; } }
+  for (const F of [...HUMANS, ...ALLIES, ...FOES]) { const r = Math.hypot(F.x, F.z); if (r > ARENA - 0.7) { F.x *= (ARENA - 0.7) / r; F.z *= (ARENA - 0.7) / r; } }   // the ring of posts
+  for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { checkHit(H, F); checkHit(F, H); }
+  arrowStep(dt);
+  if (resetT > 0) { resetT -= dt; if (resetT <= 0) { newRound(); round++; } }
+}
+function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); }
+function camStep(dt) {   // the camera: behind your right shoulder, looking past you at the one you're focused on
+  const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
+  const Fz = P.aimPt || P.focus || FOES[0] || P, dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
+  camera.fov = (W < H ? 70 : 55) - dz * 6; camera.updateProjectionMatrix();
+  const Fo = P.aimPt || P.focus || FOES[0] || P, look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
+  let kc = 1 - Math.exp(-6 * dt);
+  if ((acam.on || acam.held) && acam.ar && P.archer) { const a = acam.ar;
+    if (a.stuck) acam.landT += dt;
+    if (acam.landT > 1.8) acam.ar = null;   // seen where it landed: back to you
+    else { const d = (a.dir || a.v).clone().normalize(), flat = d.clone().setY(0).normalize();
+      if (!a.stuck) { want.copy(a.p).addScaledVector(d, -1.7).add(V(0, 0.45, 0)); look.copy(a.p).addScaledVector(d, 4); kc = 1 - Math.exp(-22 * dt); }   // riding behind the arrow
+      else { want.copy(a.p).addScaledVector(flat, -2.6).add(V(0, 1.3, 0)).addScaledVector(V(-flat.z, 0, flat.x), 0.9); look.copy(a.p); kc = 1 - Math.exp(-5 * dt); }   // stopped: look at where it went in
+      camera.fov = W < H ? 70 : 55; camera.updateProjectionMatrix(); } }
+  camPos.lerp(want, kc); camLook.lerp(look, kc);
+}
+
+// ── posing the 3D bodies
+function poseRig(F, R) {
+  const Q = p => W3(F, p);
+  const ko = F.ko ? Math.min(1, F.ko / 0.45) * 1.45 : 0;
+  const fv = fwdOf(F), base = V(F.x, 0, F.z);
+  const tilt = v => { if (!ko) return v; const rel = v.clone().sub(base), up = rel.y, fw = rel.dot(fv); const nf = fw * Math.cos(ko) - up * Math.sin(ko), nu = fw * Math.sin(ko) + up * Math.cos(ko);   // fall over backwards
+    return base.clone().add(rel.clone().sub(fv.clone().multiplyScalar(fw)).setY(0)).addScaledVector(fv, nf).add(V(0, Math.max(0.05, nu), 0)); };
+  const P3 = p => tilt(Q(p));
+  // legs: feet step along the way he's moving (forward, back or sideways); in the air they tuck up
+  const amp = lerp(0, clamp(Math.hypot(F.vx, F.vz) / 4, 0.35, 1) * 0.42, F.m), air = clamp(F.y / 0.12, 0, 1);
+  const legs = [[HIP_R, 0.12, 0.18, F.ph, 0], [HIP_L, -0.12, -0.2, F.ph + Math.PI, 2]];
+  legs.forEach(([hp, s0, f0, ph, li], i) => {
+    const sw = Math.sin(ph) * amp * (1 - air), lift = Math.max(0, Math.cos(ph)) * 0.16 * F.m;
+    let ft = { f: f0 + F.mvF * sw, u: 0.04 + lift - F.bob, s: s0 + F.mvS * sw };
+    if (air) ft = { f: lerp(ft.f, f0 * 0.5 + 0.06, air), u: lerp(ft.u, hp.u - 0.7 + (i ? 0 : 0.1), air), s: s0 };
+    const hl = L3(hp), fl = L3(ft), kn = ik2(hl, fl, THIGH, SHIN, V(1, 0, 0));
+    const H3 = P3(hp), K3 = P3(toFUS(kn)), F3 = P3(ft), T3 = P3({ f: ft.f + 0.14, u: ft.u, s: ft.s });
+    setLimb(R.legs[li], H3, K3, 0.055); setLimb(R.legs[li + 1], K3, F3, 0.048); setLimb(R.feet[i], F3, T3, 0.04); R.joints[i].position.copy(K3); R.joints[i].scale.setScalar(0.055);
+  });
+  // body + head
+  setLimb(R.torso, P3(HIP), P3(NECK), 0.11); R.head.position.copy(P3(HEAD)); R.head.scale.setScalar(0.13);
+  // shield arm
+  const sp = shieldPos(F), sl = L3(SHO_L), sh = L3(sp), el = ik2(sl, sh, UP, FORE, V(0, -1, -0.6));
+  setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el)), 0.045); setLimb(R.arms[3], P3(toFUS(el)), P3(sp), 0.04);
+  const sc = P3({ f: sp.f + 0.05, u: sp.u, s: sp.s }), sn = fwdOf(F).applyAxisAngle(UPY, lerp(0.5, 0.05, F.sh));   // the shield faces forward (a little to the side at rest)
+  R.shield.position.copy(sc); R.shield.quaternion.setFromUnitVectors(UPY, sn); R.rim.position.copy(sc); R.rim.quaternion.setFromUnitVectors(V(0, 0, 1), sn);
+  // archer: bow arm out along the aim, string hand pulled back toward the chin
+  const isA = !!F.archer && !ko; R.bow.visible = isA; R.str[0].visible = R.str[1].visible = isA; R.nock.visible = isA && !!F.bw && F.bw.drawing && F.bw.draw > 0.05;
+  for (const m of [R.blade, R.guard, R.grip, R.shield, R.rim]) m.visible = !F.archer;
+  if (isA) {
+    const fw0 = fwdOf(F), rt0 = rightOf(F), B = F.bw || {}, dr = B.drawing ? B.draw : 0, aimW = B.drawing ? fw0.clone().multiplyScalar(Math.cos(B.el || 0)).add(V(0, Math.sin(B.el || 0), 0)).normalize() : fw0.clone().multiplyScalar(0.9).add(V(0, -0.45, 0)).normalize();
+    const aimL = V(aimW.dot(fw0), aimW.y, aimW.dot(rt0)), up0 = lerp(0, 1, Math.min(1, dr * 4 + (B.drawing ? 0.4 : 0)));
+    const gripL = L3(SHO_L).add(aimL.clone().multiplyScalar(0.58)).lerp(V(0.3, 1.12, -0.24), 1 - up0), handL = up0 > 0.3 ? gripL.clone().addScaledVector(aimL, -(0.14 + dr * 0.48)) : V(0.18, 1.1, 0.18);
+    const el2 = ik2(L3(SHO_L), gripL, UP, FORE, V(0, -1, -0.6)), er2 = ik2(L3(SHO_R), handL, UP, FORE, V(-0.2, -1, 0.6));
+    setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el2)), 0.045); setLimb(R.arms[3], P3(toFUS(el2)), P3(toFUS(gripL)), 0.04);
+    setLimb(R.arms[0], P3(SHO_R), P3(toFUS(er2)), 0.045); setLimb(R.arms[1], P3(toFUS(er2)), P3(toFUS(handL)), 0.04);
+    R.joints[2].position.copy(P3(toFUS(er2))); R.joints[2].scale.setScalar(0.045); R.joints[3].position.copy(P3(toFUS(el2))); R.joints[3].scale.setScalar(0.045);
+    const gW = P3(toFUS(gripL)), hW = P3(toFUS(handL)), xA = aimW.clone().normalize(), yA = UPY.clone().addScaledVector(xA, -xA.y).normalize(), zA = xA.clone().cross(yA);
+    R.bow.position.copy(gW); R.bow.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA));
+    R.bow.updateMatrixWorld(); const tA = BOW_TIP.set(Math.cos(0.85) * 0.62 - 0.62, Math.sin(0.85) * 0.62, 0).applyMatrix4(R.bow.matrixWorld).clone(), tB = V(Math.cos(0.85) * 0.62 - 0.62, -Math.sin(0.85) * 0.62, 0).applyMatrix4(R.bow.matrixWorld);
+    const nockPt = R.nock.visible ? hW : tA.clone().add(tB).multiplyScalar(0.5); setLimb(R.str[0], tA, nockPt, 0.006); setLimb(R.str[1], nockPt, tB, 0.006);
+    if (R.nock.visible) setLimb(R.nock, hW, hW.clone().addScaledVector(xA, 0.8), 0.012);
+    const c = F.flash > 0 ? '#ffffff' : null; R.mat.emissive.set(c || '#000000'); R.matD.emissive.set(c ? '#664444' : '#000000');
+    return;
+  }
+  if (ko) { R.bow.visible = false; R.str[0].visible = R.str[1].visible = R.nock.visible = false; }
+  // sword arm
+  const sr = L3(SHO_R), er = ik2(sr, F.hand, UP, FORE, V(-0.2, -1, 0.5));
+  const H3 = P3(toFUS(F.hand)); setLimb(R.arms[0], P3(SHO_R), P3(toFUS(er)), 0.045); setLimb(R.arms[1], P3(toFUS(er)), H3, 0.04);
+  R.joints[2].position.copy(P3(toFUS(er))); R.joints[2].scale.setScalar(0.045); R.joints[3].position.copy(P3(toFUS(el))); R.joints[3].scale.setScalar(0.045);
+  const bd = F.blade ? F.blade.dir : fwdOf(F), side = bd.clone().cross(UPY).normalize(); if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+  if (!ko) { setLimb(R.blade, H3.clone().addScaledVector(bd, 0.06), H3.clone().addScaledVector(bd, BLADE), 0.022); setLimb(R.guard, H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, -0.1), H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, 0.1), 0.018); setLimb(R.grip, H3.clone().addScaledVector(bd, -0.12), H3, 0.02); }
+  else { const tip = tilt(F.blade ? F.blade.b : H3); setLimb(R.blade, H3, tip, 0.022); }
+  const c = F.flash > 0 ? '#ffffff' : null; R.mat.emissive.set(c || '#000000'); R.matD.emissive.set(c ? '#664444' : '#000000');
+}
+
+// ── HUD (2D, drawn over the 3D)
+function tapTarget(x, y) {   // tap a red man = aim at him; tap the ground = aim along the line to that spot; tap the sky = back to auto (nearest)
+  let best = null, bd = 1e9, pt = null;
+  for (const o of FOES) { if (o.ko) continue; const a = scr(V(o.x, 0.1, o.z)), b = scr(W3(o, HEAD)); if (!a.ok || !b.ok) continue;
+    const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
+    const reach = Math.max(45, Math.hypot(vx, vy) * 0.6); if (d < reach && d < bd) { bd = d; best = o; } }
+  if (!best) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot
+    const g = ray.ray.intersectPlane(new THREE.Plane(UPY, 0), V(0, 0, 0)); if (g && Math.hypot(g.x - P.x, g.z - P.z) > 1.5 && Math.hypot(g.x - P.x, g.z - P.z) < 60) pt = g; }
+  P.lock = best; P.aimPt = pt;
+  if (best) pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9, false); else if (!pt) lastMove = { txt: 'AUTO (nearest)', at: performance.now() };
+  LOG.push(best ? 'lock ' + best.name : pt ? 'aim line' : 'lock auto');
+  if (NET.role === 'guest') sendHost({ t: 'tap', foe: best ? best.slot : null, pt: pt ? [pt.x, pt.z] : null });
+}
+function scr(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, ok: p.z < 1 }; }
+function hpBar(x, y, w, F, col, name, right) {
+  hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(x - 3, y - 3, w + 6, 26); const f = clamp(F.hp / 100, 0, 1);
+  hx.fillStyle = col; if (right) hx.fillRect(x + w * (1 - f), y, w * f, 20); else hx.fillRect(x, y, w * f, 20);
+  hx.font = '900 15px system-ui'; hx.textAlign = right ? 'right' : 'left'; hx.fillStyle = '#fff'; hx.fillText(name, right ? x + w : x, y + 42);
+}
+function btn(B, on, col, txt) { hx.fillStyle = on ? `rgba(${col},.75)` : `rgba(${col},.28)`; hx.beginPath(); hx.arc(B.cx, B.cy, B.r, 0, 7); hx.fill(); hx.strokeStyle = `rgba(${col},.9)`; hx.lineWidth = 3; hx.stroke(); hx.fillStyle = '#f6eedf'; hx.font = '800 ' + Math.round(clamp(B.r * 0.22, 10, 13)) + 'px system-ui'; hx.textAlign = 'center'; hx.fillText(txt, B.cx, B.cy + 5); }
+function drawHUD() {
+  hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = 'round'; hx.lineJoin = 'round';
+  // sword trails
+  for (const F of [...FOES, ...HUMANS]) { const tr = F.trail; if (tr.length > 1 && tr[tr.length - 1].sp > 3 && !F.ko) { hx.fillStyle = 'rgba(255,240,210,.22)'; hx.beginPath(); const a = tr.map(q => scr(q.h)), b = tr.map(q => scr(q.t));
+    hx.moveTo(a[0].x, a[0].y); for (const q of b) hx.lineTo(q.x, q.y); for (let i = a.length - 1; i >= 0; i--) hx.lineTo(a[i].x, a[i].y); hx.fill(); } }
+  for (const E of FOES) if (E.wn && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.wn, s.x, s.y + 20); }
+  for (const s of sparks) { const p = scr(s.p); if (!p.ok) continue; hx.fillStyle = s.col; hx.globalAlpha = clamp(s.life / 0.35, 0, 1); hx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } hx.globalAlpha = 1;
+  hx.textAlign = 'center'; for (const q of pops) { const p = scr(q.p); if (!p.ok) continue; hx.globalAlpha = clamp(1.4 - q.t * 1.3, 0, 1); hx.font = '900 ' + Math.round(22 * q.size) + 'px system-ui'; hx.fillStyle = q.col; hx.fillText(q.text, p.x, p.y); } hx.globalAlpha = 1;
+  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, HUM_COL[+P.slot[1]][0], 'YOU · ' + P.name + (P.ko ? '  — DOWN' : ''), false); for (const H of HUMANS) if (H !== P) { const w = bw * 0.6, c = HUM_COL[+H.slot[1]][0]; hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(17, 67, w + 6, 14); hx.fillStyle = c; hx.fillRect(20, 70, w * clamp(H.hp / 100, 0, 1), 8); hx.font = '800 13px system-ui'; hx.textAlign = 'left'; hx.fillStyle = '#fff'; hx.fillText(H.name + (H.ko ? ' — DOWN' : ''), 20, 98); } { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; hpBar(W - 225 - bw, 16, bw, Fo, FOE_COL[Fo.idx][0], Fo.name + (P.lock === Fo && !Fo.ko ? '  🎯 TAPPED' : FOES.length > 1 ? '  (nearest)' : ''), true); }
+  for (const H of HUMANS) if (H !== P && !H.ko) { const s = scr(W3(H, { f: 0.05, u: 2.3, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = HUM_COL[+H.slot[1]][0]; hx.fillText(H.name, s.x, s.y - 10); }   // the other player's name over his head
+  if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
+    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
+  if (resetT > 0) { hx.textAlign = 'center'; hx.font = '900 34px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(RES, W / 2, H * 0.18); hx.font = '700 15px system-ui'; hx.fillStyle = 'rgba(246,238,223,.7)'; hx.fillText('next round…', W / 2, H * 0.18 + 26); }
+  if (P.archer && !P.ko && !((acam.on || acam.held) && acam.ar)) {   // ── your aim line on the ground (hidden while the arrow cam is riding): from you, the way you're facing
+    const fv = fwdOf(P), L = P.aimPt ? Math.hypot(P.aimPt.x - P.x, P.aimPt.z - P.z) : 30; hx.fillStyle = 'rgba(255,230,160,.75)';
+    for (let d = 1.2; d < Math.min(L, 34); d += 0.8) { const q = scr(V(P.x + fv.x * d, 0.03, P.z + fv.z * d)); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, clamp(5 - d * 0.12, 1.5, 4), 0, 7); hx.fill(); } }
+    if (P.aimPt) { const q = scr(V(P.aimPt.x, 0.03, P.aimPt.z)); if (q.ok) { hx.strokeStyle = 'rgba(255,230,160,.9)'; hx.lineWidth = 2; hx.beginPath(); hx.arc(q.x, q.y, 9, 0, 7); hx.stroke(); } } }
+  if (P.archer) {   // ── the bow pad
+    const Pd = pad(); hx.textAlign = 'center';
+    hx.fillStyle = 'rgba(150,220,140,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(160,230,150,.6)'; hx.lineWidth = 4; hx.stroke();
+    hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(170,235,160,.9)'; hx.fillText('BOW (side view) — PULL BACK ←, LET GO', Pd.cx, Pd.cy - Pd.R - 10);
+    hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(210,240,200,.6)'; hx.fillText('pull ← = more force · pull ↙ = higher', Pd.cx, Pd.cy + Pd.R * 0.86);
+    { const live = bow.drawing && touch && bow.aim && bow.aim.ok, el = live ? bow.aim.el : 0.15, dr = live ? bow.draw : 0, u = Pd.R;   // a side-on stick archer: shoulder, bow arm, bow, string, arrow
+      const S = { x: Pd.cx - u * 0.18, y: Pd.cy + u * 0.05 }, dx = Math.cos(el), dy = -Math.sin(el), B = { x: S.x + dx * u * 0.5, y: S.y + dy * u * 0.5 }, nx = -dy, ny = dx;
+      const T1 = { x: B.x - nx * u * 0.34 - dx * u * 0.06, y: B.y - ny * u * 0.34 - dy * u * 0.06 }, T2 = { x: B.x + nx * u * 0.34 - dx * u * 0.06, y: B.y + ny * u * 0.34 - dy * u * 0.06 };
+      const N = { x: B.x - dx * u * (0.1 + dr * 0.5), y: B.y - dy * u * (0.1 + dr * 0.5) };
+      hx.globalAlpha = live ? 1 : 0.45; hx.lineCap = 'round';
+      hx.strokeStyle = '#7ab8ff'; hx.lineWidth = 9; hx.beginPath(); hx.moveTo(S.x, S.y + u * 0.02); hx.lineTo(S.x - u * 0.04, S.y + u * 0.45); hx.stroke();   // body
+      hx.fillStyle = '#7ab8ff'; hx.beginPath(); hx.arc(S.x + u * 0.02, S.y - u * 0.13, u * 0.08, 0, 7); hx.fill();   // head
+      hx.lineWidth = 6; hx.beginPath(); hx.moveTo(S.x, S.y); hx.lineTo(B.x, B.y); hx.stroke();   // bow arm
+      hx.beginPath(); hx.moveTo(S.x, S.y); hx.lineTo((S.x + N.x) / 2 - nx * u * 0.06, (S.y + N.y) / 2 - ny * u * 0.06 + u * 0.05); hx.lineTo(N.x, N.y); hx.stroke();   // string arm
+      hx.strokeStyle = '#c08a4a'; hx.lineWidth = 6; hx.beginPath(); hx.moveTo(T1.x, T1.y); hx.quadraticCurveTo(B.x + dx * u * 0.16, B.y + dy * u * 0.16, T2.x, T2.y); hx.stroke();   // bow
+      hx.strokeStyle = 'rgba(245,240,225,.9)'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(T1.x, T1.y); hx.lineTo(N.x, N.y); hx.lineTo(T2.x, T2.y); hx.stroke();   // string
+      hx.strokeStyle = '#e8e0d0'; hx.lineWidth = 3; hx.beginPath(); hx.moveTo(N.x, N.y); hx.lineTo(B.x + dx * u * 0.2, B.y + dy * u * 0.2); hx.stroke();   // arrow
+      if (live) { hx.fillStyle = 'rgba(255,240,200,.9)'; const L = u * (0.12 + dr * 0.45);   // the launch line: angle = how high, length = how hard
+        for (let i = 1; i <= 6; i++) { const t = i / 6; hx.beginPath(); hx.arc(B.x + dx * (u * 0.2 + L * t), B.y + dy * (u * 0.2 + L * t), 2.5, 0, 7); hx.fill(); }
+        hx.font = '900 15px system-ui'; hx.fillStyle = dr > 0.95 ? '#ffd27a' : '#fff'; hx.fillText(Math.round(dr * 100) + '%  ·  ' + Math.round(el * 57.3) + '°', Pd.cx, Pd.cy - Pd.R * 0.62);
+        hx.fillStyle = 'rgba(255,255,255,.35)'; hx.beginPath(); hx.arc(touch.x, touch.y, 16, 0, 7); hx.fill(); }
+      hx.globalAlpha = 1; hx.lineCap = 'butt'; }
+    if (lastMove && performance.now() - lastMove.at < 1000) { hx.globalAlpha = clamp(1.6 - (performance.now() - lastMove.at) / 650, 0, 1); hx.font = '900 20px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(lastMove.txt, Pd.cx, Pd.cy - Pd.R - 34); hx.globalAlpha = 1; }
+  } else {
+  // sword pad
+  const Pd = pad();
+  hx.fillStyle = 'rgba(255,140,90,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(255,160,110,.6)'; hx.lineWidth = 4; hx.stroke();
+  hx.fillStyle = 'rgba(255,170,120,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.r, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(255,255,255,.22)'; hx.lineWidth = 1.5; hx.stroke();
+  const lab = (t, ax, ay) => hx.fillText(t, Pd.cx + ax * Pd.R, Pd.cy + ay * Pd.R);
+  hx.font = '800 ' + Math.round(clamp(Pd.R * 0.07, 10, 13)) + 'px system-ui'; hx.fillStyle = 'rgba(255,215,180,.62)';
+  lab('↑ RISING CUT', 0, -0.72); lab('↓ CHOP', 0, 0.82); lab('← CUT FROM RIGHT', -0.5, 0.03); lab('BACKHAND →', 0.62, 0.03); lab('↙ LOW (R)', -0.58, 0.55); lab('LOW (L) ↘', 0.58, 0.55); lab('⤻ curve = BIG SWING', 0, -0.88);
+  hx.fillStyle = 'rgba(255,235,210,.6)'; lab('inner = STAB', 0, 0.06);
+  hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(255,170,120,.85)'; hx.fillText('SWORD — FLICK', Pd.cx, Pd.cy - Pd.R - 10);
+  if (padTrail && padTrail.pts.length > 1) { const a0 = padTrail.end ? clamp(1 - (performance.now() - padTrail.end) / 400, 0, 1) : 1; if (a0 > 0) { hx.strokeStyle = 'rgba(255,220,150,' + a0 * 0.8 + ')'; hx.lineWidth = 6; hx.beginPath(); padTrail.pts.forEach((q, i) => i ? hx.lineTo(q[0], q[1]) : hx.moveTo(q[0], q[1])); hx.stroke(); } }
+  if (lastMove && performance.now() - lastMove.at < 1200) { hx.globalAlpha = clamp(1.6 - (performance.now() - lastMove.at) / 750, 0, 1); hx.font = '900 20px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText(lastMove.txt, Pd.cx, Pd.cy - Pd.R - 34); hx.globalAlpha = 1; }
+  }
+  // move pad: up = at him, down = back, sides = circle round him
+  const M = mpad();
+  hx.fillStyle = 'rgba(110,200,255,.1)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(120,200,255,.55)'; hx.lineWidth = 4; hx.stroke();
+  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ⇈ JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('flick ⇊ DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.font = '800 10px system-ui'; hx.fillText('flick ⇆ = ROLL', M.cx, M.cy + 20); hx.font = '800 12px system-ui';
+  hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(140,205,255,.85)'; hx.fillText('MOVE', M.cx, M.cy - M.R - 10);
+  let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > M.R ? M.R / d : 1; kx += dx * f; ky += dy * f; }
+  hx.fillStyle = mtouch ? (mtouch.duck ? 'rgba(255,200,120,.8)' : 'rgba(140,205,255,.7)') : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
+  if (mtouch && mtouch.duck) { hx.fillStyle = '#ffd27a'; hx.font = '900 13px system-ui'; hx.fillText('DUCKING', kx, ky - 30); }
+  if (!P.archer) btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
+  if (P.archer) { btn(cbtn(), acam.on || acam.held, '140,190,255', acam.on ? '🎥 ON' : '🎥 ARROW'); if ((acam.on || acam.held) && acam.ar) { hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = '#bcd8ff'; hx.fillText(acam.ar.stuck ? '🎥 WHERE IT LANDED' : '🎥 ARROW CAM', W / 2, 74); } }
+}
+
+// ── loop: alone or hosting = run the fight; joined = glide to what the host sends
+let last = performance.now(), sendT = 0;
+function frame(ms) { requestAnimationFrame(frame);
+  try { const dt = Math.min(0.05, (ms - last) / 1000) || 0.016; last = ms;
+    if (P) {
+      localBowStep(dt);
+      if (NET.role === 'guest') { if (started) { guestStep(dt); sendT -= dt; if (sendT <= 0) { sendT = 1 / 30; guestSendInput(); } } }
+      else if (started) { if (freeze > 0) freeze -= dt; else update(dt); if (NET.role === 'host' && NET.guest) { sendT -= dt; if (sendT <= 0) { sendT = 1 / 25; hostSendSnap(); } } }
+      fxStep(dt); camStep(dt);
+      const used = new Set();
+      for (const F of [...HUMANS, ...FOES]) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
+        const op = F === P ? 1 : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
+      for (const k in rigs) if (!used.has(k)) for (const m of rigs[k].all) m.visible = false;
+      poseArrows();
+      const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
+    }
+    camera.position.copy(camPos); camera.lookAt(camLook); renderer.render(scene, camera); if (P) drawHUD();
+  } catch (e) { showErr(e.message); } }
+requestAnimationFrame(frame);
+
+// ── touches: every control takes its own finger, so they all work at once
+const near = (e, B, k = 1.15) => Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * k;
+hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(), M = mpad(); const cap = () => { hud.setPointerCapture(e.pointerId); e.preventDefault(); };
+  if (P.archer && acam.id === null && near(e, cbtn())) { cap(); acam.id = e.pointerId; acam.downAt = performance.now(); acam.held = true; }
+  else if (!stouch && !P.archer && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
+  else if (!touch && P.archer && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY, bow: true }; if (bow.cd <= 0 && !P.ko) { bow.drawing = true; bow.draw = 0; bow.x0 = e.clientX; bow.y0 = e.clientY; } }
+  else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, pts: [[e.clientX, e.clientY, performance.now()]], inner: Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.r }; padTrail = { pts: [[e.clientX, e.clientY]], end: 0 }; }
+  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false }; }
+  else tapTarget(e.clientX, e.clientY); });
+hud.addEventListener('pointermove', e => {
+  if (touch && touch.bow && e.pointerId === touch.id) { touch.x = e.clientX; touch.y = e.clientY; }
+  else if (touch && e.pointerId === touch.id) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) { touch.pts.push([ev.clientX, ev.clientY, performance.now()]); padTrail.pts.push([ev.clientX, ev.clientY]); } if (padTrail.pts.length > 60) padTrail.pts.splice(0, padTrail.pts.length - 60); }
+  if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; mtouch.hist.push([e.clientX, e.clientY, performance.now()]); padFlick(); } });
+const up = e => { const id = e.pointerId;
+  if (touch && touch.bow && id === touch.id) { if (bow.drawing && !P.ko) shootLocal(); bow.drawing = false; touch = null; }
+  else if (touch && id === touch.id) { const c = classifySword(touch.pts, touch.inner); padTrail.end = performance.now();
+    if (c && !P.ko) { if (NET.role === 'guest') sendHost({ t: 'sw', k: c.k, power: c.power }); else P.queue = { ...c, at: performance.now() }; lastMove = { txt: MOVES[c.k].name + '  ×' + c.power.toFixed(1), at: performance.now() }; } touch = null; }
+  if (acam.id === id) { acam.id = null; acam.held = false; if (performance.now() - acam.downAt < 280) acam.on = !acam.on; LOG.push('acam ' + (acam.on ? 'on' : 'off')); }   // quick tap = switch on/off; a hold = only while held
+  if (stouch && id === stouch.id) stouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
+hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
+addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+// ── CO-OP: one screen (the host) runs the fight; the other player's screen sends its fingers and draws what the host sends back
+const NET = { role: null, peer: null, conn: null, guest: null, code: '', myId: 'host', players: [], ev: [] };
+const RELAY_URL = 'https://stick-duel-relay.craigtrevithick.workers.dev', PEER_PREFIX = 'stickarm3d-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+let ICE = null;
+const iceP = (async () => { try { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000); const r = await fetch(RELAY_URL, { cache: 'no-store', signal: ctl.signal }); clearTimeout(tm);
+  const j = await r.json(); let s = j && j.iceServers; if (s && !Array.isArray(s)) s = [s]; if (s && s.length) ICE = s.map(o => Object.assign({}, o, { urls: [].concat(o.urls).filter(u => !/:53\?/.test(u)) })); } catch (e) {} })();   // the relay (same as Stick Duel) lets two different networks connect
+const peerOpts = () => ICE ? { config: { iceServers: ICE } } : {};
+const rnd = (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
+const parse = d => { try { return typeof d === 'string' ? JSON.parse(d) : d; } catch (e) { return null; } };
+function sendObj(c, o) { if (c && c.open) try { c.send(JSON.stringify(o, rnd)); } catch (e) {} }
+const sendHost = o => sendObj(NET.conn, o);
+const show = (id, on) => { $(id).hidden = !on; };
+const status = t => { $('status').textContent = t; };
+function getName() { const n = ($('nameIn').value || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 10); try { localStorage.setItem('coop3d_name', n); } catch (e) {} return n || (NET.role === 'guest' ? 'P2' : 'P1'); }
+function lobbyView(v) {
+  const host = NET.role === 'host', guest = NET.role === 'guest';
+  show('vMain', v === 'main'); show('vJoin', v === 'join'); show('vRoom', v === 'room'); show('vSet', v === 'main' || (v === 'room' && host));
+  show('bStart', v === 'room' && host); show('bBack', v !== 'main');
+  $('bStart').textContent = started ? 'RESTART WITH THESE' : NET.players.length > 1 ? 'START (2 PLAYERS)' : 'START';
+  $('bSolo').textContent = started && NET.role === 'solo' ? 'RESTART ALONE' : 'PLAY ALONE';
+  show('bResume', started && !guest ? true : started && guest);
+}
+function renderCls() { $('cFighter').classList.toggle('on', myCls === 'fighter'); $('cArcher').classList.toggle('on', myCls === 'archer'); }
+function renderSet() { $('nOut').textContent = SET.n; for (const b of document.querySelectorAll('[data-mix]')) b.classList.toggle('on', b.dataset.mix === SET.mix); for (const b of document.querySelectorAll('[data-still]')) b.classList.toggle('on', (b.dataset.still === '1') === SET.still); }
+function renderRoster() {
+  const ul = $('roster'); ul.innerHTML = '';
+  for (const q of NET.players) { const li = document.createElement('li'); li.textContent = (q.cls === 'archer' ? '🏹 ' : '⚔️ ') + q.name + (q.id === NET.myId ? '  (you)' : '') + (q.id === 'host' ? '  · host' : ''); ul.appendChild(li); }
+  if (NET.players.length < 2 && NET.role === 'host') { const li = document.createElement('li'); li.textContent = '… waiting for player 2'; li.style.opacity = 0.6; ul.appendChild(li); }
+  if (NET.role === 'guest') status('Host\'s setup: ' + SET.n + ' computer ' + (SET.mix === 'random' ? 'enemies (random fighters/archers)' : SET.mix) + (SET.still ? ', standing still' : '') + '. ' + (started ? '' : 'Waiting for the host to start.'));
+  lobbyView(NET.role === 'host' || NET.role === 'guest' ? 'room' : 'main');
+}
+function broadcastLobby() { renderRoster(); if (NET.guest) sendObj(NET.guest, { t: 'lobby', players: NET.players, set: SET, started }); }
+function netClose() {
+  try { if (NET.conn) NET.conn.close(); } catch (e) {} try { if (NET.guest) NET.guest.close(); } catch (e) {} try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
+  Object.assign(NET, { role: null, peer: null, conn: null, guest: null, code: '', myId: 'host', players: [], ev: [] });
+  for (const a of GA.values()) scene.remove(a.mesh); GA.clear(); for (const k in GF) delete GF[k]; arrows = [];
+}
+function beginPlay() { $('lobby').hidden = true; started = true; }
+function leave(msg) { netClose(); started = false; newRound(); $('lobby').hidden = false; renderRoster(); lobbyView('main'); status(msg || 'Play alone, or HOST a game and the other player JOINS with the code.'); }
+// host
+async function hostGame() {
+  if (typeof Peer === 'undefined') { status('Could not load the connection library. Check the internet.'); return; }
+  status('Setting up…'); await iceP; netClose();
+  NET.role = 'host'; NET.myId = 'host'; NET.code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+  NET.players = [{ id: 'host', name: getName(), cls: myCls }];
+  const peer = new Peer(PEER_PREFIX + NET.code, peerOpts()); NET.peer = peer;
+  peer.on('open', () => { $('codeOut').textContent = NET.code; $('codeLbl').textContent = 'Game code: type it on the other iPad (JOIN), or scan:'; renderRoster(); qrInto($('qrBox'), inviteUrl());
+    status('Waiting for player 2. You can START now; they can join any time.'); });
+  peer.on('connection', c => { c.on('data', d => onGuestMsg(c, d)); c.on('close', () => dropGuest(c)); c.on('error', () => dropGuest(c)); });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  peer.on('error', e => { if (e && e.type === 'unavailable-id') { hostGame(); return; } if (e && e.type === 'peer-unavailable') return; status('Connection problem (' + (e && e.type || '?') + '). Try again.'); });
+}
+function dropGuest(c) { if (NET.guest !== c) return; NET.guest = null; NET.players = NET.players.slice(0, 1); renderRoster(); status('Player 2 left.'); if (started) newRound(); }
+function onGuestMsg(c, raw) {
+  const m = parse(raw); if (!m || !m.t) return;
+  if (m.t === 'hello') {
+    if (NET.guest && NET.guest !== c && NET.guest.open) { sendObj(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+    NET.guest = c; c.pid = 'g1'; NET.players = [NET.players[0], { id: 'g1', name: String(m.name || 'P2').slice(0, 10), cls: m.cls === 'fighter' ? 'fighter' : 'archer' }];
+    sendObj(c, { t: 'welcome', id: 'g1', code: NET.code }); broadcastLobby(); status(NET.players[1].name + ' joined!' + (started ? '' : ' Tap START.'));
+    if (started) newRound(); return; }
+  if (m.t === 'cls') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.cls = m.cls === 'fighter' ? 'fighter' : 'archer'; broadcastLobby(); } return; }
+  const H = HUMANS.find(h => h.pid === c.pid); if (!H) return;
+  if (m.t === 'in') { const J = H.inp; J.f = clamp(+m.f || 0, -1, 1); J.s = clamp(+m.s || 0, -1, 1); J.duck = !!m.duck; J.shield = !!m.shield; J.bw = m.bw || J.bw; if (m.jump) J.jump = true; if (m.roll) J.roll = Math.sign(m.roll); }
+  else if (m.t === 'shot') { if (H.archer && !H.ko) fireArrow(H, clamp(+m.el || 0, -0.25, 1.15), clamp(+m.draw || 0, 0, 1)); }
+  else if (m.t === 'sw') { if (!H.archer && MOVES[m.k]) H.queue = { k: m.k, power: clamp(+m.power || 1, 0.6, 1.6), at: performance.now() }; }
+  else if (m.t === 'tap') { H.lock = m.foe ? FOES.find(f => f.slot === m.foe) || null : null; H.aimPt = m.pt ? V(m.pt[0], 0, m.pt[1]) : null; }
+}
+function hostSendSnap() {
+  const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
+  const f = [...HUMANS, ...FOES].map(F => ({ sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
+    wn: F.wn || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0 }));
+  const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner]; });
+  sendObj(g, { t: 's', f, ar, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
+  NET.ev = [];
+}
+// guest
+async function joinGame() {
+  const code = ($('codeIn').value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (code.length !== 4) { status('Type the 4-letter code from the host.'); return; }
+  if (typeof Peer === 'undefined') { status('Could not load the connection library. Check the internet.'); return; }
+  const name = getName(); status('Connecting to ' + code + '…'); await iceP; netClose(); NET.role = 'guest'; NET.code = code; NET.myId = null;
+  const peer = new Peer(peerOpts()); NET.peer = peer;
+  peer.on('open', () => { const c = peer.connect(PEER_PREFIX + code, { reliable: true }); NET.conn = c;
+    c.on('open', () => sendObj(c, { t: 'hello', name, cls: myCls }));
+    c.on('data', d => onHostMsg(d));
+    c.on('close', () => { if (NET.conn === c) leave(NET.myId ? 'The host left the game.' : 'Could not join game ' + code + '.'); });
+    setTimeout(() => { if (NET.conn === c && !NET.myId) leave('Could not find game ' + code + '. Check the code and try again.'); }, 12000); });
+  peer.on('error', e => { if (NET.peer !== peer) return; leave(e && e.type === 'peer-unavailable' ? 'No game found with code ' + code + '.' : 'Connection problem (' + (e && e.type || '?') + '). Try again.'); });
+}
+function onHostMsg(raw) {
+  const m = parse(raw); if (!m || !m.t) return;
+  if (m.t === 'welcome') { NET.myId = m.id; $('codeOut').textContent = m.code; $('codeLbl').textContent = 'You are in game:'; show('qrBox', false); renderRoster(); }
+  else if (m.t === 'lobby') { NET.players = m.players || []; Object.assign(SET, m.set || {}); renderSet(); renderRoster(); }
+  else if (m.t === 'full') leave('That game already has 2 players.');
+  else if (m.t === 'start') beginPlay();
+  else if (m.t === 's') { if (!started) beginPlay(); guestApply(m); }
+}
+const GF = {}, GA = new Map();   // guest: everyone and every arrow, as the host last sent them
+function guestApply(m) {
+  const seen = new Set();
+  for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
+    seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
+    Object.assign(F, { slot: q.sl, team: q.t, human: q.t === 'blue', archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be } });
+    if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
+  HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue').sort((a, b) => a.slot < b.slot ? -1 : 1);
+  FOES = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'red').sort((a, b) => a.idx - b.idx);
+  P = GF[m.me] || HUMANS[0]; P.focus = m.fo ? GF[m.fo] : null; P.lock = m.lk ? GF[m.lk] : null; P.aimPt = m.ap ? V(m.ap[0], 0, m.ap[1]) : null;
+  const ids = new Set();
+  for (const q of m.ar) { ids.add(q[0]); let a = GA.get(q[0]);
+    if (!a) { a = { id: q[0], p: V(), v: V(), dir: V(), owner: q[9], mesh: makeArrowMesh(q[8] ? '#ff7a6a' : '#7ab8ff') }; GA.set(q[0], a);
+      if (acam.wait && a.owner === P.slot && !q[7] && performance.now() - acam.wait < 2000) { acam.ar = a; acam.landT = 0; acam.wait = 0; } }
+    a.p.set(q[1], q[2], q[3]); a.dir.set(q[4], q[5], q[6]); a.v.copy(a.dir); a.stuck = !!q[7]; }
+  for (const [id, a] of GA) if (!ids.has(id)) { scene.remove(a.mesh); GA.delete(id); }
+  arrows = [...GA.values()];
+  for (const e of m.ev || []) if (e[0] === 's') spark(V(e[1], e[2], e[3]), e[4], e[5], false); else pop(e[1], V(e[2], e[3], e[4]), e[5], e[6], false);
+  resetT = m.rt; RES = m.res || ''; round = m.rd;
+}
+function guestStep(dt) {   // glide everyone smoothly toward where the host last said they were
+  const k = 1 - Math.exp(-18 * dt);
+  for (const F of [...HUMANS, ...FOES]) { const q = F.net; if (!q) continue;
+    F.x = lerp(F.x, q.x, k); F.z = lerp(F.z, q.z, k); F.y = lerp(F.y, q.y, k); F.bob = lerp(F.bob, q.bo, k);
+    let dy = q.yw - F.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); F.yaw += dy * k;
+    F.hand.lerp(V(q.h[0], q.h[1], q.h[2]), k); F.bdir.lerp(V(q.b[0], q.b[1], q.b[2]), k).normalize();
+    F.vx = q.vx; F.vz = q.vz; const v = Math.hypot(q.vx, q.vz); F.ph += v * dt * (Math.PI / 0.62); F.m = lerp(F.m, clamp(v / 1.2, 0, 1), 1 - Math.exp(-8 * dt));
+    if (F.ko) F.ko += dt;
+    if (!F.archer && !F.ko) bladeFrom(F, dt); else { F.blade = null; F.trail = []; } }
+  if (P && P.archer) P.bw = { drawing: !!(bow.drawing && touch), draw: bow.draw, el: bow.aim ? bow.aim.el : 0 };   // your own bow moves at once
+  if (resetT > 0) resetT -= dt;
+}
+function guestSendInput() { sendHost({ t: 'in', ...localInput() }); }
+// invite link + QR code
+const inviteUrl = () => location.origin + location.pathname + '?join=' + NET.code;
+let qrLib = null;
+function qrInto(el, url) {
+  if (!qrLib) qrLib = window.qrcode ? Promise.resolve() : new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  qrLib.then(() => { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); el.hidden = false; }).catch(() => { el.hidden = true; });
+}
+async function shareLink() {
+  const url = inviteUrl(), text = 'Join my Arm Lab game! Code ' + NET.code + '.';
+  if (navigator.share) { try { await navigator.share({ title: 'Arm Lab co-op', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ' ' + url); status('Link copied: paste it into a message.'); } catch (e) { window.prompt('Copy this link and send it:', url); }
+}
+// lobby buttons
+$('nameIn').value = myName; renderCls(); renderSet();
+$('cFighter').onclick = () => { myCls = 'fighter'; localStorage.setItem('coop3d_cls', myCls); renderCls(); if (NET.role === 'guest') sendHost({ t: 'cls', cls: myCls }); else if (NET.role === 'host') { NET.players[0].cls = myCls; broadcastLobby(); } };
+$('cArcher').onclick = () => { myCls = 'archer'; localStorage.setItem('coop3d_cls', myCls); renderCls(); if (NET.role === 'guest') sendHost({ t: 'cls', cls: myCls }); else if (NET.role === 'host') { NET.players[0].cls = myCls; broadcastLobby(); } };
+const saveSet = () => { localStorage.setItem('coop3d_n', SET.n); localStorage.setItem('coop3d_mix', SET.mix); localStorage.setItem('coop3d_still', SET.still ? '1' : '0'); renderSet(); if (NET.role === 'host') broadcastLobby(); };
+$('nDown').onclick = () => { SET.n = Math.max(1, SET.n - 1); saveSet(); }; $('nUp').onclick = () => { SET.n = Math.min(6, SET.n + 1); saveSet(); };
+for (const b of document.querySelectorAll('[data-mix]')) b.onclick = () => { SET.mix = b.dataset.mix; saveSet(); };
+for (const b of document.querySelectorAll('[data-still]')) b.onclick = () => { SET.still = b.dataset.still === '1'; saveSet(); };
+$('bSolo').onclick = () => { netClose(); NET.role = 'solo'; NET.players = [{ id: 'host', name: getName(), cls: myCls }]; newRound(); round = 1; beginPlay(); };
+$('bHost').onclick = () => hostGame();
+$('bJoinOpen').onclick = () => { lobbyView('join'); status('Type the 4-letter code from the host\'s screen.'); setTimeout(() => $('codeIn').focus(), 50); };
+$('bJoin').onclick = () => joinGame(); $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
+$('bShare').onclick = () => shareLink();
+$('bStart').onclick = () => { NET.players[0] = { ...NET.players[0], name: getName(), cls: myCls }; newRound(); round = 1; beginPlay(); if (NET.guest) sendObj(NET.guest, { t: 'start' }); broadcastLobby(); };
+$('bBack').onclick = () => leave();
+$('bResume').onclick = () => { $('lobby').hidden = true; };
+$('bSet').onclick = () => { $('lobby').hidden = false; renderRoster(); lobbyView(NET.role === 'host' || NET.role === 'guest' ? 'room' : 'main'); };
+$('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick = () => $('help').style.display = 'none';
+{ let code = ''; try { code = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); } catch (e) {}   // opened from an invite link
+  if (code.length === 4) { $('codeIn').value = code; lobbyView('join'); show('bBack', true); status('You are invited to game ' + code + '. Pick Fighter or Archer, then tap JOIN.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } else lobbyView('main'); }
+newRound();
+window.__arm = { LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+  get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn };
+</script>
+</body></html>
