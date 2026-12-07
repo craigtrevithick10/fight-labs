@@ -1744,7 +1744,7 @@ function tapTarget(x, y) {   // tap a red man = aim at him; tap the ground = aim
   for (const o of FOES) { if (o.ko) continue; const a = scr(V(o.x, 0.1, o.z)), b = scr(W3(o, HEAD)); if (!a.ok || !b.ok) continue;
     const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
     const reach = Math.max(45, Math.hypot(vx, vy) * 0.6); if (d < reach && d < bd) { bd = d; best = o; } }
-  if (!best && P.archer) { const ray = new THREE.Raycaster(); ray.setFromCamera   // (archers / mages only: a fighter never turns to face an empty bit of ground)(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot
+  if (!best && P.archer) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot (archers / mages only: a fighter never turns to face an empty bit of ground)
     const g = ray.ray.intersectPlane(new THREE.Plane(UPY, 0), V(0, 0, 0)); if (g && Math.hypot(g.x - P.x, g.z - P.z) > 1.5 && Math.hypot(g.x - P.x, g.z - P.z) < 60) pt = g; }
   if (!best && !P.archer) return;   // fighter: a tap that isn't on a red man changes nothing
   P.lock = best; P.aimPt = pt;
