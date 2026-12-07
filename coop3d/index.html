@@ -573,10 +573,14 @@ function raiseSkel(E) {   // a fallen red man gets back up as a SKELETON fightin
   Object.assign(E, { team: 'blue', raised: true, skel: true, ko: 0, hp: 60, maxHp: 60, st: 'approach', stT: 0.5, mv: null, queue: null, dummy: false, name: 'SKELETON ' + E.name.replace('RED ', ''), focus: null, attacker: null, burnT: 0, frozenT: 0, webT: 0, confT: 0, heldT: 0, sleepT: 0, polyT: 0, polyA: 0, sink: 0 });
   ALLIES.push(E); for (const H of HUMANS) if (H.lock === E) H.lock = null; spark(V(E.x, 1, E.z), '#d0d0d0', 24); fx('skelUp', E.x, E.z); pop('SKELETON RISES!', V(E.x, 2.3, E.z), '#d0d0d0', 1.4);
 }
+function downedOn(p0, p1, R = 1.8, top = 3.5) {   // a knocked-out man lying under this bit of flight (Craig 2026-12-07: the Resurrection arrow flew over the body and landed too far past it)
+  if (Math.min(p0.y, p1.y) > top) return null; const dx = p1.x - p0.x, dz = p1.z - p0.z, L2 = dx * dx + dz * dz; let best = null, bd = R;
+  for (const B of [...HUMANS, ...ALLIES, ...FOES]) { if (!B.ko || B.gone) continue; const u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((B.x - p0.x) * dx + (B.z - p0.z) * dz) / L2)) : 0, d = Math.hypot(p0.x + dx * u - B.x, p0.z + dz * u - B.z); if (d < bd) { bd = d; best = B; } }
+  return best; }
 function raiseNear(a, at) { if (a.team !== 'blue') return;
-  for (const H of [...HUMANS, ...ALLIES]) if (H.ko && Math.hypot(H.x - at.x, H.z - at.z) < 2.6) { H.ko = 0; H.hp = H.human ? 50 : 60; spark(V(H.x, 1, H.z), '#9dff8a', 20); pop(H.human ? 'BACK UP!' : 'RISEN!', V(H.x, 2.3, H.z), '#9dff8a', 1.3); return; }
-  if (ALLIES.filter(x => x.raised).length >= 3) { pop('3 RISEN ALREADY', V(at.x, 2, at.z), '#9dff8a'); return; }
-  for (const E of FOES) if (E.ko && Math.hypot(E.x - at.x, E.z - at.z) < 2.6) { FOES = FOES.filter(o => o !== E);
+  for (const H of [...HUMANS, ...ALLIES]) if (H.ko && !H.gone && Math.hypot(H.x - at.x, H.z - at.z) < 5) { H.ko = 0; H.hp = H.human ? 50 : 60; spark(V(H.x, 1, H.z), '#9dff8a', 20); pop(H.human ? 'BACK UP!' : 'RISEN!', V(H.x, 2.3, H.z), '#9dff8a', 1.3); return; }
+  if (ALLIES.filter(x => x.raised && !x.ko && !x.gone).length >= 3) { pop('3 SKELETONS ALREADY', V(at.x, 2, at.z), '#9dff8a'); return; }
+  for (const E of FOES) if (E.ko && Math.hypot(E.x - at.x, E.z - at.z) < 5) { FOES = FOES.filter(o => o !== E);
     raiseSkel(E); return; }
   pop('NOBODY FALLEN HERE', V(at.x, 1.6, at.z), '#9dff8a', 0.8); }
 function landFX(a, at, ground) {   // where the arrow stopped (a man or the ground)
@@ -662,6 +666,7 @@ function arrowStep(dt) {
       for (let i = 0; i < 5; i++) { const v = a.v.clone().applyAxisAngle(UPY, (i - 2) * 0.1); v.y += i % 2 ? 0.8 : -0.4; const c = childArrow(a, v, 0.6, 'cpart'); if (i === 2) mid = c; }
       if (acam.ar === a) acam.ar = mid; spark(a.p, '#ffb3f0', 14); pop('SPLIT', a.p, '#ffb3f0'); a.stuck = true; a.t = -1; continue; }
     portalPass(a, prev); if (wallBlock(a, prev)) continue;
+    if (a.pk === 'raise' && a.team === 'blue') { const B = downedOn(prev, a.p, 2.2, 8); if (B) { a.stuck = true; a.t = 2; a.p.set(B.x, 0.15, B.z); raiseNear(a, a.p.clone()); continue; } }
     let done = false;
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
       const sk = G.sc || 1, big = a.pk === 'grow' ? 0.15 : 0, sc = W3(G, shieldPos(G));
@@ -753,6 +758,17 @@ function shapeDist(A, T, closed, best) {   // average gap between the drawing an
       for (let i = 0; i < RN && d < lim; i++) { let j = back ? M - i : i; if (closed) j = (j + o) % M; d += Math.hypot(B[i][0] - T[j][0], B[i][1] - T[j][1]); }
       if (d < lim) best = d / RN; } }
   return best; }
+function isZigZag(raw) {   // any up-and-down zig-zag counts as LIGHTNING (Craig 2026-12-07: his kept fizzling: drawn wide, starting on the left, or with an extra zig)
+  const xs = raw.map(p => p[0]), ys = raw.map(p => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), y0 = raw[0][1], y1 = raw[raw.length - 1][1];
+  if (h < w * 0.6 || h < 30 || Math.abs(y1 - y0) < h * 0.75) return false; const sy = Math.sign(y1 - y0);   // it travels top to bottom (or bottom to top)
+  let dir = 0, ext = raw[0], yMax = y0 * sy, back = 0; const cs = [raw[0]];
+  for (const p of raw) { yMax = Math.max(yMax, p[1] * sy); back = Math.max(back, yMax - p[1] * sy);   // never climbs back much against its way
+    if (dir === 0) { if (Math.abs(p[0] - ext[0]) > w * 0.18) { dir = Math.sign(p[0] - ext[0]); ext = p; } }
+    else if ((p[0] - ext[0]) * dir > 0) ext = p; else if ((ext[0] - p[0]) * dir > w * 0.18) { cs.push(ext); dir = -dir; ext = p; } }
+  cs.push(raw[raw.length - 1]); if (cs.length < 4 || back > h * 0.2) return false;
+  const steep = (a, b) => Math.abs(b[1] - a[1]) >= 0.35 * Math.abs(b[0] - a[0]);   // first and last legs slope down (a Z has flat ones)
+  return steep(cs[0], cs[1]) && steep(cs[cs.length - 2], cs[cs.length - 1]);
+}
 function classify(raw) {
   const res = (spell, why, info = '') => ({ spell, why, info });
   if (!raw || raw.length < 3) return res(null, 'just a tap — draw a pattern');
@@ -761,6 +777,7 @@ function classify(raw) {
   const A = normShape(raw), nc = cornerCount(raw), sc = [];
   for (const k of SPELL_KEYS) { const T = tplOf(k), d = shapeDist(A, T.P, T.closed, 9), pen = 0.035 * Math.min(3, Math.max(0, Math.abs(nc - T.corners) - (T.closed ? 1 : 0))); sc.push([d + pen, k]); }
   sc.sort((p, q) => p[0] - q[0]); const [s0, k0] = sc[0], info = `${nc} corners · best ${SPELLS[k0].shape} ${s0.toFixed(3)} · next ${SPELLS[sc[1][1]].shape} ${sc[1][0].toFixed(3)}`;
+  if (s0 > MATCH_MAX && isZigZag(raw)) return res('lightning', SPELLS.lightning.shape, info + ' · zig-zag');
   if (s0 > MATCH_MAX) return res(null, 'not quite any spell — nearest is the ' + SPELLS[k0].shape + ' (' + SPELLS[k0].name + '): copy its little picture', info);
   return res(k0, SPELLS[k0].shape, info);
 }
@@ -1019,7 +1036,9 @@ function orbStep(dt) {   // (host) spells in the air
       if ((o.k === 'bolt' || o.k === 'darts') && !G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && ptSeg(W3(G, shieldPos(G)), prev, o.p) < 0.35) { const sc = W3(G, shieldPos(G)); o.stuck = true; fx('zap', sc.x, sc.y, sc.z, '#ffd27a'); pop('BLOCKED', sc, '#ffd27a'); break; }
       if (bodyHit(G, prev, o.p)) { hit = G; break; } }
     if (o.stuck) continue;
-    if (hit) landSpell(o, o.p.clone(), hit); else if (o.p.y <= 0.05) { o.p.y = 0.05; landSpell(o, o.p.clone(), null); }
+    const Bd = o.k === 'rise' && !o.k2 && !hit ? downedOn(prev, o.p) : null;
+    if (Bd) { o.stuck = true; o.p.set(Bd.x, 0.05, Bd.z); landSpell(o, o.p.clone(), null); }
+    else if (hit) landSpell(o, o.p.clone(), hit); else if (o.p.y <= 0.05) { o.p.y = 0.05; landSpell(o, o.p.clone(), null); }
     else if (o.t > 6 || Math.hypot(o.p.x, o.p.z) > ARENA + 10) o.stuck = true; }
   for (const o of orbs) if (o.stuck) scene.remove(o.mesh); else { o.mesh.position.copy(o.p); orbTrail(o.k, o.p, dt); if (o.k2) orbTrail(o.k2, o.p, dt); if (o.amp) for (let i = 0; i < 3; i++) puff(o.p.clone().add(rv3().multiplyScalar(0.25)), '#ffd27a', { to: '#ffffff', life: 0.4, size: 0.1, drag: 2 }); }
   orbs = orbs.filter(o => !o.stuck);
@@ -1381,7 +1400,7 @@ function sandLogic(F, at, R, dur) {   // QUICKSAND: inside it they are slowed an
 
 // ══════════ RESURRECT ↑ · BLIZZARD N · BLACK HOLE ∞ · LASER BEAM L (Craig 2026-12-07: "better and different spells … resurrection would be good")
 const SPELLS4 = {
-  rise:     { name: 'RESURRECT',  tier: 3, col: '#ffe9a0', shape: 'up arrow ↑',   v: [5, 16], g: 9.8, cd: 14, rad: 3.2, what: 'a beam of gold light: knocked-out friends in it get back up (half health), and fallen red men rise as SKELETONS on your side (3 at most). Nobody down = it heals them' },
+  rise:     { name: 'RESURRECT',  tier: 3, col: '#ffe9a0', shape: 'up arrow ↑',   v: [5, 16], g: 9.8, cd: 14, rad: 5, what: 'a big circle of gold light: knocked-out friends in it get back up (half health), and fallen red men rise as SKELETONS on your side (3 at most). Nobody down = it heals them' },
   blizzard: { name: 'BLIZZARD',   tier: 3, col: '#dff4ff', shape: 'letter N',     v: [6, 20], g: 9.8, cd: 9,  rad: 3.6, what: 'a snow storm: they slow right down and get hurt, then freeze solid (5 s)' },
   hole:     { name: 'BLACK HOLE', tier: 4, col: '#b070ff', shape: 'sideways 8 ∞', v: [6, 20], g: 9.8, cd: 15, rad: 5,   what: 'sucks everyone in and crushes them, then bursts and throws them out' },
   beam:     { name: 'LASER BEAM', tier: 3, col: '#ff5a8a', shape: 'letter L',     cd: 6, what: 'a blazing beam straight out from your staff: burns everyone in the line' },
