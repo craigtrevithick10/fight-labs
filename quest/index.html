@@ -97,15 +97,18 @@ function arrowCost(k) { const c = { wood: 1, feather: 1, iron: 1 }; const lv = A
 // Fighter: weapons, shields and armour.
 const GEAR = {
   sword:  [{ id: 'sw1', n: 'Iron sword', lv: 1, need: { iron: 2, wood: 1 }, v: 1.1 }, { id: 'sw2', n: 'Steel sword', lv: 3, need: { iron: 4, stone: 1, leather: 1 }, v: 1.25 },
-           { id: 'sw3', n: 'Flame sword', lv: 5, need: { iron: 4, mana: 3 }, v: 1.38 }, { id: 'sw4', n: 'Star-metal blade', lv: 8, need: { star: 1, iron: 3, leather: 1 }, v: 1.6 }],
+           { id: 'sw3', n: 'Fire-hardened steel', lv: 5, need: { iron: 4, mana: 3 }, v: 1.38 }, { id: 'sw4', n: 'Star metal', lv: 8, need: { star: 1, iron: 3, leather: 1 }, v: 1.6 }],
   shield: [{ id: 'sh1', n: 'Wooden shield', lv: 1, need: { wood: 3 }, v: 5 }, { id: 'sh2', n: 'Iron shield', lv: 3, need: { iron: 3, wood: 1 }, v: 7 },
            { id: 'sh3', n: 'Tower shield', lv: 6, need: { iron: 5, leather: 2, wood: 2 }, v: 10 }],
   armour: [{ id: 'ar1', n: 'Leather armour', lv: 2, need: { leather: 3 }, v: 1.15 }, { id: 'ar2', n: 'Chain mail', lv: 4, need: { iron: 5, leather: 1 }, v: 1.3 },
            { id: 'ar3', n: 'Plate armour', lv: 6, need: { iron: 8, leather: 2 }, v: 1.5 }, { id: 'ar4', n: 'Dragon-scale armour', lv: 9, need: { scale: 1, leather: 3 }, v: 1.8 }] };
 // Fighter weapon TYPES (keys match the 3D game's WEAPONS). Make one once, then pick which to carry. The sword metal above still sets the damage for any of them.
-const WEAPON_TYPES = { sword: ['🗡️ Sword', 1, {}, 'all-round, with a shield'], spear: ['🔱 Spear', 2, { wood: 3, iron: 1 }, 'long reach, hard stabs, with a shield'],
-  axe: ['🪓 Battle axe', 3, { iron: 3, wood: 2 }, 'slow, hits hard, smashes shields, with a shield'], daggers: ['⚔️ Twin daggers', 4, { iron: 2, leather: 2 }, 'very fast small hits, no shield'],
-  hammer: ['🔨 War hammer', 6, { iron: 6, stone: 2, wood: 2 }, 'TWO-HANDED: cannot block, very slow, huge hits, ground slam'] };
+const WEAPON_TYPES = { sword: ['🗡️ Sword', 1, {}, 'all-round, with a shield'], spear: ['🔱 Spear', 2, { wood: 3, iron: 1 }, 'TWO-HANDED, no shield, parries with the shaft · longest reach, best thrust'],
+  axe: ['🪓 Battle axe', 3, { iron: 3, wood: 2 }, 'TWO-HANDED: cannot block, slow, very hard hits, smashes shields'], daggers: ['⚔️ Twin daggers', 4, { iron: 2, leather: 2 }, 'very fast small hits, no shield'],
+  hammer: ['🔨 War hammer', 6, { iron: 6, stone: 2, wood: 2 }, 'TWO-HANDED: cannot block, very slow, huge hits, ground slam'],
+  flame: ['🔥 Flame sword', 5, { iron: 4, mana: 3 }, 'sets them on fire · SPECIAL: swipe a V = flame wall'], frost: ['❄️ Frost sword', 6, { iron: 4, mana: 3, stone: 1 }, 'slows them · SPECIAL: swipe a circle = frost blast'],
+  storm: ['⚡ Storm sword', 7, { iron: 4, mana: 4 }, 'shocks them · SPECIAL: swipe a zig-zag = chain lightning'], wind: ['🌪️ Wind sword', 8, { iron: 3, feather: 4, mana: 3 }, 'quick, pushes them · SPECIAL: swipe a spiral = wind slash'],
+  star: ['☄️ Star blade', 9, { star: 1, iron: 4, mana: 3 }, 'hits harder · SPECIAL: swipe a star = star fall'] };
 const GEAR_WORD = { sword: 'damage ×', shield: 'arrows it can stop: ', armour: 'health ×' };
 // Mage: spells (keys match the 3D mage). Learned at camp sites; the big ones need a spell book.
 const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1, 'curve )'], wall: ['SHIELD WALL', 1, 'line down |'], fire: ['FIREBALL', 2, 'circle ○'],
