@@ -156,7 +156,7 @@ const WEAPONS = {
 const WPN_KEYS = Object.keys(WEAPONS).filter(k => !WEAPONS[k].hide), wpOf = F => WEAPONS[F && F.wp] || WEAPONS.sword;
 const PLAIN_WP = ['spear', 'axe', 'hammer', 'daggers'], SPECIAL_WP = ['flame', 'storm', 'frost', 'wind', 'star'], pick1 = a => a[Math.floor(Math.random() * a.length)];
 const pickWp = (lv = 5) => Math.random() < Math.min(0.75, 0.2 + 0.1 * lv) ? (lv >= 5 && Math.random() < 0.3 ? pick1(SPECIAL_WP) : pick1(PLAIN_WP)) : 'sword';   // enemy fighters: more of them carry other weapons at higher levels; special swords from level 5   // enemy fighters: some carry other weapons (more of them at higher levels)
-const aiMove = F => F.wp === 'spear' && Math.random() < 0.5 ? 'stab' : F.wp === 'hammer' && Math.random() < 0.4 ? 'chop' : AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)];
+const aiMove = F => F.wp === 'club' ? 'chop' : F.wp === 'spear' && Math.random() < 0.5 ? 'stab' : F.wp === 'hammer' && Math.random() < 0.4 ? 'chop' : AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)];
 
 function newF(x, z, ai, col) { return { x, z, yaw: 0, ai, col, vx: 0, vz: 0, kx: 0, kz: 0, ph: 0, m: 0, y: 0, vy: 0, cr: 0, sh: 0, jl: false, land: 0, bob: 0, mvF: 1, mvS: 0,
   hand: V(GUARD.f, GUARD.u, GUARD.s), hv: V(), bdir: V(0.73, 0.68, 0).normalize(), tipPrev: null, tipSpd: 0, blade: null, trail: [],
@@ -997,12 +997,13 @@ function castSpell(F, k, el, draw, yw, charged, mod = {}) {   // (host) F throws
     LOGIC.push({ step(dt) { t += dt; F.chgT = Math.max(0, FIRE_CHG - t); if (F.ko) { F.chgT = 0; return false; } if (t >= FIRE_CHG) { castSpell(F, k, el, draw, yw, true, mod); return false; } return true; } }); return; }
   F.throwT = 0.3; LOG.push('cast ' + k + (mod.amp ? ' MEGA' : '') + (mod.k2 ? ' +' + mod.k2 : '') + ' ' + Math.round(draw * 100)); const o = castOrigin(F); fx('cast', o.x, o.y, o.z, mod.amp ? '#ffd27a' : SPELLS[k].col);
   if (mod.amp || mod.k2) { pop(modName(k, mod), V(F.x, 2.7, F.z), mod.amp ? '#ffd27a' : SPELLS[k].col, 1.3); fx('ampRing', F.x, F.z, mod.amp ? '#ffd27a' : SPELLS[mod.k2].col); }
-  const fv0 = fwdOf(F).applyAxisAngle(UPY, yw);
-  for (const kk of [k, mod.k2]) if (kk && GROUND[kk]) { const range = GROUND[kk].r(draw) * (mod.amp ? 1.4 : 1); fx(kk, F.x, F.z, fv0.x, fv0.z, range); LOGIC.push(groundLogic(kk, F, fv0, range)); }
-  const thrown = [k, mod.k2].filter(kk => kk && !GROUND[kk]); if (!thrown.length) return;
+  const fv0 = fwdOf(F).applyAxisAngle(UPY, yw), MX = mod.k2 ? MERGES[MKEY(k, mod.k2)] : null;
+  if (MX && MX.ground) { MX.cast(F, fv0, draw); return; }
+  if (!MX) for (const kk of [k, mod.k2]) if (kk && GROUND[kk]) { const range = GROUND[kk].r(draw) * (mod.amp ? 1.4 : mod.k2 ? MBIG : 1); fx(kk, F.x, F.z, fv0.x, fv0.z, range); LOGIC.push(groundLogic(kk, F, fv0, range)); }
+  const thrown = MX ? (GROUND[k] ? [mod.k2, k] : [k, mod.k2]) : [k, mod.k2].filter(kk => kk && !GROUND[kk]); if (!thrown.length) return;
   const k1 = thrown[0], S = SPELLS[k1], d = fv0.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize();
   const ob = { id: ++orbSeq, k: k1, k2: thrown[1] || null, amp: !!mod.amp && !GROUND[k], p: o.clone(), v: d.multiplyScalar(lerp(S.v[0], S.v[1], draw)), t: 0, team: F.team, owner: F.slot, F, stuck: false, mesh: orbMesh(k1) };
-  if (ob.amp) ob.mesh.scale.multiplyScalar(1.6);
+  if (ob.amp || ob.k2) ob.mesh.scale.multiplyScalar(1.6);
   orbs.push(ob); if (F === P) { acam.ar = ob; acam.landT = 0; }
   if (k1 === 'darts') dartsExtra(F, ob, el, draw, yw);
 }
@@ -1022,7 +1023,7 @@ function orbStep(dt) {   // (host) spells in the air
 const nearestTo = (F, at, R) => { let best = null, bd = R; for (const G of foesOf(F)) { if (G.ko) continue; const d = Math.hypot(G.x - at.x, G.z - at.z); if (d < bd) { bd = d; best = G; } } return best; };
 const chest = G => V(G.x, G.y + 1.25 + G.bob * 0.5, G.z);
 function splash(F, at, R, dmgIn, dmgOut, push, lift, extra) {   // everyone of theirs within R of the spot: damage (more in the middle), a shove out, a lift up
-  for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - at.x, dz = G.z - at.z, d = Math.hypot(dx, dz); if (d > R) continue;
+  R *= RADK; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - at.x, dz = G.z - at.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const k = d / R, dir = d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F).clone(); hurtBy(G, Math.round(lerp(dmgIn, dmgOut, k)), chest(G), '', push * (1 - k * 0.5), dir);
     if (lift) { G.vy = Math.max(G.vy, lift * (1 - k * 0.4)); G.y = Math.max(G.y, 0.01); } if (extra && !G.ko) extra(G); }
 }
@@ -1030,8 +1031,9 @@ function dot(G, amt) { if (G.ko) return; qTally(G, amt, null); G.hp = Math.max(0
 const timer = (T, fn) => { let t = 0; return { step(dt) { t += dt; if (t >= T) { fn(); return false; } return true; } }; };
 const AMP_ONE = { blink: 1, swap: 1, shadow: 1, giant: 1 };   // MEGA for these = one big blast where it lands (no extra copies)
 function landSpell(o, at, hitF) {   // (host) a thrown spell came down: its own effect, the merged spell's effect, and for MEGA two more copies either side
+  if (o.k2) { const MX = MERGES[MKEY(o.k, o.k2)]; o.stuck = true; o.p.copy(at);
+    if (MX) { const d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(o.F)); d.normalize(); MX.land(o.F, at.clone().setY(0), d, hitF); } else bigMerge(o, at, hitF); return; }
   landOne(o, at, hitF);
-  if (o.k2) landOne({ k: o.k2, F: o.F, v: o.v.clone(), p: at.clone(), stuck: false }, at.clone(), hitF);
   if (!o.amp) return;
   const F = o.F, d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(F)); d.normalize(); const sd = V(-d.z, 0, d.x); fx('ampRing', at.x, at.z, '#ffd27a');
   if (AMP_ONE[o.k]) { const c = AMP_ONE[o.k] && (o.k === 'blink' || o.k === 'swap') ? V(F.x, 0.05, F.z) : at.clone().setY(0.05); fx('zap', c.x, 1, c.z, '#ffd27a'); splash(F, c, 2.6, 22, 10, 9, 3.5); return; }
@@ -1048,27 +1050,27 @@ function landOne(o, at, hitF) {   // (host) one spell's effect where it came dow
     case 'wall': { const t = V(-d.z, 0, d.x); fx('wall', at.x, at.z, t.x, t.z, 7); walls.push({ x: at.x, z: at.z, tx: t.x, tz: t.z, nx: d.x, nz: d.z, hw: 1.6, h: 2.2, t: 0, dur: 7 }); break; }
     case 'lightning': fx('cloud', at.x, at.z); LOGIC.push(timer(0.5, () => strikeAt(F, at))); break;
     case 'tornado': fx('tornado', at.x, at.z, d.x, d.z, 4.5); LOGIC.push(tornadoLogic(F, at, d, 4.5)); break;
-    case 'cage': { const G = hitF || nearestTo(F, at, SPELLS.cage.rad), c = G ? V(G.x, 0, G.z) : at.clone().setY(0); fx('cage', c.x, c.z, 4);
+    case 'cage': { const G = hitF || nearestTo(F, at, RR('cage')), c = G ? V(G.x, 0, G.z) : at.clone().setY(0); fx('cage', c.x, c.z, 4);
       if (G) { G.cageT = 4; G.cageAt = c; G.vx = G.vz = G.kx = G.kz = 0; pop('CAGED!', V(G.x, 2.5, G.z), '#ffc080', 1.2); }
       LOGIC.push(timer(4, () => { fx('crumble', c.x, c.z); if (G && !G.ko) { G.cageT = 0; hurtBy(G, 8, chest(G), '', 3, fwdOf(F)); } })); break; }
     case 'darts': fx('zap', at.x, at.y, at.z, SPELLS.darts.col); if (hitF) hurtBy(hitF, 11, at, '', 1.5, d); break;
-    case 'poison': fx('poison', at.x, at.z, 6); addZone('plague', at, 6, { team: F.team, owner: F.slot, r: SPELLS.poison.rad }); pop('POISON!', V(at.x, 1.8, at.z), SPELLS.poison.col, 1); break;
-    case 'bubble': { let B = null, bd = SPELLS.bubble.rad; for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || G.team !== F.team) continue; const dd = Math.hypot(G.x - at.x, G.z - at.z); if (dd < bd) { bd = dd; B = G; } }
+    case 'poison': fx('poison', at.x, at.z, 6); addZone('plague', at, 6, { team: F.team, owner: F.slot, r: RR('poison') }); pop('POISON!', V(at.x, 1.8, at.z), SPELLS.poison.col, 1); break;
+    case 'bubble': { let B = null, bd = RR('bubble'); for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || G.team !== F.team) continue; const dd = Math.hypot(G.x - at.x, G.z - at.z); if (dd < bd) { bd = dd; B = G; } }
       B = B || F; B.bubT = 10; fx('bubbleOn', B.x, B.z); pop('BUBBLE', V(B.x, 2.5, B.z), SPELLS.bubble.col, 1); break; }
     case 'trap': { const id = ++trapSeq; fx('trap', id, at.x, at.z, 20); LOGIC.push(trapLogic(F, id, at.clone().setY(0), 20)); break; }
-    case 'vines': { const G = hitF || nearestTo(F, at, SPELLS.vines.rad); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('MISSED', V(at.x, 1.4, at.z), SPELLS.vines.col); break; } fx('vine', G.slot, F.slot, 2.4); LOGIC.push(vineLogic(F, G)); break; }
-    case 'slowtime': fx('slowdome', at.x, at.z, SPELLS.slowtime.rad, 6); LOGIC.push(slowLogic(F, at, SPELLS.slowtime.rad, 6)); pop('SLOW TIME', V(at.x, 2.6, at.z), SPELLS.slowtime.col, 1.2); break;
-    case 'heal': fx('heal', at.x, at.z, SPELLS.heal.rad, 8); LOGIC.push(healLogic(F, at, SPELLS.heal.rad, 8)); break;
-    case 'swap': { const G = hitF || nearestTo(F, at, SPELLS.swap.rad); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('NOBODY TO SWAP', V(at.x, 1.4, at.z), SPELLS.swap.col); break; }
+    case 'vines': { const G = hitF || nearestTo(F, at, RR('vines')); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('MISSED', V(at.x, 1.4, at.z), SPELLS.vines.col); break; } fx('vine', G.slot, F.slot, 2.4); LOGIC.push(vineLogic(F, G)); break; }
+    case 'slowtime': fx('slowdome', at.x, at.z, RR('slowtime'), 6); LOGIC.push(slowLogic(F, at, RR('slowtime'), 6)); pop('SLOW TIME', V(at.x, 2.6, at.z), SPELLS.slowtime.col, 1.2); break;
+    case 'heal': fx('heal', at.x, at.z, RR('heal'), 8); LOGIC.push(healLogic(F, at, RR('heal'), 8)); break;
+    case 'swap': { const G = hitF || nearestTo(F, at, RR('swap')); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('NOBODY TO SWAP', V(at.x, 1.4, at.z), SPELLS.swap.col); break; }
       fx('swap', F.x, F.z, G.x, G.z); const x0 = F.x, z0 = F.z; F.x = G.x; F.z = G.z; G.x = x0; G.z = z0; for (const Q of [F, G]) Q.vx = Q.vz = Q.kx = Q.kz = 0; G.stunT = Math.max(G.stunT || 0, 1); pop('SWAPPED!', V(G.x, 2.4, G.z), SPELLS.swap.col, 1.1); break; }
     case 'shadow': spawnHelper(F, 'shadow', at); break;
-    case 'web': if (hitF) { hitF.webT = 4; hitF.mv = null; } webBurst(F.team, F.slot, at, SPELLS.web.rad); break;
-    case 'sand': LOGIC.push(sandLogic(F, at.clone().setY(0), SPELLS.sand.rad, 6)); pop('QUICKSAND', V(at.x, 1.6, at.z), SPELLS.sand.col, 1); break;
-    case 'sleep': fx('sleep', at.x, at.z, SPELLS.sleep.rad); for (const G of foesOf(F)) if (!G.ko && Math.hypot(G.x - at.x, G.z - at.z) < SPELLS.sleep.rad) { G.sleepT = 6; G.mv = null; pop('Zzz', V(G.x, 2.4, G.z), SPELLS.sleep.col, 1.1); } break;
-    case 'giant': fx('giantRise', at.x, at.z); LOGIC.push(timer(0.7, () => spawnHelper(F, 'giant', at))); break;
-    case 'rise': riseAt(F, at.clone().setY(0), SPELLS.rise.rad); break;
-    case 'blizzard': fx('blizzard', at.x, at.z, SPELLS.blizzard.rad, 5); LOGIC.push(blizzardLogic(F, at.clone().setY(0), SPELLS.blizzard.rad, 5)); pop('BLIZZARD', V(at.x, 2.4, at.z), SPELLS.blizzard.col, 1.1); break;
-    case 'hole': fx('hole', at.x, at.z, SPELLS.hole.rad, 3.2); LOGIC.push(holeLogic(F, at.clone().setY(0), SPELLS.hole.rad, 3.2)); pop('BLACK HOLE', V(at.x, 2.8, at.z), SPELLS.hole.col, 1.2); break;
+    case 'web': if (hitF) { hitF.webT = 4; hitF.mv = null; } webBurst(F.team, F.slot, at, RR('web')); break;
+    case 'sand': LOGIC.push(sandLogic(F, at.clone().setY(0), RR('sand'), 6)); pop('QUICKSAND', V(at.x, 1.6, at.z), SPELLS.sand.col, 1); break;
+    case 'sleep': fx('sleep', at.x, at.z, RR('sleep')); for (const G of foesOf(F)) if (!G.ko && Math.hypot(G.x - at.x, G.z - at.z) < RR('sleep')) { G.sleepT = 6; G.mv = null; pop('Zzz', V(G.x, 2.4, G.z), SPELLS.sleep.col, 1.1); } break;
+    case 'giant': fx('giantRise', at.x, at.z); LOGIC.push(timer(0.7, () => spawnHelper(F, 'giant', at, o.amp))); break;
+    case 'rise': riseAt(F, at.clone().setY(0), RR('rise')); break;
+    case 'blizzard': fx('blizzard', at.x, at.z, RR('blizzard'), 5); LOGIC.push(blizzardLogic(F, at.clone().setY(0), RR('blizzard'), 5)); pop('BLIZZARD', V(at.x, 2.4, at.z), SPELLS.blizzard.col, 1.1); break;
+    case 'hole': fx('hole', at.x, at.z, RR('hole'), 3.2); LOGIC.push(holeLogic(F, at.clone().setY(0), RR('hole'), 3.2)); pop('BLACK HOLE', V(at.x, 2.8, at.z), SPELLS.hole.col, 1.2); break;
     case 'meteor': fx('meteor', at.x, at.z, d.x, d.z); LOGIC.push(timer(1.1, () => splash(F, at, 3.8, 46, 12, 10, 7.5, G => { G.burnT = 2; }))); break;
   }
 }
@@ -1091,7 +1093,7 @@ function waveLogic(F, dir, range) {   // PUSH WAVE: as the front sweeps out it s
 function tornadoLogic(F, at, dir, dur) {   // TORNADO: pulls them in, lifts the ones in the middle and spins them, throws them out at the end
   let t = 0; const caught = new Set();
   return { step(dt) { t += dt; const c = V(at.x + dir.x * 1.6 * t, 0, at.z + dir.z * 1.6 * t);
-    for (const G of foesOf(F)) { if (G.ko) continue; const dx = c.x - G.x, dz = c.z - G.z, d = Math.hypot(dx, dz) || 0.01; if (d > SPELLS.tornado.rad) continue;
+    for (const G of foesOf(F)) { if (G.ko) continue; const dx = c.x - G.x, dz = c.z - G.z, d = Math.hypot(dx, dz) || 0.01; if (d > SPELLS.tornado.rad * RADK) continue;
       const tan = V(-dz / d, 0, dx / d), kk = 1 - Math.exp(-5 * dt), pull = d > 0.6 ? 4.5 : 1;
       G.kx = lerp(G.kx, dx / d * pull + tan.x * 3.5, kk); G.kz = lerp(G.kz, dz / d * pull + tan.z * 3.5, kk);
       if (d < 1.4) { caught.add(G); G.stunT = Math.max(G.stunT || 0, 0.25); G.spinT = 0.25; G.y = Math.max(G.y, 0.01); G.vy = (1.3 + Math.sin(t * 4 + (G.idx || 0)) * 0.5 - G.y) * 5; G.yaw += dt * 9; dot(G, 7 * dt); } }
@@ -1136,6 +1138,29 @@ Object.assign(ICON, {
 const GROUND = { wave: { r: d => 3 + d * 9, cone: 58 }, whip: { r: d => 3 + d * 8, cone: 40 }, quake: { r: d => 4 + d * 10, line: 1.3 } };   // these run along the ground from your feet (no throw arc)
 const stripKeys = () => { const ks = QUEST && QUEST.spells ? SPELL_KEYS.filter(k => QUEST.spells.includes(k)) : SPELL_KEYS.slice(); return ks.sort((a, b) => SPELLS[a].tier - SPELLS[b].tier); };
 
+function waterLash(x, z, dx, dz, range, cone, T, o = {}) {   // WATER WHIP look: water gathers into a ball at the hand, then a long tapering ribbon of water lashes out and sweeps across, its tip curling back like a whip; foam surges along the ground under it and spray flies off the tip
+  const N = 44, th = Math.atan2(dx, dz), cr = cone * D2R, G0 = 0.16, W = 0.68 * (o.w || 1);
+  const mk = (col, op) => { const g = new THREE.BufferGeometry(), pos = new Float32Array(N * 6), idx = []; for (let i = 0; i < N - 1; i++) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, addMat(col, op)); m.frustumCulled = false; m.visible = false; scene.add(m); return { m, g, pos }; };
+  const outer = mk(o.col || '#2a98ff', 0.75), mid = mk('#7ad0ff', 0.6), inner = mk('#eafcff', 0.9), hand = V(x + dx * 0.45 + dz * 0.2, 1.45, z + dz * 0.45 - dx * 0.2), ball = new THREE.Mesh(orbGeo, addMat('#5ac0ff', 0.85));
+  ball.position.copy(hand); ball.scale.setScalar(0.01); scene.add(ball); flash(hand, '#4ab8ff', 30, 0.4, 7); let t = 0, done = false; const pts = Array.from({ length: N }, () => V());
+  const lay = (R, wk, dy, phi, L, fade) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), an = th + phi - (o.curl ?? 1.5) * u * u, r = 0.25 + L * u * (1 - 0.18 * u), y = Math.max(0.12, 1.45 - 1.2 * u + 0.45 * Math.sin(Math.PI * u)) + dy;
+      const p = pts[i].set(hand.x + Math.sin(an) * r - Math.sin(th) * 0.25, y, hand.z + Math.cos(an) * r - Math.cos(th) * 0.25); if (i === 0) p.copy(hand);
+      const wd = W * wk * fade * (0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.05))) * (1 - 0.55 * u), wv = V(Math.cos(an), 0.6, -Math.sin(an)).normalize().multiplyScalar(wd / 2);
+      R.pos.set([p.x - wv.x, p.y - wv.y, p.z - wv.z, p.x + wv.x, p.y + wv.y, p.z + wv.z], i * 6); }
+    R.g.attributes.position.needsUpdate = true; R.m.visible = fade > 0.01; };
+  addVis({ step(dt) { t += dt;
+    if (t < G0) { const k = t / G0; ball.scale.setScalar(0.06 + 0.2 * k); for (let i = 0; i < 6; i++) { const d = rv3(), dist = 0.5 + Math.random() * 0.8; puff(hand.clone().addScaledVector(d, dist), '#9adfff', { to: '#ffffff', v: d.multiplyScalar(-dist / 0.15), life: 0.15, size: 0.07, drag: 0 }); } return true; }
+    const k = Math.min(1, (t - G0) / T), e = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), phi = -cr + 2 * cr * e, L = range * (0.25 + 0.75 * Math.min(1, k * 2.4)), fade = k < 0.8 ? 1 : Math.max(0, 1 - (k - 0.8) / 0.2);
+    ball.scale.setScalar(Math.max(0.01, 0.26 * (1 - k * 1.5))); lay(outer, 1, 0, phi, L, fade); lay(mid, 0.6, 0.03, phi, L, fade); lay(inner, 0.25, 0.06, phi, L, fade);
+    const tip = pts[N - 1], tan = V(Math.cos(th + phi), 0, -Math.sin(th + phi)).multiplyScalar(-1);
+    for (let i = 0; i < 6; i++) puff(tip.clone().add(rv3().multiplyScalar(0.15)), i % 2 ? '#ffffff' : '#9adfff', { v: tan.clone().multiplyScalar(3 + Math.random() * 4).add(rv3().multiplyScalar(1.5)).add(V(0, 1.5, 0)), grav: 9, life: 0.6, size: 0.06 + Math.random() * 0.06, drag: 0.6 });
+    for (let i = 0; i < 4; i++) { const q = pts[Math.floor(N * (0.2 + Math.random() * 0.8)) % N]; puff(q.clone(), '#bfeaff', { v: V((Math.random() - 0.5) * 1.5, -0.5, (Math.random() - 0.5) * 1.5), grav: 9, life: 0.5, size: 0.05 }); }
+    for (let i = 0; i < 5; i++) { const q = pts[Math.floor(N * (0.25 + Math.random() * 0.75)) % N]; puff(V(q.x + (Math.random() - 0.5) * 0.6, 0.08, q.z + (Math.random() - 0.5) * 0.6), i % 2 ? '#eaf8ff' : '#bfe4ff', { smoke: true, alpha: 0.55, v: tan.clone().multiplyScalar(1.5).add(V(0, 0.5, 0)), life: 0.9, size: 0.35, grow: 2 }); }
+    if (o.extra) o.extra(pts, k, dt);
+    if (k >= 1 && !done) { done = true; mburst(tip.clone(), '#ffffff', 24, 5, { to: '#4ab8ff', life: 0.6, size: 0.1, grav: 9, up: 0.6 }); }
+    return k < 1; }, kill() { for (const R of [outer, mid, inner]) { scene.remove(R.m); R.g.dispose(); R.m.material.dispose(); } scene.remove(ball); ball.material.dispose(); } });
+}
 // ── the new effects (both screens)
 let trapSeq = 0; const TRAPV = {};
 Object.assign(FXN, {
@@ -1159,15 +1184,7 @@ Object.assign(FXN, {
     addVis({ step(dt) { t += dt; for (let i = 0; i < 12; i++) { const a = Math.random() * 6.28, r = Math.random() * 0.7 * (1 - t); puff(V(x + Math.cos(a) * r, 0.1 + Math.random() * 0.4, z + Math.sin(a) * r), '#fff0a0', { to: '#ff2a08', v: V(0, 7 + Math.random() * 4, 0), life: 0.45, size: 0.45, grow: 1.6, drag: 1.5 }); } return t < 0.6; }, kill() {} });
     decal(g, 1.3, scorchTex, 8, { op: 0.9 }); },
   trapOff(id) { const T = TRAPV[id]; if (T) { T.v.off = true; T.d.m.visible = false; delete TRAPV[id]; } },
-  whip(x, z, dx, dz, range) {   // WATER WHIP: a curling band of water rolls out, spray flying everywhere
-    const th = Math.atan2(dx, dz), w = 0.72, band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.1, 40, 1, true, th - w, 2 * w), addMat('#4ab8ff', 0.6)), cap = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.25, 40, 1, true, th - w, 2 * w), addMat('#e8fbff', 0.9));
-    band.position.set(x, 0.55, z); cap.position.set(x, 1.12, z); scene.add(band, cap); flash(V(x + dx, 1, z + dz), '#4ab8ff', 25, 0.3, 8); let t = 0; const T = 0.7;
-    addVis({ step(dt) { t += dt; const k = Math.min(1, t / T), r = 0.6 + (range - 0.6) * easeOut(k);
-      for (const m of [band, cap]) { m.scale.set(r, 1 - k * 0.5, r); m.material.opacity = (m === cap ? 0.9 : 0.6) * (1 - k * k); } cap.position.y = 1.12 * (1 - k * 0.5);
-      if (k < 1) for (let i = 0; i < 9; i++) { const a = th + (Math.random() - 0.5) * 2 * w, p = V(x + Math.sin(a) * r, 0.3 + Math.random() * 0.9, z + Math.cos(a) * r), out = V(Math.sin(a), 0, Math.cos(a));
-        puff(p, i % 3 ? '#9adfff' : '#ffffff', { v: out.multiplyScalar(2 + Math.random() * 3).add(V(0, 2 + Math.random() * 3, 0)), grav: 9, life: 0.7, size: 0.1 + Math.random() * 0.08, drag: 0.5 }); }
-      return t < T; }, kill() { for (const m of [band, cap]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } } });
-  },
+  whip(x, z, dx, dz, range) { waterLash(x, z, dx, dz, range, 42, 0.95); },   // WATER WHIP (Craig 2026-12-07: like his water-bending pictures)
   quake(x, z, dx, dz, range) {   // EARTHQUAKE: a crack races along the ground, rocks and dust bursting out of it
     const d = V(dx, 0, dz).normalize(); let t = 0, done = 0.6; FXN.shake(0.25); flash(V(x, 0.5, z), '#c09060', 25, 0.4, 8);
     addVis({ step(dt) { t += dt; const front = Math.min(range, 0.6 + 15 * t); shakeA = Math.max(shakeA, 0.12);
@@ -1267,11 +1284,11 @@ function healLogic(F, at, R, dur) {   // HEALING CIRCLE: your team (and helpers)
     return t < dur; } };
 }
 const HELP = { shadow: { slot: 's0', name: 'SHADOW TWIN', hp: 60, life: 7, sc: 1, dummy: true }, giant: { slot: 'g0', name: 'STONE GIANT', hp: 280, life: 12, sc: 2.7, wp: 'club' } };
-function spawnHelper(F, kind, at) {   // SHADOW TWIN (stands there and soaks up their attention) / STONE GIANT (a big, hard-hitting fighter on your side)
-  const D = HELP[kind]; for (const A of ALLIES) if (A.slot === D.slot) A.gone = true;   // only one of each
+function spawnHelper(F, kind, at, mega) {   // SHADOW TWIN (stands there and soaks up their attention) / STONE GIANT (a big, hard-hitting fighter on your side)
+  const D = mega ? { ...HELP[kind], sc: HELP[kind].sc * 1.75, hp: Math.round(HELP[kind].hp * 2), life: HELP[kind].life * 1.4 } : HELP[kind]; for (const A of ALLIES) if (A.slot === D.slot) A.gone = true;   // only one of each
   const r = Math.hypot(at.x, at.z), m = r > ARENA - 1.5 ? (ARENA - 1.5) / r : 1, C = newF(at.x * m, at.z * m, true);
   Object.assign(C, { team: F.team, slot: D.slot, idx: kind === 'giant' ? 30 : 31, archer: false, name: D.name, helper: kind, life: D.life, hp: D.hp, maxHp: D.hp, sc: D.sc, sc0: D.sc, wp: D.wp || 'sword', dummy: !!D.dummy, strafe: 1, st: 'approach', stT: 0.5, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
-  ALLIES.push(C); fx(kind === 'giant' ? 'giantUp' : 'shadowIn', C.x, C.z); pop(kind === 'giant' ? 'STONE GIANT!' : 'SHADOW TWIN!', V(C.x, 2.4 * D.sc, C.z), SPELLS[kind].col, 1.3);
+  ALLIES.push(C); fx(kind === 'giant' ? 'giantUp' : 'shadowIn', C.x, C.z); pop(kind === 'giant' ? (mega ? 'MEGA GIANT!' : 'STONE GIANT!') : 'SHADOW TWIN!', V(C.x, 2.4 * D.sc, C.z), SPELLS[kind].col, 1.3);
 }
 function spells2Step(dt) {   // (host) bubbles wear off, helpers crumble / fade away
   for (const G of everyone()) if (G.bubT > 0) G.bubT = Math.max(0, G.bubT - dt);
@@ -1292,7 +1309,7 @@ function spells2Vis(dt) {   // (both screens) bubbles round people, the shadow t
 // ══════════ and three more (Craig: "web … quick sand … sleep is a z pattern") + the web arrow bursts on the ground
 const SPELLS3 = {
   web:   { name: 'WEB',       tier: 2, col: '#eef3fa', shape: 'W',                  v: [6, 20], g: 9.8, cd: 4, rad: 2.5, what: 'bursts into a sticky web: everyone near is stuck to the ground (4 s)' },
-  sand:  { name: 'QUICKSAND', tier: 2, col: '#e0b870', shape: 'loopy squiggle ℓℓℓ', v: [6, 20], g: 9.8, cd: 6, rad: 2.6, what: 'the ground turns to sand: they sink, slow down and get pulled in (6 s)' },
+  sand:  { name: 'QUICKSAND', tier: 2, col: '#e0b870', shape: 'loopy squiggle ℓℓℓ', v: [6, 20], g: 9.8, cd: 6, rad: 2.6, what: 'the ground turns to sand: they get pulled in and sink into the ground up to the chest, stuck fast (6 s)' },
   sleep: { name: 'SLEEP',     tier: 2, col: '#b8a8ff', shape: 'Z',                  v: [6, 20], g: 9.8, cd: 6, rad: 2.6, what: 'a sleepy cloud: they nod off until something hits them (6 s)' },
 };
 Object.assign(SPELLS, SPELLS3); for (const k in SPELLS3) if (!SPELL_KEYS.includes(k)) SPELL_KEYS.push(k);
@@ -1330,11 +1347,12 @@ function webBurst(team, owner, at, R) {   // (host) WEB spell, or a WEB arrow th
   fx('web', at.x, at.z, R);
   for (const G of everyone()) if (isFoe(G, team, owner) && Math.hypot(G.x - at.x, G.z - at.z) < R) { G.webT = Math.max(G.webT || 0, 4); G.mv = null; pop('STUCK!', V(G.x, 2.3, G.z), '#eef3fa', 0.9); }
 }
+const sinkIn = (G, dt, rate) => { G.sandT = 0.25; G.sink = Math.min(1.15 * (G.sc || 1), (G.sink || 0) + rate * dt); G.y = 0; G.vy = Math.min(G.vy, 0); if (G.sink > 0.9) dot(G, 3 * dt); };   // sinking into sand: up to the chest
 function sandLogic(F, at, R, dur) {   // QUICKSAND: inside it they are slowed and slide to the middle; in the middle they are stuck and sink (hurts)
   let t = 0; fx('sand', at.x, at.z, R, dur);
   return { step(dt) { t += dt;
     for (const G of foesOf(F)) { if (G.ko) continue; const dx = at.x - G.x, dz = at.z - G.z, d = Math.hypot(dx, dz); if (d > R) continue;
-      G.slowT = Math.max(G.slowT || 0, 0.3); if (d > 0.3) { G.x += dx / d * 1.1 * dt; G.z += dz / d * 1.1 * dt; } if (d < 1) { G.heldT = Math.max(G.heldT || 0, 0.3); dot(G, 4 * dt); } }
+      G.slowT = Math.max(G.slowT || 0, 0.3); if (d > 0.3) { G.x += dx / d * 1.1 * dt; G.z += dz / d * 1.1 * dt; } sinkIn(G, dt, d < 1.2 ? 0.5 : 0.22); if (d < 1 || G.sink > 0.45) { G.heldT = Math.max(G.heldT || 0, 0.3); dot(G, (d < 1 ? 4 : 2) * dt); } }
     return t < dur; } };
 }
 
@@ -1421,13 +1439,371 @@ function holeLogic(F, at, R, dur) {   // BLACK HOLE: they are dragged to the mid
   let t = 0; return { step(dt) { t += dt;
     for (const G of foesOf(F)) { if (G.ko) continue; const dx = at.x - G.x, dz = at.z - G.z, d = Math.hypot(dx, dz); if (d > R) continue;
       const sp = 1.2 + 4.5 * (1 - d / R); if (d > 0.35) { G.x += dx / d * sp * dt; G.z += dz / d * sp * dt; } G.mv = null; G.slowT = Math.max(G.slowT || 0, 0.3); if (d < 1.4) { G.heldT = Math.max(G.heldT || 0, 0.3); dot(G, 9 * dt); } }
-    if (t >= dur) { splash(F, at, R * 0.75, 30, 14, 15, 7); return false; } return true; } };
+    if (t >= dur) { splash(F, at, R * 0.75 / RADK, 30, 14, 15, 7); return false; } return true; } };
 }
 function beamLogic(F, fv, range) {   // LASER BEAM: everyone in the line is burned and knocked back (once)
   const x0 = F.x, z0 = F.z, sd = V(fv.z, 0, -fv.x), f = fv.clone();
   return { step() { for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - x0, dz = G.z - z0, al = dx * f.x + dz * f.z; if (al < 0.3 || al > range || Math.abs(dx * sd.x + dz * sd.z) > 0.85) continue;
       hurtBy(G, 26, chest(G), '', 6, f); G.burnT = Math.max(G.burnT || 0, 2.5); } return false; } };
 }
+// ══════════ MERGED SPELLS (Craig 2026-12-07: "create all new animations rather than just the 2 spells at the same time ... they need to be bigger with more radius")
+// Each named pair is now its own spell with its own show and its own effect, about twice the size of either spell. Any other pair still does both spells, but 1.7 times bigger.
+const MKEY = (a, b) => [a, b].sort().join('+');
+const MBIG = 1.7;
+let RADK = 1;   // while an unnamed merge goes off, every blast and circle is this much bigger
+const RR = k => SPELLS[k].rad * RADK;
+const iceM = new THREE.MeshStandardMaterial({ color: '#cff4ff', emissive: '#3a9ad0', emissiveIntensity: 0.6, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88, flatShading: true });
+const freezeG = (G, s) => { G.frozenT = Math.max(G.frozenT || 0, s); G.stunT = Math.max(G.stunT || 0, s); G.mv = null; pop('FROZEN', V(G.x, 2.3, G.z), '#bfefff', 1); };
+function pullLogic(F, at, R, dur, o = {}) {   // (host) everyone of theirs within R is dragged to the middle. o.pull speed, o.move [x, z] the middle drifts, o.tick(G, dt, d, c), o.each(c, dt, t), o.end(c), o.free = they can still act
+  let t = 0; const c = V(at.x, 0, at.z);
+  return { step(dt) { t += dt; if (o.move) { c.x += o.move[0] * dt; c.z += o.move[1] * dt; }
+    for (const G of foesOf(F)) { if (G.ko) continue; const dx = c.x - G.x, dz = c.z - G.z, d = Math.hypot(dx, dz); if (d > R) continue;
+      const sp = (o.pull ?? 4) * (0.35 + 0.65 * (1 - d / R)); if (d > 0.4 && sp) { G.x += dx / d * sp * dt; G.z += dz / d * sp * dt; } if (!o.free) G.mv = null; if (o.tick) o.tick(G, dt, d, c); }
+    if (o.each) o.each(c, dt, t);
+    if (t >= dur) { if (o.end) o.end(c); return false; } return true; } };
+}
+function sweepLogic(F, fv, range, T, cone, hit) {   // (host) a front sweeping out from his feet in a cone: hit(G, dir, d) once per man
+  let t = 0; const got = new Set(), x0 = F.x, z0 = F.z, c = Math.cos(cone * D2R);
+  return { step(dt) { t += dt; const r = 0.6 + (range - 0.6) * easeOut(Math.min(1, t / T));
+    for (const G of foesOf(F)) { if (G.ko || got.has(G)) continue; const dx = G.x - x0, dz = G.z - z0, d = Math.hypot(dx, dz); if (d > r || d < 0.01 || (dx * fv.x + dz * fv.z) / d < c) continue; got.add(G); hit(G, V(dx / d, 0, dz / d), d); }
+    return t < T; } };
+}
+function lineHits(F, fv, range, w) { const out = [], sd = V(fv.z, 0, -fv.x); for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - F.x, dz = G.z - F.z, al = dx * fv.x + dz * fv.z; if (al > 0.3 && al < range && Math.abs(dx * sd.x + dz * sd.z) < w) out.push(G); } return out; }
+function lineBurn(F, x0, z0, fv, range, w, dur, perSec) {   // (host) a line of fire left on the ground: anyone standing in it burns
+  let t = 0, tick = 0; const sd = V(fv.z, 0, -fv.x);
+  return { step(dt) { t += dt; tick -= dt; if (tick <= 0) { tick = 0.5;
+    for (const G of foesOf(F)) { if (G.ko || G.y > 0.6) continue; const dx = G.x - x0, dz = G.z - z0, al = dx * fv.x + dz * fv.z; if (al > 0.3 && al < range && Math.abs(dx * sd.x + dz * sd.z) < w) { dot(G, perSec * 0.5); G.burnT = Math.max(G.burnT || 0, 1.5); } } }
+    return t < dur; } };
+}
+const spinUp = (G, dt, h) => { G.stunT = Math.max(G.stunT || 0, 0.25); G.spinT = 0.25; G.y = Math.max(G.y, 0.01); G.vy = (h + Math.sin(performance.now() / 250 + (G.idx || 0)) * 0.5 - G.y) * 5; G.yaw += dt * 10; };
+const flingOut = (F, set, c, sp, up, dmg) => { for (const G of set) { if (G.ko) continue; const dx = G.x - c.x, dz = G.z - c.z, d = Math.hypot(dx, dz) || 0.01; G.kx = dx / d * sp; G.kz = dz / d * sp; G.vy = up; hurtBy(G, dmg, chest(G), '', 0, V(dx / d, 0, dz / d)); } };
+const randFoe = (F, c, R) => { const l = foesOf(F).filter(G => !G.ko && Math.hypot(G.x - c.x, G.z - c.z) < R); return l.length ? l[Math.floor(Math.random() * l.length)] : null; };
+
+const MERGES = {
+  'fire+web': { what: 'a huge web of burning threads: everyone on it is stuck fast AND on fire', land(F, g) { const R = 5;
+    fx('mxBurnWeb', g.x, g.z, R, 5);
+    for (const G of foesOf(F)) if (!G.ko && Math.hypot(G.x - g.x, G.z - g.z) < R) { hurtBy(G, 14, chest(G), '', 0, fwdOf(F)); G.webT = Math.max(G.webT || 0, 5); G.burnT = 5; G.mv = null; pop('STUCK & BURNING', V(G.x, 2.4, G.z), '#ff8a3a', 0.9); }
+    LOGIC.push(pullLogic(F, g, R, 5, { pull: 0, tick: (G, dt) => { dot(G, 5 * dt); G.webT = Math.max(G.webT || 0, 0.3); G.burnT = Math.max(G.burnT || 0, 0.5); } })); } },
+  'fire+tornado': { what: 'a giant twister of fire that wanders forward: it sucks them in, spins them round burning, then throws them out', land(F, g, d) { const caught = new Set();
+    fx('mxFireTwister', g.x, g.z, d.x, d.z, 5);
+    LOGIC.push(pullLogic(F, g, 4.6, 5, { pull: 5.5, move: [d.x * 2.2, d.z * 2.2], tick: (G, dt, dd) => { G.burnT = Math.max(G.burnT || 0, 2); if (dd < 1.8) { caught.add(G); spinUp(G, dt, 2.4); dot(G, 12 * dt); } },
+      end: c => { flingOut(F, caught, c, 12, 8, 16); for (const G of caught) G.burnT = 4; } })); } },
+  'ice+wave': { ground: true, what: 'a wide wall of ice spikes bursts out along the ground and freezes everyone it reaches', cast(F, fv, draw) { const range = GROUND.wave.r(draw) * 1.5;
+    fx('mxFrostWave', F.x, F.z, fv.x, fv.z, range, 75);
+    LOGIC.push(sweepLogic(F, fv, range, 0.8, 75, (G, dir) => { hurtBy(G, 22, chest(G), '', 9, dir); G.vy = Math.max(G.vy, 3); G.y = Math.max(G.y, 0.01); G.slowT = 5; freezeG(G, 2.8); })); } },
+  'blizzard+tornado': { what: 'a huge white whirlwind: hail beats down on them, it drags them in, then everyone inside freezes solid', land(F, g) { const R = 6;
+    fx('mxIceStorm', g.x, g.z, R, 5);
+    LOGIC.push(pullLogic(F, g, R, 5, { pull: 2.2, tick: (G, dt) => { G.slowT = Math.max(G.slowT || 0, 0.4); dot(G, 5 * dt); if (Math.random() < dt * 1.5) { hurtBy(G, 6, chest(G), '', 1, rv3().setY(0).normalize()); G.stunT = Math.max(G.stunT || 0, 0.4); fx('mxHail', G.x, G.z); } },
+      end: c => splash(F, c, R, 18, 12, 2, 2, G => freezeG(G, 3)) })); } },
+  'lightning+whip': { ground: true, what: 'a wave of water full of lightning: it knocks them down, shocks them, and jumps to the next man', cast(F, fv, draw) { const range = GROUND.whip.r(draw) * 1.5;
+    fx('mxStormWhip', F.x, F.z, fv.x, fv.z, range, 50);
+    LOGIC.push(sweepLogic(F, fv, range, 0.8, 50, (G, dir) => { hurtBy(G, 24, chest(G), '⚡', 10, dir); G.vy = Math.max(G.vy, 2.5); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 2.2); G.slowT = 3; pop('SHOCKED', V(G.x, 2.4, G.z), '#fff27a', 0.9);
+      let N = null, bd = 4.5; for (const Q of foesOf(F)) { if (Q.ko || Q === G) continue; const dd = Math.hypot(Q.x - G.x, Q.z - G.z); if (dd < bd) { bd = dd; N = Q; } } if (N) { const a = chest(G), b = chest(N); fx('arc', a.x, a.y, a.z, b.x, b.y, b.z); hurtBy(N, 12, b, '⚡', 1.5, V(N.x - G.x, 0, N.z - G.z).normalize()); N.stunT = Math.max(N.stunT || 0, 1); } })); } },
+  'fire+ice': { what: 'a giant blast of boiling steam: scalds everyone, throws them back, and they stagger blind in the fog', land(F, g) { const R = 5.5;
+    fx('mxSteam', g.x, g.z, R);
+    splash(F, g, R, 34, 14, 14, 5, G => { G.stunT = Math.max(G.stunT || 0, 1.6); pop('SCALDED', V(G.x, 2.4, G.z), '#ffffff', 0.9); });
+    LOGIC.push(pullLogic(F, g, R, 3, { pull: 0, free: true, tick: G => { G.slowT = Math.max(G.slowT || 0, 0.4); } })); } },
+  'poison+tornado': { what: 'a green twister that wanders about, sucking them in and leaving poison puddles behind it', land(F, g, d) { let drop = 0; const caught = new Set();
+    fx('mxToxic', g.x, g.z, d.x, d.z, 6);
+    LOGIC.push(pullLogic(F, g, 4.2, 6, { pull: 4, move: [d.x * 1.8, d.z * 1.8], tick: (G, dt, dd) => { dot(G, 6 * dt); if (dd < 1.5) { caught.add(G); spinUp(G, dt, 1.8); } },
+      each: (c, dt) => { if ((drop -= dt) <= 0) { drop = 0.7; addZone('plague', c, 5, { team: F.team, owner: F.slot, r: 1.6 }); } }, end: c => flingOut(F, caught, c, 9, 6, 10) })); } },
+  'fire+hole': { what: 'a small sun: it pulls everyone in, swells up, then explodes', land(F, g) { const R = 6.5;
+    fx('mxSunBomb', g.x, g.z, R, 1.8);
+    LOGIC.push(pullLogic(F, g, R, 1.8, { pull: 5, tick: (G, dt) => { dot(G, 4 * dt); G.burnT = Math.max(G.burnT || 0, 1); }, end: c => splash(F, c, R, 52, 18, 17, 8, G => { G.burnT = 4; }) })); } },
+  'hole+meteor': { what: 'a black meteor falls; where it hits a black hole opens, drags them in, crushes them, then bursts', land(F, g, d) {
+    fx('mxDoomStar', g.x, g.z, d.x, d.z, 7, 2.6);
+    LOGIC.push(timer(1.1, () => { splash(F, g, 4, 40, 15, 6, 6);
+      LOGIC.push(pullLogic(F, g, 7, 2.6, { pull: 6, tick: (G, dt, dd) => { if (dd < 1.6) { G.heldT = Math.max(G.heldT || 0, 0.3); dot(G, 12 * dt); } }, end: c => splash(F, c, 6, 40, 16, 18, 8) })); })); } },
+  'fire+meteor': { what: 'the sky turns red and a shower of burning meteors rains down all over the spot', land(F, g) { const R = 6, pts = [g.x, g.z];
+    for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1.8 + Math.random() * (R - 2); pts.push(g.x + Math.cos(a) * r, g.z + Math.sin(a) * r); }
+    fx('mxInferno', g.x, g.z, R, pts);
+    for (let i = 0; i < pts.length; i += 2) { const p = V(pts[i], 0.05, pts[i + 1]); LOGIC.push(timer(0.9 + i / 2 * 0.28, () => splash(F, p, 2.8, 32, 10, 8, 5, G => { G.burnT = 3; }))); }
+    LOGIC.push(timer(0.9, () => LOGIC.push(pullLogic(F, g, R, 4.2, { pull: 0, free: true, tick: (G, dt) => { if (G.y < 0.6) { dot(G, 3 * dt); G.burnT = Math.max(G.burnT || 0, 0.5); } } })))); } },
+  'beam+fire': { ground: true, what: 'a blazing beam of sunlight, three times as wide: burns everyone in the line and leaves a strip of fire on the ground', cast(F, fv, draw) { const range = GROUND.beam.r(draw) * 1.3;
+    fx('mxSunRay', F.x, F.z, fv.x, fv.z, range);
+    for (const G of lineHits(F, fv, range, 1.8)) { hurtBy(G, 36, chest(G), '', 9, fv); G.burnT = 4; }
+    LOGIC.push(lineBurn(F, F.x, F.z, fv, range, 1.4, 3.5, 8)); } },
+  'beam+ice': { ground: true, what: 'a freezing beam: everyone in the line is frozen solid and a row of ice spikes grows along it', cast(F, fv, draw) { const range = GROUND.beam.r(draw) * 1.3;
+    fx('mxFreezeRay', F.x, F.z, fv.x, fv.z, range);
+    for (const G of lineHits(F, fv, range, 1.6)) { hurtBy(G, 24, chest(G), '', 4, fv); G.slowT = 6; freezeG(G, 3.2); } } },
+  'heal+rise': { what: 'angel wings of light: every knocked-out friend gets up with FULL health, friends get a bubble, and red men are burned and pushed out', land(F, g) { const R = 6.5; let n = 0;
+    fx('mxAngel', g.x, g.z, R);
+    for (const G of [...HUMANS, ...ALLIES]) { if (G.team !== F.team || G.gone || Math.hypot(G.x - g.x, G.z - g.z) > R) continue; const top = G.maxHp || 100;
+      if (G.ko && !G.helper) { G.ko = 0; G.burnT = G.frozenT = G.webT = 0; G.mv = null; n++; fx('riseOne', G.x, G.z); pop('RESURRECTED!', V(G.x, 2.5, G.z), '#ffe9a0', 1.5); }
+      if (!G.ko) { G.hp = top; G.bubT = Math.max(G.bubT || 0, 8); } }
+    splash(F, g, R, 22, 10, 12, 3, G => { G.burnT = 2; pop('HOLY LIGHT', V(G.x, 2.4, G.z), '#ffe9a0', 0.9); });
+    if (!n) pop('ANGEL LIGHT', V(g.x, 3, g.z), '#ffe9a0', 1.3); } },
+  'lightning+tornado': { what: 'a dark storm twister: lightning keeps striking out of it at the men around it while it drags them in', land(F, g, d) { let zt = 0.4; const caught = new Set();
+    fx('mxThunderTw', g.x, g.z, d.x, d.z, 5.5);
+    LOGIC.push(pullLogic(F, g, 5, 5.5, { pull: 3.5, move: [d.x * 1.4, d.z * 1.4], tick: (G, dt, dd) => { if (dd < 1.5) { caught.add(G); spinUp(G, dt, 2); dot(G, 6 * dt); } },
+      each: (c, dt) => { if ((zt -= dt) > 0) return; zt = 0.45; const G = randFoe(F, c, 7);
+        if (G) { fx('mxBolt', c.x, 7.4, c.z, G.x, G.y + 1.2, G.z); hurtBy(G, 14, chest(G), '⚡', 2, V(G.x - c.x, 0, G.z - c.z).normalize()); G.stunT = Math.max(G.stunT || 0, 1); }
+        else fx('mxBolt', c.x, 7.4, c.z, c.x + (Math.random() - 0.5) * 8, 0.05, c.z + (Math.random() - 0.5) * 8); },
+      end: c => flingOut(F, caught, c, 10, 6, 12) })); } },
+  'poison+sleep': { what: 'a dark nightmare fog: they fall asleep and the bad dreams hurt them the whole time they sleep', land(F, g) { const R = 6, slept = new Set();
+    fx('mxNightmare', g.x, g.z, R, 6);
+    LOGIC.push(pullLogic(F, g, R, 6, { pull: 0, free: true, tick: (G, dt) => { if (!slept.has(G)) { slept.add(G); G.sleepT = 6; G.mv = null; pop('NIGHTMARE', V(G.x, 2.4, G.z), '#c080ff', 1); } if (G.sleepT > 0) dot(G, 6 * dt); } })); } },
+  'sand+web': { what: 'a giant pit: a web stretched over it holds them fast, spider legs reach up, and they are dragged down into the middle', land(F, g) { const R = 5;
+    fx('mxSpiderPit', g.x, g.z, R, 6);
+    LOGIC.push(pullLogic(F, g, R, 6, { pull: 1.8, tick: (G, dt, dd) => { G.webT = Math.max(G.webT || 0, 0.3); G.slowT = Math.max(G.slowT || 0, 0.3); dot(G, 3 * dt); sinkIn(G, dt, dd < 1.5 ? 0.5 : 0.2); if (dd < 1.3) { G.heldT = Math.max(G.heldT || 0, 0.3); dot(G, 9 * dt); } } })); } },
+  'meteor+quake': { what: 'a giant meteor smashes down and the ground splits open in every direction: everyone near falls over', land(F, g, d) {
+    fx('mxWorldBreak', g.x, g.z, d.x, d.z, 9.5);
+    LOGIC.push(timer(1.3, () => { splash(F, g, 4, 58, 22, 14, 9, G => { G.burnT = 2; }); let t = 0; const got = new Set();
+      LOGIC.push({ step(dt) { t += dt; const front = 2 + 16 * t;
+        for (const G of foesOf(F)) { if (G.ko || got.has(G) || G.y > 0.6) continue; const dx = G.x - g.x, dz = G.z - g.z, dd = Math.hypot(dx, dz); if (dd > front || dd > 9.5) continue;
+          got.add(G); hurtBy(G, 18, chest(G), '', 4, V(dx / (dd || 1), 0, dz / (dd || 1))); G.vy = Math.max(G.vy, 6); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 2); pop('FELL OVER', V(G.x, 2.3, G.z), '#c09060', 0.9); }
+        return front < 9.5; } }); })); } },
+  'hole+tornado': { what: 'a giant swirling vortex on the ground: everyone spirals into the middle, gets spun up, then flung far away', land(F, g) { const R = 8.5, caught = new Set();
+    fx('mxVortex', g.x, g.z, R, 3.6);
+    LOGIC.push(pullLogic(F, g, R, 3.6, { pull: 5, tick: (G, dt, dd, c) => { const k = dd || 1; G.x += -(G.z - c.z) / k * 3 * dt; G.z += (G.x - c.x) / k * 3 * dt; G.slowT = Math.max(G.slowT || 0, 0.3); if (dd < 2) { caught.add(G); spinUp(G, dt, 2.2); dot(G, 10 * dt); } },
+      end: c => flingOut(F, caught, c, 14, 8, 22) })); } },
+  'blizzard+hole': { what: 'a star of ice: it pulls them in through a snow storm, then shatters and freezes everyone round it', land(F, g) { const R = 6.5;
+    fx('mxFrozenStar', g.x, g.z, R, 2.4);
+    LOGIC.push(pullLogic(F, g, R, 2.4, { pull: 4, tick: (G, dt) => { G.slowT = Math.max(G.slowT || 0, 0.4); dot(G, 5 * dt); }, end: c => splash(F, c, R, 38, 16, 7, 3, G => freezeG(G, 3.5)) })); } },
+};
+MERGES['beam+blizzard'] = MERGES['beam+ice'];
+function bigMerge(o, at, hitF) {   // (host) a pair with no name of its own: both spells go off, 1.7 times bigger, with a two-colour flourish
+  const F = o.F, n0 = LOGIC.length, g = at.clone().setY(0); fx('mxBlend', g.x, g.z, SPELLS[o.k].col, SPELLS[o.k2].col, 3.4);
+  RADK = MBIG; try { landOne(o, at, hitF); landOne({ k: o.k2, F, v: o.v.clone(), p: at.clone(), stuck: false }, at.clone(), hitF); } finally { RADK = 1; }
+  for (let i = n0; i < LOGIC.length; i++) { const L = LOGIC[i], s = L.step.bind(L); L.step = dt => { RADK = MBIG; try { return s(dt); } finally { RADK = 1; } }; }
+}
+
+// ── the merged spells' shows (both screens)
+function spikeSet(list, T) {   // ice spikes: list of [x, z, r, h, delay, leanX, leanZ]; they shoot up, stand, then shatter at T
+  const sp = list.map(([px, pz, r, h, delay, ox, oz]) => { const m = new THREE.Mesh(coneGeo, iceM); m.position.set(px, 0, pz); m.quaternion.setFromUnitVectors(UPY, V(ox || 0, 1, oz || 0).normalize()); m.castShadow = true; m.scale.set(r, 0.01, r); scene.add(m); return { m, r, h, delay, br: 0, dust: 0 }; });
+  let t = 0;
+  addVis({ step(dt) { t += dt;
+    for (const s of sp) { if (s.br) continue; const k = clamp((t - s.delay) / 0.14, 0, 1); s.m.scale.set(s.r, Math.max(0.01, s.h * (k < 1 ? easeOut(k) * 1.15 : 1)), s.r);
+      if (k > 0 && !s.dust) { s.dust = 1; if (Math.random() < 0.5) mburst(s.m.position.clone().setY(0.2), '#e8fbff', 4, 3, { to: '#7ad7ff', life: 0.4, size: 0.1, grav: 8, up: 0.6 }); }
+      if (t > T + s.delay * 0.5) { s.br = 1; s.m.visible = false; mburst(s.m.position.clone().setY(s.h * 0.5), '#e8fbff', 5, 4, { to: '#5ac8ff', life: 0.6, size: 0.1, grav: 9, up: 0.5 }); } }
+    return sp.some(s => !s.br); }, kill() { for (const s of sp) scene.remove(s.m); } });
+}
+function mxFunnel(x, z, dx, dz, dur, o) {   // a spinning funnel: o.R top radius, o.H height, o.cols [a, b, end], o.sp drift speed, o.w spin, o.smoke, o.extra(cx, cz, t, grow, dt)
+  let t = 0; const sp = o.sp || 0;
+  addVis({ step(dt) { t += dt; const grow = Math.min(1, t / 0.5) * Math.min(1, (dur - t) / 0.5 + 0.05), cx = x + dx * sp * t, cz = z + dz * sp * t;
+    for (let i = 0; i < (o.n || 30) * grow; i++) { const h = Math.random(), r = (0.35 + (o.R - 0.35) * Math.pow(h, 1.4)) * grow, a = Math.random() * 6.28, tan = V(-Math.sin(a), 0, Math.cos(a)), sm = o.smoke && i % 3 === 0;
+      puff(V(cx + Math.cos(a) * r, h * o.H * grow, cz + Math.sin(a) * r), Math.random() < 0.5 ? o.cols[0] : o.cols[1], { to: o.cols[2] || o.cols[1], smoke: sm, alpha: sm ? 0.55 : 1, v: tan.multiplyScalar(2 + r * (o.w || 3)).add(V(0, 2.2, 0)), life: 0.45, size: (sm ? 0.7 : 0.24) * (0.6 + h), grow: 1.6, drag: 1 }); }
+    if (o.extra) o.extra(cx, cz, t, grow, dt); return t < dur; }, kill() {} });
+}
+Object.assign(FXN, {
+  mxBlend(x, z, c1, c2, R) {   // an unnamed merge: two coloured rings and a double spiral of both colours rising
+    const g = V(x, 0, z); shock(g, c1, R * 1.4, 0.6); shock(g, c2, R, 0.45); flash(g.clone().setY(1.5), c1, 80, 0.5, 14); decal(g, R, runeTex, 1.6, { add: true, col: c2, op: 0.9, spin: 3 }); let t = 0;
+    addVis({ step(dt) { t += dt; for (let i = 0; i < 8; i++) { const s = i % 2, a = t * 9 + s * Math.PI + Math.random() * 0.3, r = R * 0.55 * (1 - t / 1.2), h = t * 5;
+      puff(V(x + Math.cos(a) * r, h, z + Math.sin(a) * r), s ? c1 : c2, { to: '#ffffff', v: V(0, 1, 0), life: 0.5, size: 0.22 }); } return t < 1.1; }, kill() {} });
+  },
+  mxHail(x, z) { const at = V(x, 1.6, z); mburst(at, '#ffffff', 12, 4, { to: '#9fe0ff', life: 0.4, size: 0.1, grav: 9 }); puff(at, '#e8f8ff', { life: 0.15, size: 0.8 }); },
+  mxBolt(ax, ay, az, bx, by, bz) { const b = V(bx, by, bz); makeBolt(V(ax, ay, az), b, '#fff27a', 0.07, 0.8, 0.4, 3); flash(b, '#fff6c0', 90, 0.3, 12); shock(V(bx, 0, bz), '#fff27a', 1.8, 0.35); mburst(b, '#fff27a', 26, 6, { to: '#ffffff', life: 0.4, size: 0.12, grav: 5 }); FXN.shake(0.15); },
+  mxBurnWeb(x, z, R, dur) {   // BURNING WEB: a giant web shoots out, then fire runs along every thread
+    const g = V(x, 0, z); decal(g, R, webTex, dur, { op: 0.9, grow: 0.2 }); decal(g, R, webTex, dur, { add: true, col: '#ff7a2a', op: 0.9, pulse: 9 }); decal(g, R * 1.1, scorchTex, dur + 3, { op: 0.6 });
+    shock(g, '#ffb060', R * 1.2, 0.5); shock(g, '#ffffff', R, 0.35); flash(g.clone().setY(1.5), '#ff8a3d', 120, 0.6, 16); FXN.shake(0.25);
+    for (let i = 0; i < 60; i++) { const d = rv3().setY(0).normalize(); puff(g.clone().setY(0.6), '#ffffff', { to: '#ff8a3a', v: d.multiplyScalar(R * 3).add(V(0, 1.5, 0)), grav: 6, drag: 2.5, life: 0.5, size: 0.07 }); }
+    let t = 0;
+    addVis({ step(dt) { t += dt; const f = Math.min(1, (dur - t) / 0.6), run = Math.min(1, t / 0.5);
+      for (let i = 0; i < 16 * f; i++) { let p; if (Math.random() < 0.55) { const a = Math.floor(Math.random() * 12) / 12 * 6.28, r = Math.random() * R * run; p = V(x + Math.cos(a) * r, 0.05, z + Math.sin(a) * r); }
+        else { const a = Math.random() * 6.28, r = R * run * (0.2 + Math.floor(Math.random() * 6) * 0.14); p = V(x + Math.cos(a) * r, 0.05, z + Math.sin(a) * r); }
+        puff(p, Math.random() < 0.3 ? '#fff0a0' : '#ffb040', { to: '#ff2a0a', v: V(0, 1.6 + Math.random() * 1.4, 0), life: 0.55, size: 0.28, grow: 1.6 }); }
+      if (Math.random() < 0.5) puff(V(x + (Math.random() - 0.5) * R * 1.4, 0.4, z + (Math.random() - 0.5) * R * 1.4), '#2a2220', { smoke: true, alpha: 0.4, v: V(0, 1.4, 0), life: 1.6, size: 0.6, grow: 3 });
+      return t < dur; }, kill() {} });
+  },
+  mxFireTwister(x, z, dx, dz, dur) {   // FIRE TORNADO: a tall twister of flame, a ring of fire on the ground round its foot, black smoke, a scorched trail
+    flash(V(x, 2, z), '#ff8a3d', 160, 0.7, 20); FXN.sky('#ff7a30', 0.9); FXN.shake(0.3); let sc = 0;
+    mxFunnel(x, z, dx, dz, dur, { R: 3.2, H: 8.5, sp: 2.2, w: 3, n: 40, smoke: true, cols: ['#fff0a0', '#ff7a20', '#ff1a00'], extra(cx, cz, t, grow, dt) {
+      for (let i = 0; i < 8 * grow; i++) { const a = Math.random() * 6.28, r = 3.4 * grow; puff(V(cx + Math.cos(a) * r, 0.1, cz + Math.sin(a) * r), '#ffb040', { to: '#ff2a0a', v: V(-Math.sin(a) * 4, 2, Math.cos(a) * 4), life: 0.5, size: 0.35, grow: 1.5 }); }
+      if ((sc -= dt) <= 0) { sc = 0.25; decal(V(cx, 0, cz), 2, scorchTex, 8, { op: 0.8 }); flash(V(cx, 3, cz), '#ff7a20', 70, 0.25, 14); }
+      if (Math.random() < 0.6) { const a = Math.random() * 6.28; puff(V(cx, 1 + Math.random() * 6, cz), '#ffd27a', { to: '#ff3a10', v: V(Math.cos(a) * 9, 3, Math.sin(a) * 9), grav: 9, drag: 0.4, life: 1, size: 0.09 }); } } });
+  },
+  mxFrostWave(x, z, dx, dz, range, cone) {   // FROST WAVE: a wide wall of ice spikes bursts out of the ground, row after row, with freezing mist
+    const th = Math.atan2(dx, dz), cr = cone * D2R, T = 0.8, list = [];
+    for (let r = 1; r < range; r += 0.75) { const gap = 0.8 + r * 0.09, m = Math.max(2, Math.round(r * cr * 2 / gap)), k = (r - 0.6) / (range - 0.6), delay = T * (1 - Math.sqrt(Math.max(0, 1 - k)));
+      for (let i = 0; i < m; i++) { const a = th + (i / (m - 1) - 0.5) * 2 * cr + (Math.random() - 0.5) * 0.06; list.push([x + Math.sin(a) * r, z + Math.cos(a) * r, 0.1 + Math.random() * 0.12 + r * 0.008, (0.5 + Math.random() * 0.8) * (0.7 + r / range), delay, Math.sin(a) * 0.4, Math.cos(a) * 0.4]); } }
+    while (list.length > 240) list.splice(Math.floor(Math.random() * list.length), 1);
+    spikeSet(list, 2.4); flash(V(x + dx * 3, 1, z + dz * 3), '#bfefff', 90, 0.6, 16); FXN.sky('#cfefff', 0.8); FXN.shake(0.3); let t = 0;
+    addVis({ step(dt) { t += dt; const r = 0.6 + (range - 0.6) * easeOut(Math.min(1, t / T));
+      if (t < T) for (let i = 0; i < 16; i++) { const a = th + (Math.random() - 0.5) * 2 * cr, out = V(Math.sin(a), 0, Math.cos(a)); puff(V(x + out.x * r, 0.2 + Math.random() * 1.2, z + out.z * r), i % 3 ? '#e8f8ff' : '#ffffff', { smoke: !!(i % 3), alpha: 0.4, v: out.multiplyScalar(3).add(V(0, 0.6, 0)), life: 1.2, size: 0.6, grow: 2 }); }
+      return t < T + 0.3; }, kill() {} });
+  },
+  mxIceStorm(x, z, R, dur) {   // ICE STORM: a wall of whirling snow all round the circle, hail hammering down inside, frost on the ground, ice bursts up at the end
+    const g = V(x, 0, z); decal(g, R, glowTex, dur, { add: true, col: '#5aa8e0', op: 0.6 }); decal(g, R * 0.9, crackTex, dur, { add: true, col: '#bfefff', op: 0.6 }); shock(g, '#dff4ff', R * 1.2, 0.7); flash(g.clone().setY(3), '#dff4ff', 80, 0.7, 16); let t = 0, done = false;
+    mxFunnel(x, z, 0, 1, dur, { R: 1.6, H: 6, w: 4, n: 18, cols: ['#ffffff', '#bfefff', '#7ac8ff'] });
+    addVis({ step(dt) { t += dt;
+      for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, r = R * (0.82 + Math.random() * 0.25), tan = V(-Math.sin(a), 0, Math.cos(a)), sm = i % 4 === 0;
+        puff(V(x + Math.cos(a) * r, Math.random() * 4.5, z + Math.sin(a) * r), sm ? '#e8f6ff' : '#ffffff', { smoke: sm, alpha: 0.35, v: tan.multiplyScalar(9).add(V(0, sm ? 0 : -1, 0)), life: 0.7, size: sm ? 1.2 : 0.09, grow: sm ? 1.6 : 1, drag: 0.4 }); }
+      for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; puff(V(x + Math.cos(a) * r, 6, z + Math.sin(a) * r), '#ffffff', { to: '#9fe0ff', v: V(0, -16, 0), life: 0.38, size: 0.11, drag: 0 }); }
+      if (Math.random() < 0.5) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; shock(V(x + Math.cos(a) * r, 0, z + Math.sin(a) * r), '#ffffff', 0.5, 0.25); }
+      if (!done && t >= dur) { done = true; const l = []; for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; l.push([x + Math.cos(a) * r, z + Math.sin(a) * r, 0.14 + Math.random() * 0.12, 0.8 + Math.random() * 1.2, Math.random() * 0.15, Math.cos(a) * 0.3, Math.sin(a) * 0.3]); }
+        spikeSet(l, 1.6); flash(g.clone().setY(1), '#bfefff', 160, 0.6, 18); FXN.shake(0.4); mburst(g.clone().setY(1), '#ffffff', 80, 9, { to: '#9fe0ff', life: 0.6, size: 0.16 }); }
+      return t < dur + 0.1; }, kill() {} });
+  },
+  mxStormWhip(x, z, dx, dz, range, cone) {   // STORM WHIP: a huge whip of water lashes across, lightning crackling all along it
+    FXN.sky('#c8d8ff', 0.9); flash(V(x + dx * 2, 1.5, z + dz * 2), '#fff6c0', 90, 0.4, 14); FXN.shake(0.25); let nb = 0;
+    waterLash(x, z, dx, dz, range, cone, 1.1, { w: 1.6, curl: 1.8, extra(pts, k, dt) { if ((nb -= dt) > 0) return; nb = 0.05; const i = 4 + Math.floor(Math.random() * (pts.length - 10)), a = pts[i].clone(), b = pts[Math.min(pts.length - 1, i + 5)].clone();
+      makeBolt(a.add(V(0, 0.15, 0)), b.add(rv3().multiplyScalar(0.4)), '#fff27a', 0.03, 0.45, 0.18, 1); flash(a, '#fff6c0', 40, 0.1, 8); if (Math.random() < 0.3) makeBolt(pts[pts.length - 1].clone(), pts[pts.length - 1].clone().add(rv3().multiplyScalar(1.5)).setY(0.05), '#fff27a', 0.025, 0.4, 0.15, 0); } });
+  },
+  mxSteam(x, z, R) {   // STEAM BLAST: a red-hot flash, then a huge white cloud billows out and jets of steam roar up out of the ground
+    const g = V(x, 0, z); flash(g.clone().setY(1.5), '#ffd0b0', 200, 0.7, 26); FXN.sky('#ffffff', 1.4); FXN.shake(0.5); shock(g, '#ffffff', R * 1.3, 0.6); shock(g, '#ffb090', R * 0.7, 0.4); decal(g, R, glowTex, 6, { add: true, col: '#6ab8e0', op: 0.4 });
+    mburst(g.clone().setY(0.8), '#ffd070', 30, 5, { to: '#ff3a10', life: 0.3, size: 0.6, grow: 2 });
+    for (let i = 0; i < 70; i++) { const d = rv3(); d.y = Math.abs(d.y) * 0.5; puff(g.clone().setY(0.6), i % 5 ? '#f4f8ff' : '#ffffff', { smoke: !!(i % 5), alpha: 0.75, v: d.normalize().multiplyScalar(R * (1.2 + Math.random())), life: 2.6, size: 1.2, grow: 3, drag: 1.6 }); }
+    const jets = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * 6.28 + Math.random() * 0.4, r = R * (0.3 + Math.random() * 0.4); return V(x + Math.cos(a) * r, 0.05, z + Math.sin(a) * r); }); let t = 0;
+    addVis({ step(dt) { t += dt; for (const j of jets) { puff(j, '#ffffff', { v: V((Math.random() - 0.5) * 1.2, 9 + Math.random() * 4, (Math.random() - 0.5) * 1.2), life: 0.6, size: 0.3, grow: 3, drag: 1 }); if (Math.random() < 0.5) puff(j, '#eef6ff', { smoke: true, alpha: 0.5, v: V(0, 6, 0), life: 1.2, size: 0.6, grow: 3 }); }
+      return t < 1.6; }, kill() {} });
+  },
+  mxToxic(x, z, dx, dz, dur) {   // TOXIC TWISTER: a sickly green twister dripping poison that bubbles on the ground
+    flash(V(x, 2, z), '#8fe060', 80, 0.5, 14);
+    mxFunnel(x, z, dx, dz, dur, { R: 2.8, H: 7, sp: 1.8, w: 3, n: 34, smoke: true, cols: ['#d0ff80', '#6ac030', '#1a4a10'], extra(cx, cz, t, grow) {
+      for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, r = Math.random() * 2.4 * grow; puff(V(cx + Math.cos(a) * r, 2 + Math.random() * 4, cz + Math.sin(a) * r), '#a0ff50', { to: '#3a8020', v: V(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5), grav: 9, life: 0.8, size: 0.13 }); }
+      if (Math.random() < 0.7) { const a = Math.random() * 6.28, r = Math.random() * 3; puff(V(cx + Math.cos(a) * r, 0.05, cz + Math.sin(a) * r), '#b8ff70', { v: V(0, 0.6, 0), life: 0.5, size: 0.18, grow: 1.8 }); } } });
+  },
+  mxSunBomb(x, z, R, dur) {   // SUN BOMB: a small sun swells in the air, pulling fire into it, then goes off
+    const c = V(x, 3, z), sun = new THREE.Mesh(orbGeo, addMat('#ffb040', 0.9)), core = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: '#fff8e0' })), halo = new THREE.Mesh(orbGeo, addMat('#ff6a10', 0.3));
+    for (const m of [sun, core, halo]) { m.position.copy(c); scene.add(m); } decal(V(x, 0, z), R, runeTex, dur, { add: true, col: '#ff8a2a', op: 0.8, spin: -2 }); let t = 0, nl = 0;
+    addVis({ step(dt) { t += dt; const k = Math.min(1, t / dur), r = 0.3 + 1.3 * k + 0.06 * Math.sin(t * 30); sun.scale.setScalar(r); core.scale.setScalar(r * 0.6); halo.scale.setScalar(r * (1.8 + 0.2 * Math.sin(t * 13))); FXN.sky('#ff8a30', 0.6 * k);
+      for (let i = 0; i < 12; i++) { const a = Math.random() * 6.28, dd = 1.5 + Math.random() * R, p = V(x + Math.cos(a) * dd, 0.2 + Math.random() * 3.5, z + Math.sin(a) * dd), inw = c.clone().sub(p), tan = V(-inw.z, 0, inw.x).normalize(); puff(p, i % 3 ? '#ffb040' : '#fff0c0', { to: '#ff2a0a', v: inw.multiplyScalar(1.8).addScaledVector(tan, 2.5), life: 0.55, size: 0.16, drag: 0 }); }
+      for (let i = 0; i < 4; i++) { const d = rv3(); puff(c.clone().addScaledVector(d, r), '#ffd070', { to: '#ff3a10', v: d.multiplyScalar(1.5), life: 0.4, size: r * 0.6, grow: 1.4 }); }
+      if (t >= nl) { nl = t + 0.1; flash(c, '#ff9a40', 40 + 120 * k, 0.12, 10 + 10 * k); } if (k > 0.5) FXN.shake(0.1 * k);
+      if (t >= dur) { const g = V(x, 0, z); flash(c, '#fff0c0', 300, 0.9, 36); FXN.sky('#ffd090', 1.8); FXN.shake(0.8); shock(g, '#ff8a3d', R * 1.7, 0.8); shock(g, '#fff0c0', R, 0.5); shock(g, '#ffffff', R * 0.5, 0.3);
+        mburst(c, '#ffffff', 20, 5, { life: 0.3, size: 2, grow: 2.5, drag: 4 }); mburst(c, '#fff0b0', 220, 22, { to: '#ff3a10', life: 1, size: 1, grow: 2.6, drag: 3, up: 0.2 }); mburst(c, '#ffd27a', 120, 18, { to: '#ff5020', life: 1.5, size: 0.1, grav: 9, drag: 0.4, up: 0.5 });
+        for (let i = 0; i < 50; i++) puff(g.clone().add(V((Math.random() - 0.5) * R, 0.5 + Math.random() * 2, (Math.random() - 0.5) * R)), '#2c2422', { smoke: true, alpha: 0.7, v: V((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4), life: 2.8, size: 1.2, grow: 3.2, drag: 1 });
+        decal(g, R * 0.9, scorchTex, 12, { op: 0.9 }); decal(g, R * 0.7, crackTex, 3, { add: true, col: '#ff6a20', op: 0.9 }); rocks(g.clone().setY(0.2), 20, 8, 0.1); return false; }
+      return true; }, kill() { scene.remove(sun, core, halo); for (const m of [sun, core, halo]) m.material.dispose(); } });
+  },
+  mxDoomStar(x, z, dx, dz, R, dur) {   // DOOM STAR: a black meteor wrapped in purple fire falls, smashes a crater, and a black hole opens in it with rocks circling in
+    const g = V(x, 0, z), T = 1.1, from = V(x - dx * 9, 26, z - dz * 9), rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: '#120818', emissive: '#7a2aff', emissiveIntensity: 1, roughness: 0.9, flatShading: true }));
+    rock.position.copy(from); scene.add(rock); decal(g, 4, runeTex, T + 0.2, { add: true, col: '#9a4aff', op: 0.9, spin: -2, pulse: 14 }); FXN.sky('#2a1050', 0.8);
+    const ball = new THREE.Mesh(orbGeo, holeM), col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 14, 20, 1, true), addMat('#9a4aff', 0.4)), ring = new THREE.Mesh(torusGeo, addMat('#d0a0ff', 0.9));
+    ball.position.set(x, 1.6, z); col.position.set(x, 7, z); ring.position.set(x, 1.6, z); for (const m of [ball, col, ring]) { m.visible = false; scene.add(m); }
+    const orbit = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(rockGeo, rockM); m.scale.setScalar(0.1 + Math.random() * 0.12); m.visible = false; scene.add(m); return { m, a: Math.random() * 6.28, r: 1.5 + Math.random() * 3, h: 0.3 + Math.random() * 3 }; });
+    let t = 0, hit = false, nl = 0;
+    addVis({ step(dt) { t += dt;
+      if (!hit) { const k = Math.min(1, t / T), p = from.clone().lerp(g.clone().setY(0.6), Math.pow(k, 1.7)); rock.position.copy(p); rock.rotation.x += dt * 5; rock.rotation.z += dt * 3;
+        for (let i = 0; i < 10; i++) puff(p.clone().add(rv3().multiplyScalar(0.55)), '#d0a0ff', { to: '#4a10a0', life: 0.5, size: 1, grow: 1.8, v: rv3().multiplyScalar(0.6) });
+        for (let i = 0; i < 3; i++) puff(p.clone().add(rv3().multiplyScalar(0.6)), '#140a20', { smoke: true, alpha: 0.8, life: 1.6, size: 1.2, grow: 2.6, drag: 2 }); flash(p, '#9a4aff', 60, 0.08, 20);
+        if (k >= 1) { hit = true; rock.visible = false; flash(g.clone().setY(1.5), '#d0a0ff', 260, 0.8, 30); FXN.shake(0.7); shock(g, '#9a4aff', 7, 0.7); shock(g, '#ffffff', 4, 0.4); decal(g, 4, scorchTex, 14, { op: 0.95 }); decal(g, 3.5, crackTex, dur + 1, { add: true, col: '#9a4aff', op: 0.9 }); rocks(g.clone().setY(0.2), 24, 8, 0.12);
+          mburst(g.clone().setY(1), '#e0c0ff', 160, 16, { to: '#4a10a0', life: 0.9, size: 0.7, grow: 2.4, drag: 3, up: 0.4 }); for (const m of [ball, col, ring]) m.visible = true; for (const o of orbit) o.m.visible = true; }
+        return true; }
+      const u = t - T, k = Math.min(1, u / 0.3), r = 0.75 * k + 0.06 * Math.sin(u * 25); ball.scale.setScalar(Math.max(0.01, r)); ring.scale.setScalar(Math.max(0.01, r * 2.6)); ring.rotation.set(0.4, u * 7, 0.2); col.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); col.material.opacity = 0.35 + 0.1 * Math.sin(u * 20);
+      for (const o of orbit) { o.a += dt * (7 / o.r); o.r = Math.max(0.6, o.r - dt * 0.8); o.m.position.set(x + Math.cos(o.a) * o.r, 1.6 + (o.h - 1.6) * (o.r / 4.5), z + Math.sin(o.a) * o.r); o.m.rotation.x += dt * 6; }
+      for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, dd = 1 + Math.random() * R, p = V(x + Math.cos(a) * dd, 0.2 + Math.random() * 2.5, z + Math.sin(a) * dd), inw = V(x, 1.6, z).sub(p), tan = V(-inw.z, 0, inw.x).normalize(); puff(p, i % 3 ? '#9a4aff' : '#ffffff', { v: inw.multiplyScalar(1.7).addScaledVector(tan, 3.5), life: 0.6, size: 0.1, drag: 0 }); }
+      if (t >= nl) { nl = t + 0.12; flash(V(x, 1.6, z), '#7a2aff', 30, 0.12, 9); } FXN.shake(0.06);
+      if (u >= dur) { const c = V(x, 1.6, z); flash(c, '#ffffff', 260, 0.7, 26); FXN.shake(0.6); FXN.sky('#d8b0ff', 1.4); shock(g, '#9a4aff', R * 1.3, 0.6); shock(g, '#ffffff', R * 0.7, 0.4); mburst(c, '#e0c0ff', 160, 16, { to: '#6a2aff', life: 0.8, size: 0.45, grow: 2, drag: 3 }); for (const o of orbit) rocks(o.m.position.clone(), 2, 7, 0.1); return false; }
+      return true; }, kill() { scene.remove(rock, ball, col, ring); for (const o of orbit) scene.remove(o.m); col.geometry.dispose(); col.material.dispose(); ring.material.dispose(); rock.geometry.dispose(); rock.material.dispose(); } });
+  },
+  mxInferno(x, z, R, pts) {   // INFERNO: the sky goes red and burning meteors rain down one after another, the ground catches fire
+    const ms = []; decal(V(x, 0, z), R, glowTex, 5.5, { add: true, col: '#ff4a10', op: 0.5 });
+    for (let i = 0; i < pts.length; i += 2) { const px = pts[i], pz = pts[i + 1], m = new THREE.Mesh(rockGeo, new THREE.MeshStandardMaterial({ color: '#3a2418', emissive: '#ff4a10', emissiveIntensity: 1, flatShading: true }));
+      m.scale.setScalar(0.4); m.visible = false; scene.add(m); ms.push({ m, from: V(px - 4 + Math.random() * 8, 22, pz - 4 + Math.random() * 8), to: V(px, 0.3, pz), d: i / 2 * 0.28, hit: false }); decal(V(px, 0, pz), 1.6, runeTex, 0.9 + i / 2 * 0.28, { add: true, col: '#ff3a1a', op: 0.8, spin: 2, pulse: 12 }); }
+    let t = 0; flash(V(x, 6, z), '#ff5a20', 80, 0.6, 30);
+    addVis({ step(dt) { t += dt; FXN.sky('#ff5020', 0.5);
+      for (const s of ms) { if (s.hit) continue; const k = (t - s.d) / 0.9; if (k < 0) continue; s.m.visible = true; const p = s.from.clone().lerp(s.to, Math.pow(Math.min(1, k), 1.6)); s.m.position.copy(p); s.m.rotation.x += dt * 8;
+        for (let i = 0; i < 5; i++) puff(p.clone().add(rv3().multiplyScalar(0.3)), '#fff0a0', { to: '#ff2a08', life: 0.4, size: 0.6, grow: 1.8 }); puff(p.clone(), '#2a201c', { smoke: true, alpha: 0.6, life: 1.2, size: 0.7, grow: 2.5, drag: 2 });
+        if (k >= 1) { s.hit = true; s.m.visible = false; const g = s.to.clone().setY(0); flash(g.clone().setY(1), '#ff9a40', 140, 0.5, 18); FXN.shake(0.35); shock(g, '#ff8a3d', 3.6, 0.5); shock(g, '#fff0c0', 2, 0.3);
+          mburst(g.clone().setY(0.4), '#fff0b0', 60, 10, { to: '#ff3a10', life: 0.7, size: 0.6, grow: 2.2, drag: 3, up: 0.5 }); decal(g, 2, scorchTex, 10, { op: 0.9 }); rocks(g.clone().setY(0.2), 6, 6, 0.08); } }
+      if (t > 0.9 && t < 5) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; puff(V(x + Math.cos(a) * r, 0.05, z + Math.sin(a) * r), '#ffb040', { to: '#ff2a0a', v: V(0, 1.8 + Math.random(), 0), life: 0.6, size: 0.35, grow: 1.5 }); }
+      return t < 5.2; }, kill() { for (const s of ms) { scene.remove(s.m); s.m.material.dispose(); } } });
+  },
+  mxSunRay(x, z, dx, dz, range) {   // SUN RAY: a huge golden beam with a sun at the staff, then a strip of fire burning along the ground
+    const y = 1.4, a = V(x + dx * 0.5, y, z + dz * 0.5), b = V(x + dx * range, y, z + dz * range), core = new THREE.Mesh(cylGeo, addMat('#ffffff', 1)), glow = new THREE.Mesh(cylGeo, addMat('#ffd060', 0.6)), glow2 = new THREE.Mesh(cylGeo, addMat('#ff7a10', 0.3)), sun = new THREE.Mesh(orbGeo, addMat('#fff0a0', 0.9));
+    sun.position.copy(a); scene.add(core, glow, glow2, sun); flash(a, '#ffd060', 160, 1, 16); flash(b, '#ffb040', 120, 1, 16); FXN.sky('#ffd070', 1.4); FXN.shake(0.4);
+    for (let i = 0; i < 14; i++) decal(a.clone().lerp(b, (i + 0.5) / 14).setY(0), 1.1, scorchTex, 8, { op: 0.85 });
+    let t = 0; const T = 1.1, L = 4.6;
+    addVis({ step(dt) { t += dt; const k = Math.min(1, t / T), w = (k < 0.08 ? k / 0.08 : 1 - (k - 0.08) / 0.92) * (0.24 + 0.05 * Math.sin(t * 60));
+      if (k < 1) { setLimb(core, a, b, w); setLimb(glow, a, b, w * 3.2); setLimb(glow2, a, b, w * 6.5); sun.scale.setScalar(Math.max(0.01, w * 5)); core.material.opacity = 1 - k * 0.5; glow.material.opacity = 0.6 * (1 - k); glow2.material.opacity = 0.3 * (1 - k);
+        for (let i = 0; i < 14; i++) puff(a.clone().lerp(b, Math.random()), Math.random() < 0.5 ? '#ffffff' : '#ffd060', { to: '#ff6a10', v: rv3().multiplyScalar(3), life: 0.35, size: 0.2 }); puff(b, '#fff0c0', { v: rv3().multiplyScalar(5), life: 0.3, size: 0.6 }); }
+      else core.visible = glow.visible = glow2.visible = sun.visible = false;
+      for (let i = 0; i < 6; i++) { const p = a.clone().lerp(b, Math.random()).setY(0.05).add(V((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6)); puff(p, '#ffc040', { to: '#ff2a0a', v: V(0, 2 + Math.random() * 1.5, 0), life: 0.6, size: 0.35, grow: 1.6 }); if (i === 0) puff(p, '#2a2220', { smoke: true, alpha: 0.4, v: V(0, 1.5, 0), life: 1.4, size: 0.5, grow: 3 }); }
+      return t < L; }, kill() { scene.remove(core, glow, glow2, sun); for (const m of [core, glow, glow2, sun]) m.material.dispose(); } });
+  },
+  mxFreezeRay(x, z, dx, dz, range) {   // FREEZE RAY: an ice-blue beam, then a row of ice spikes grows along it in cold mist
+    const y = 1.4, a = V(x + dx * 0.5, y, z + dz * 0.5), b = V(x + dx * range, y, z + dz * range), core = new THREE.Mesh(cylGeo, addMat('#ffffff', 1)), glow = new THREE.Mesh(cylGeo, addMat('#9ae0ff', 0.6)), glow2 = new THREE.Mesh(cylGeo, addMat('#3a8aff', 0.3)), sd = V(dz, 0, -dx), list = [];
+    scene.add(core, glow, glow2); flash(a, '#bfefff', 140, 0.8, 14); flash(b, '#9ae0ff', 100, 0.8, 14); FXN.sky('#cfefff', 1); FXN.shake(0.3);
+    for (let d = 1; d < range; d += 0.9) for (const s of [-1, 1]) { const off = s * (0.2 + Math.random() * 1); list.push([x + dx * d + sd.x * off, z + dz * d + sd.z * off, 0.12 + Math.random() * 0.12, 0.7 + Math.random() * 1, 0.05 + d / range * 0.3, sd.x * s * 0.4, sd.z * s * 0.4]); }
+    spikeSet(list, 3.2); let t = 0; const T = 0.8;
+    addVis({ step(dt) { t += dt; const k = t / T, w = (k < 0.1 ? k * 10 : 1 - (k - 0.1) / 0.9) * (0.16 + 0.03 * Math.sin(t * 60));
+      setLimb(core, a, b, Math.max(0.001, w)); setLimb(glow, a, b, Math.max(0.001, w * 3)); setLimb(glow2, a, b, Math.max(0.001, w * 6)); core.material.opacity = 1 - k * 0.5; glow.material.opacity = 0.6 * (1 - k); glow2.material.opacity = 0.3 * (1 - k);
+      for (let i = 0; i < 10; i++) puff(a.clone().lerp(b, Math.random()), Math.random() < 0.5 ? '#ffffff' : '#9ae0ff', { to: '#3a8aff', v: rv3().multiplyScalar(2), life: 0.4, size: 0.14 });
+      for (let i = 0; i < 3; i++) puff(a.clone().lerp(b, Math.random()).setY(0.3), '#e8f8ff', { smoke: true, alpha: 0.35, v: V(0, 0.4, 0), life: 1.5, size: 0.7, grow: 2 });
+      return t < T; }, kill() { scene.remove(core, glow, glow2); for (const m of [core, glow, glow2]) m.material.dispose(); } });
+  },
+  mxAngel(x, z, R) {   // ANGEL LIGHT: a huge column of gold light, two great flapping wings of light, a halo above, feathers drifting down
+    const g = V(x, 0, z), col = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.5, R * 0.65, 18, 32, 1, true), addMat('#fff0c0', 0.45)), core = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.12, R * 0.18, 18, 16, 1, true), addMat('#ffffff', 0.8)), halo = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.12, 8, 40).rotateX(Math.PI / 2), addMat('#ffe9a0', 0.95));
+    col.position.set(x, 9, z); core.position.set(x, 9, z); halo.position.set(x, 8.6, z); scene.add(col, core, halo); decal(g, R, runeTex, 4, { add: true, col: '#ffd27a', op: 1, spin: 0.6 }); decal(g, R * 1.2, glowTex, 4, { add: true, col: '#ffe9a0', op: 0.8 });
+    FXN.sky('#fff6d8', 1.5); flash(g.clone().setY(3), '#fff0c0', 240, 1.5, 26); shock(g, '#ffffff', R * 1.5, 0.9); shock(g, '#ffe9a0', R, 0.6); let t = 0; const T = 3.2;
+    addVis({ step(dt) { t += dt; const k = Math.min(1, t / 0.3), f = Math.max(0, Math.min(1, (T - t) / 0.8)), flap = Math.sin(t * 3.2) * 0.3;
+      col.scale.set(k, 1, k); core.scale.set(k, 1, k); col.material.opacity = 0.45 * f * (0.85 + 0.15 * Math.sin(t * 20)); core.material.opacity = 0.8 * f; halo.material.opacity = 0.95 * f; halo.rotation.y = t; halo.position.y = 8.6 + Math.sin(t * 2) * 0.2;
+      for (const s of [-1, 1]) for (let i = 0; i < 16 * f; i++) { const u = Math.random(), th = u * Math.PI * 0.85, sw = (0.6 + Math.sin(th) * 4.6) * (1 - Math.abs(flap) * 0.25), hy = 5 + Math.cos(th) * 2.4 + flap * u * 2.5 - u * 1.2, drop = Math.random() * (1 - u) * 2.2;
+        puff(V(x + s * sw, hy - drop, z + (Math.random() - 0.5) * 0.3), i % 3 ? '#fff6d8' : '#ffd27a', { to: '#ffe9a0', v: V(0, -0.3, 0), life: 0.3, size: 0.2 + 0.15 * (1 - u) }); }
+      for (let i = 0; i < 3; i++) puff(V(x + (Math.random() - 0.5) * R * 2, 6 + Math.random() * 4, z + (Math.random() - 0.5) * R * 2), '#ffffff', { to: '#ffe9a0', v: V((Math.random() - 0.5), -1.2, (Math.random() - 0.5)), life: 2.2, size: 0.12, drag: 0.2 });
+      for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = Math.random() * R * 0.6; puff(V(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r), '#ffe9a0', { to: '#ffffff', v: V(0, 3 + Math.random() * 3, 0), life: 1.1, size: 0.12, drag: 0.3 }); }
+      return t < T; }, kill() { scene.remove(col, core, halo); for (const m of [col, core, halo]) { m.geometry.dispose(); m.material.dispose(); } } });
+  },
+  mxThunderTw(x, z, dx, dz, dur) {   // THUNDER TWISTER: a dark grey twister with a storm cloud on top, flickering with lightning inside
+    flash(V(x, 3, z), '#e8eeff', 120, 0.5, 18); FXN.sky('#8090c0', 0.6);
+    mxFunnel(x, z, dx, dz, dur, { R: 2.8, H: 7, sp: 1.4, w: 3, n: 36, smoke: true, cols: ['#8a8cb0', '#e8eeff', '#4a4a66'], extra(cx, cz, t, grow) {
+      for (let i = 0; i < 3; i++) puff(V(cx + (Math.random() - 0.5) * 6, 7.4 + (Math.random() - 0.5), cz + (Math.random() - 0.5) * 6), Math.random() < 0.5 ? '#5a5c7c' : '#3a3a56', { smoke: true, alpha: 0.85, life: 1.2, size: 2.4, grow: 1.5, drag: 3 });
+      if (Math.random() < 0.35) { const h = 1 + Math.random() * 5, p = V(cx, h, cz); makeBolt(p.clone().add(V((Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2)), p.clone().add(V((Math.random() - 0.5) * 2, -0.8, (Math.random() - 0.5) * 2)), '#fff27a', 0.025, 0.4, 0.12, 0); flash(p, '#fff6c0', 50, 0.08, 10); } } });
+  },
+  mxNightmare(x, z, R, dur) {   // NIGHTMARE: a dark fog rolls over the ground and glowing ghost eyes drift round in it
+    const g = V(x, 0, z); decal(g, R * 1.1, glowTex, dur, { col: '#100818', op: 0.75 }); decal(g, R, runeTex, dur, { add: true, col: '#7a3aa0', op: 0.6, spin: -0.5 }); shock(g, '#c080ff', R * 1.2, 0.8); flash(g.clone().setY(1), '#a060ff', 60, 0.6, 12);
+    const ghosts = Array.from({ length: 6 }, () => ({ a: Math.random() * 6.28, r: 1 + Math.random() * (R - 1.5), h: 0.8 + Math.random() * 1.4, w: (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.5), c: Math.random() < 0.5 ? '#ff5a9a' : '#b0ff60' })); let t = 0;
+    addVis({ step(dt) { t += dt; const f = Math.min(1, (dur - t) / 0.8);
+      for (let i = 0; i < 6 * f; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; puff(V(x + Math.cos(a) * r, 0.2 + Math.random() * 0.8, z + Math.sin(a) * r), i % 2 ? '#2a1a3a' : '#3a4a2a', { smoke: true, alpha: 0.55, v: V(-Math.sin(a) * 0.8, 0.1, Math.cos(a) * 0.8), life: 2, size: 1.3, grow: 1.6, drag: 0.5 }); }
+      for (const q of ghosts) { q.a += q.w * dt; const cx = x + Math.cos(q.a) * q.r, cz = z + Math.sin(q.a) * q.r, hy = q.h + Math.sin(t * 2 + q.r) * 0.3, side = V(-Math.sin(q.a), 0, Math.cos(q.a)).multiplyScalar(0.13);
+        if (f > 0.1 && Math.sin(t * 1.3 + q.r * 3) > -0.6) for (const s of [-1, 1]) puff(V(cx + side.x * s, hy, cz + side.z * s), q.c, { life: 0.08, size: 0.13 * f });
+        if (Math.random() < 0.3) puff(V(cx, hy - 0.4, cz), '#5a4a6a', { smoke: true, alpha: 0.35, v: V(0, -0.3, 0), life: 0.8, size: 0.5, grow: 1.5 }); }
+      return t < dur; }, kill() {} });
+  },
+  mxSpiderPit(x, z, R, dur) {   // SPIDER PIT: the ground sinks into a turning pit, a web stretches over it, and giant spider legs reach up round the edge
+    const g = V(x, 0, z); decal(g, R, sandTex, dur, { op: 0.95, spin: 0.8 }); decal(g, R * 1.1, scorchTex, dur, { op: 0.5 }); decal(g, R * 0.95, webTex, dur, { op: 0.85, spin: -0.4 }); shock(g, '#e0b870', R * 1.2, 0.6); FXN.shake(0.3); flash(g.clone().setY(1), '#e0c890', 50, 0.5, 12);
+    mburst(g.clone().setY(0.3), '#c89a58', 40, 4, { smoke: true, alpha: 0.6, life: 1, size: 0.45, grow: 2 });
+    const legM = new THREE.MeshStandardMaterial({ color: '#1e1612', roughness: 0.6 }), legs = Array.from({ length: 8 }, (_, i) => { const m1 = new THREE.Mesh(cylGeo, legM), m2 = new THREE.Mesh(cylGeo, legM); m1.castShadow = m2.castShadow = true; scene.add(m1, m2); return { a: i / 8 * 6.28 + 0.2, m1, m2, ph: Math.random() * 6 }; }); let t = 0;
+    addVis({ step(dt) { t += dt; const rise = Math.min(1, t / 0.7) * Math.max(0, Math.min(1, (dur - t) / 0.7));
+      for (const L of legs) { const ca = Math.cos(L.a), sa = Math.sin(L.a), tw = Math.sin(t * 5 + L.ph) * 0.25, base = V(x + ca * R * 0.98, 0, z + sa * R * 0.98), knee = V(x + ca * (R * 1.08 + 0.3), (3 + tw) * rise, z + sa * (R * 1.08 + 0.3)), tip = V(x + ca * R * (0.55 - 0.1 * tw), 0.4 + (1 - rise) * 0.5 + tw * 0.6, z + sa * R * (0.55 - 0.1 * tw));
+        const on = rise > 0.03; L.m1.visible = L.m2.visible = on; if (on) { setLimb(L.m1, base, knee, 0.11); setLimb(L.m2, knee, tip.lerp(knee, 1 - rise), 0.07); } }
+      for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, p = V(x + Math.cos(a) * R, 0.05, z + Math.sin(a) * R), inw = V(x - p.x, 0, z - p.z).normalize(), tan = V(-inw.z, 0, inw.x); puff(p, '#d8b070', { to: '#6a4020', v: inw.multiplyScalar(2).add(tan.multiplyScalar(1.5)), life: 1.1, size: 0.08, drag: 0.4 }); }
+      if (Math.random() < 0.4) { const a = Math.random() * 6.28; puff(V(x + Math.cos(a) * R, 0.15, z + Math.sin(a) * R), '#ffffff', { v: V(-Math.cos(a) * R * 1.6, 0, -Math.sin(a) * R * 1.6), life: 0.5, size: 0.05, drag: 0 }); }
+      return t < dur; }, kill() { for (const L of legs) scene.remove(L.m1, L.m2); legM.dispose(); } });
+  },
+  mxWorldBreak(x, z, dx, dz, R) {   // WORLD BREAKER: a huge meteor smashes down and glowing cracks race out in every direction, rocks bursting up along them
+    const g = V(x, 0, z), T = 1.3, from = V(x - dx * 10, 30, z - dz * 10), rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), new THREE.MeshStandardMaterial({ color: '#3a2418', emissive: '#ff4a10', emissiveIntensity: 0.9, roughness: 0.9, flatShading: true }));
+    rock.position.copy(from); rock.castShadow = true; scene.add(rock); decal(g, 4.5, runeTex, T + 0.2, { add: true, col: '#ff3a1a', op: 0.9, spin: 1.2, pulse: 12 }); decal(g, 2.4, scorchTex, T, { op: 0.8, grow: T });
+    const cracks = Array.from({ length: 10 }, (_, i) => ({ a: i / 10 * 6.28 + Math.random() * 0.3, dn: 0 })); let t = 0, hit = false;
+    addVis({ step(dt) { t += dt;
+      if (!hit) { const k = Math.min(1, t / T), p = from.clone().lerp(g.clone().setY(1), Math.pow(k, 1.7)); rock.position.copy(p); rock.rotation.x += dt * 4; rock.rotation.z += dt * 3;
+        for (let i = 0; i < 14; i++) puff(p.clone().add(rv3().multiplyScalar(0.9)), '#fff0a0', { to: '#ff2a08', life: 0.5, size: 1.4, grow: 1.8, v: rv3().multiplyScalar(0.8) });
+        for (let i = 0; i < 4; i++) puff(p.clone().add(rv3().multiplyScalar(0.9)), '#2a201c', { smoke: true, alpha: 0.7, life: 2, size: 1.6, grow: 2.8, drag: 2 }); flash(p, '#ff7a30', 80, 0.08, 24); FXN.sky('#ff6a30', 0.3 * k);
+        if (k >= 1) { hit = true; rock.visible = false; flash(g.clone().setY(2), '#fff0c0', 400, 1, 40); FXN.sky('#ffffff', 2); FXN.shake(1.2); shock(g, '#ff8a3d', R * 1.2, 0.9); shock(g, '#fff0c0', R * 0.6, 0.5); shock(g, '#c09060', R, 1.2, 0.3);
+          decal(g, 4, scorchTex, 14, { op: 0.95 }); mburst(g.clone().setY(1), '#fff0b0', 200, 20, { to: '#ff3a10', life: 1, size: 1, grow: 2.6, drag: 3, up: 0.4 }); rocks(g.clone().setY(0.3), 30, 10, 0.16, 1.4);
+          for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28; puff(V(x + Math.cos(a) * 2, 0.3, z + Math.sin(a) * 2), '#8a7058', { smoke: true, alpha: 0.7, v: V(Math.cos(a) * 12, 1 + Math.random() * 2, Math.sin(a) * 12), life: 1.8, size: 1, grow: 3, drag: 1.4 }); } }
+        return true; }
+      const u = t - T, front = Math.min(R, 2 + 16 * u);
+      for (const c of cracks) { while (c.dn < front) { c.dn += 0.8; const wob = Math.sin(c.dn * 1.7 + c.a * 5) * 0.12, p = V(x + Math.cos(c.a + wob) * c.dn, 0, z + Math.sin(c.a + wob) * c.dn);
+          decal(p, 0.7, crackTex, 3.5, { add: true, col: '#ff6a20', op: 0.9 }); decal(p, 0.6, scorchTex, 9, { op: 0.6 }); if (Math.random() < 0.5) rocks(p.clone().setY(0.1), 1, 5, 0.12, 1.3); puff(p.clone().setY(0.2), '#8a7058', { smoke: true, alpha: 0.6, v: V(0, 3, 0), life: 1.2, size: 0.6, grow: 2.5 }); puff(p.clone().setY(0.1), '#ffb040', { to: '#ff2a0a', v: V(0, 4, 0), life: 0.5, size: 0.3 }); } }
+      return u < 1; }, kill() { scene.remove(rock); rock.geometry.dispose(); rock.material.dispose(); } });
+  },
+  mxVortex(x, z, R, dur) {   // VORTEX: a giant flat whirlpool with five spiral arms turning on the ground, a twisting column in the middle, then a burst
+    const g = V(x, 0, z); decal(g, R, runeTex, dur, { add: true, col: '#6a4aff', op: 0.55, spin: -2.5 }); decal(g, R * 1.05, glowTex, dur, { add: true, col: '#3a2a80', op: 0.5 }); shock(g, '#b070ff', R * 1.2, 0.8); FXN.sky('#5a3aa0', 0.7); flash(g.clone().setY(2), '#b070ff', 100, 0.6, 18);
+    mxFunnel(x, z, 0, 1, dur, { R: 1.6, H: 7, w: 5, n: 26, cols: ['#c890ff', '#6af0e0', '#3a1a80'] }); let t = 0, done = false;
+    addVis({ step(dt) { t += dt; const grow = Math.min(1, t / 0.5);
+      for (let i = 0; i < 40 * grow; i++) { const arm = i % 5, s = Math.random(), r = R * s, a = arm / 5 * 6.28 + s * 3.4 - t * 2.4, tan = V(-Math.sin(a), 0, Math.cos(a)), inw = V(-Math.cos(a), 0, -Math.sin(a));
+        puff(V(x + Math.cos(a) * r, 0.1 + (1 - s) * 0.6, z + Math.sin(a) * r), s < 0.5 ? '#e0c0ff' : (arm % 2 ? '#b070ff' : '#6af0e0'), { to: '#3a1a80', v: tan.multiplyScalar(-5 * s - 1).add(inw.multiplyScalar(2)), life: 0.35, size: 0.18 + 0.1 * s, drag: 0 }); }
+      if (Math.random() < 0.6) { const a = Math.random() * 6.28, r = R * (0.6 + Math.random() * 0.4); puff(V(x + Math.cos(a) * r, 0.2, z + Math.sin(a) * r), '#2a1a3a', { smoke: true, alpha: 0.5, v: V(-Math.cos(a) * 3, 0.5, -Math.sin(a) * 3), life: 1, size: 0.8, grow: 1.5 }); }
+      if (t > dur - 0.5) FXN.shake(0.15);
+      if (!done && t >= dur) { done = true; flash(g.clone().setY(2), '#ffffff', 220, 0.6, 26); FXN.shake(0.6); shock(g, '#b070ff', R * 1.4, 0.6); shock(g, '#6af0e0', R * 0.8, 0.45); mburst(g.clone().setY(1.5), '#e0c0ff', 140, 16, { to: '#3a1a80', life: 0.8, size: 0.4, grow: 2, drag: 3 }); }
+      return t < dur + 0.05; }, kill() {} });
+  },
+  mxFrozenStar(x, z, R, dur) {   // FROZEN STAR: a spiky star of ice hangs in the air, spinning and growing as snow spirals into it, then it shatters and ice bursts up all round
+    const c = V(x, 2.4, z), star = new THREE.Group(), body = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), iceM), glow = new THREE.Mesh(orbGeo, addMat('#7ad7ff', 0.35)); star.add(body);
+    for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0.7, 0.7, 0], [-0.7, -0.7, 0], [0, 0.7, 0.7], [0, -0.7, -0.7]]) { const m = new THREE.Mesh(coneGeo, iceM); m.scale.set(0.16, 1.1, 0.16); m.quaternion.setFromUnitVectors(UPY, V(...d).normalize()); star.add(m); }
+    star.position.copy(c); glow.position.copy(c); scene.add(star, glow); decal(V(x, 0, z), R, crackTex, dur + 2, { add: true, col: '#9fe0ff', op: 0.6 }); decal(V(x, 0, z), R, glowTex, dur, { add: true, col: '#3a8ad0', op: 0.5 }); FXN.sky('#bfe8ff', 0.6); let t = 0, nl = 0;
+    addVis({ step(dt) { t += dt; const k = Math.min(1, t / dur), s = 0.3 + 1.1 * k; star.scale.setScalar(s); glow.scale.setScalar(s * (1.6 + 0.2 * Math.sin(t * 15))); star.rotation.y += dt * (2 + 6 * k); star.rotation.x += dt * 1.3;
+      for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, dd = 1.2 + Math.random() * R, p = V(x + Math.cos(a) * dd, 0.3 + Math.random() * 4, z + Math.sin(a) * dd), inw = c.clone().sub(p), tan = V(-inw.z, 0, inw.x).normalize(); puff(p, '#ffffff', { to: '#9fe0ff', v: inw.multiplyScalar(1.6).addScaledVector(tan, 3), life: 0.6, size: 0.08, drag: 0 }); }
+      if (t >= nl) { nl = t + 0.15; flash(c, '#9ae0ff', 30 + 60 * k, 0.15, 10); }
+      if (t >= dur) { flash(c, '#ffffff', 260, 0.7, 26); FXN.shake(0.6); FXN.sky('#dff4ff', 1.5); shock(V(x, 0, z), '#bfefff', R * 1.3, 0.6); shock(V(x, 0, z), '#ffffff', R * 0.7, 0.4);
+        mburst(c, '#ffffff', 120, 16, { to: '#5ac8ff', life: 0.9, size: 0.14, grav: 6 }); mburst(c, '#cff4ff', 40, 10, { life: 0.4, size: 0.5, grow: 2 });
+        const l = []; for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = 0.8 + Math.sqrt(Math.random()) * (R - 0.8); l.push([x + Math.cos(a) * r, z + Math.sin(a) * r, 0.14 + Math.random() * 0.14, 0.8 + Math.random() * 1.4, r / R * 0.25, Math.cos(a) * 0.45, Math.sin(a) * 0.45]); } spikeSet(l, 2.2); return false; }
+      return true; }, kill() { scene.remove(star, glow); glow.material.dispose(); body.geometry.dispose(); } });
+  },
+});
+
 // WEB: a webbed man gets white strands from his arms, body, legs and head down to the ground round him, and bands wrapped round his chest and arms
 const WEBS = {}, webM = new THREE.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.88 }), wrapGeo = new THREE.TorusGeometry(1, 0.1, 6, 20).rotateX(Math.PI / 2);
 const isWebbed = F => F.webT > 0 || (NET.role === 'guest' && (F.fx || '').includes('w'));
@@ -1548,9 +1924,9 @@ Object.assign(FXN, { thrust(x, y, z, dx, dz, len, col) {   // THRUST: a quick st
   addVis({ step(dt) { t += dt; const k = Math.min(1, t / T), L = len * (0.4 + 0.6 * easeOut(Math.min(1, k * 2))); m.scale.set(1 - k * 0.5, L, 1 - k * 0.5); m.position.set(x + dx * L / 2, y, z + dz * L / 2); m.material.opacity = 0.85 * (1 - k); return t < T; }, kill() { scene.remove(m); } }); } });
 
 function hammerSlam(F) {   // (host) the hammer's chop: everyone of theirs near where it hits the ground is knocked up and dazed
-  const p = W3(F, { f: 0.95, u: 0, s: 0.05 }); fx('slam', p.x, p.z);
+  const p = W3(F, { f: 0.95 + Math.max(0, wpOf(F).len - 1.05) * 0.8, u: 0, s: 0.05 }); fx('slam', p.x, p.z);
   const k = F.sc || 1; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9 * k) continue;
-    hurtBy(G, Math.round(10 * (1 - d / 2.4) * (F.qd || 1)), chest(G), '', 4.5, d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F)); G.vy = Math.max(G.vy, 3.4); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); pop('SLAM!', V(G.x, 2.4, G.z), '#ffd27a', 1); }
+    hurtBy(G, Math.round(10 * (1 + (k - 1) * 0.8) * (1 - 0.5 * d / (1.9 * k)) * (F.qd || 1)), chest(G), '', 4.5, d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F)); G.vy = Math.max(G.vy, 3.4); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); pop('SLAM!', V(G.x, 2.4, G.z), '#ffd27a', 1); }
 }
 
 function wallStep(dt) {   // (host) shield walls: red men can't walk through, red arrows stop in them
@@ -1565,7 +1941,7 @@ function wallStep(dt) {   // (host) shield walls: red men can't walk through, re
   walls = walls.filter(w => w.t < w.dur);
 }
 function magicHold(F, dt) {   // (host) stunned, frozen, caged or spun by a tornado: he can't do anything this frame
-  F.stunT = Math.max(0, (F.stunT || 0) - dt); F.spCD = Math.max(0, (F.spCD || 0) - dt); F.spinT = Math.max(0, (F.spinT || 0) - dt); F.cageT = Math.max(0, (F.cageT || 0) - dt); F.sleepT = Math.max(0, (F.sleepT || 0) - dt);
+  F.sandT = Math.max(0, (F.sandT || 0) - dt); if (F.sink > 0 && !(F.sandT > 0)) F.sink = Math.max(0, F.sink - dt * 0.9); if (F.ko) F.sink = 0; F.stunT = Math.max(0, (F.stunT || 0) - dt); F.spCD = Math.max(0, (F.spCD || 0) - dt); F.spinT = Math.max(0, (F.spinT || 0) - dt); F.cageT = Math.max(0, (F.cageT || 0) - dt); F.sleepT = Math.max(0, (F.sleepT || 0) - dt);
   F.stat = F.ko ? '' : F.cageT > 0 ? 'CAGED' : F.sleepT > 0 ? 'ASLEEP' : F.frozenT > 0 ? 'FROZEN' : F.spinT > 0 ? 'SPINNING' : F.stunT > 0 ? 'STUNNED' : '';
   if (!F.stat) return false;
   F.mv = null; F.wn = ''; if (F.bw) { F.bw.drawing = false; F.bw.draw = 0; } if (F.focus && F.focus.attacker === F) F.focus.attacker = null; if (!F.archer) { F.st = 'recover'; F.stT = 0.3; }
@@ -1581,7 +1957,7 @@ function magicStep(dt) {   // (host, every frame of the fight)
 }
 function clearMagic() { for (const o of orbs) scene.remove(o.mesh); orbs = []; LOGIC = []; for (const F of everyone()) F.chgT = 0; walls = []; for (const v of VIS) v.kill(); VIS = []; for (const r of ROCKS) scene.remove(r.m); ROCKS = []; for (const q of PS) q.life = 0; }
 function magicVis(dt) {   // (both screens) every frame: specks, rings, lights, rocks, and the look of burning / frozen / stunned men
-  VIS = VIS.filter(v => { const go = v.step(dt); if (!go) v.kill(); return go; });
+  { const cur = VIS; VIS = []; const keep = cur.filter(v => { const go = v.step(dt); if (!go) v.kill(); return go; }); VIS = keep.concat(VIS); }   // effects started by other effects are kept
   for (const q of LIGHTS) { q.t += dt; q.l.intensity = q.t < q.d ? q.I * Math.pow(1 - q.t / q.d, 2) : 0; }
   skyF = Math.max(0, skyF - dt * 4); skyL.intensity = skyF; shakeA *= Math.exp(-7 * dt); if (shakeA < 0.005) shakeA = 0;
   rockStep(dt);
@@ -1847,6 +2223,7 @@ function aimImpact() {
 function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick)
   LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
+  if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
   const tw = F.tw = lerp(F.tw || 0, F.archer && !F.ko && F.bw && F.bw.drawing ? -1.35 : 0, 0.2), FR = Math.abs(tw) > 0.01 ? { ...F, yaw: F.yaw + tw } : F;   // drawing: he turns side-on, bow shoulder to the target
@@ -2162,7 +2539,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -2195,7 +2572,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
@@ -2269,7 +2646,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
   if (code.length === 4) { $('codeIn').value = code; lobbyView('join'); show('bBack', true); status('You are invited to game ' + code + '. Pick Mage, Fighter or Archer, then tap JOIN.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } else lobbyView('main'); }
 newRound();
 if (QUEST) questStart();
-window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
+window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
 window.__arm = { QUEST, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
