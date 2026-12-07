@@ -144,15 +144,16 @@ const WEAPONS = {
   sword:   { name: 'SWORD',        who: 'SWORDSMAN', ic: '🗡️', len: 0.95, w: 0.022, grip: 0.12, wm: 1,    st: 1,    dmg: 1,   step: 1,    cd: 0.4,  sh: true,  col: [1, 0.95, 0.85], what: 'all-round: good swings and a shield' },
   spear:   { name: 'SPEAR',        who: 'SPEARMAN',  ic: '🔱', len: 1.95, w: 0.02,  grip: 0.5,  wm: 1.2,  st: 1.05, dmg: 1.25, step: 1.35, cd: 0.45, sh: false, two: true, parry: true, col: [0.7, 0.9, 1],   what: 'TWO-HANDED, no shield (parries swords with the shaft). Longest reach; the THRUST (small flick in the middle) is its big attack: lunges far and hits very hard' },
   axe:     { name: 'BATTLE AXE',   who: 'AXEMAN',    ic: '🪓', len: 0.98, w: 0.022, grip: 0.3,  wm: 1.55, st: 1.25, dmg: 1.85, step: 1,   cd: 0.5,  sh: false, two: true, col: [1, 0.65, 0.4],  what: 'TWO-HANDED: you can NOT block. Slow, hits very hard and smashes shields' },
-  hammer:  { name: 'WAR HAMMER',   who: 'BRUTE',     ic: '🔨', len: 1.05, w: 0.026, grip: 0.32, wm: 1.95, st: 1.45, dmg: 2.4, step: 0.9,  cd: 0.7,  sh: false, two: true, col: [1, 0.85, 0.45], what: 'TWO-HANDED: you can NOT block. Very slow, but each hit is huge and knocks them flying; CHOP = ground slam' },
+  hammer:  { name: 'WAR HAMMER',   who: 'BRUTE',     ic: '🔨', len: 1.05, w: 0.026, grip: 0.32, wm: 1.95, st: 1.45, dmg: 2.4, step: 0.9,  cd: 0.7,  sh: false, two: true, heavy: true, col: [1, 0.85, 0.45], what: 'TWO-HANDED: you can NOT block. Very slow, but each hit is huge and knocks them flying; CHOP = ground slam' },
   flame:   { name: 'FLAME SWORD',  who: 'FIRE KNIGHT',  ic: '🔥', len: 0.95, w: 0.024, grip: 0.12, wm: 1, st: 1, dmg: 1.05, step: 1, cd: 0.4, sh: true, col: [1, 0.55, 0.2],  el: 'fire',  glow: '#ff6a1a', sp: { name: 'FLAME WALL', shape: 'a V', cd: 7 },        what: 'hits set them on fire. SPECIAL: swipe a V on the sword circle = a wall of fire rolls forward' },
   storm:   { name: 'STORM SWORD',  who: 'STORM KNIGHT', ic: '⚡', len: 0.95, w: 0.024, grip: 0.12, wm: 1, st: 1, dmg: 1.05, step: 1, cd: 0.4, sh: true, col: [1, 0.95, 0.4],  el: 'storm', glow: '#fff36b', sp: { name: 'CHAIN LIGHTNING', shape: 'a zig-zag', cd: 7 }, what: 'hits give a small shock. SPECIAL: swipe a zig-zag = lightning jumps from man to man' },
   frost:   { name: 'FROST SWORD',  who: 'ICE KNIGHT',   ic: '❄️', len: 0.95, w: 0.024, grip: 0.12, wm: 1, st: 1, dmg: 1.05, step: 1, cd: 0.4, sh: true, col: [0.65, 0.92, 1], el: 'ice',   glow: '#9fe8ff', sp: { name: 'FROST BLAST', shape: 'a circle', cd: 9 },      what: 'hits slow them down. SPECIAL: swipe a circle = ice bursts out all round you and freezes them' },
   wind:    { name: 'WIND SWORD',   who: 'WIND KNIGHT',  ic: '🌪️', len: 0.95, w: 0.024, grip: 0.12, wm: 0.9, st: 0.9, dmg: 1, step: 1.1, cd: 0.4, sh: true, col: [0.8, 1, 0.9],  el: 'wind',  glow: '#c8ffe8', sp: { name: 'WIND SLASH', shape: 'a spiral', cd: 6 },       what: 'quick, and hits push them further. SPECIAL: swipe a spiral = a whirlwind throws them back' },
   star:    { name: 'STAR BLADE',   who: 'STAR KNIGHT',  ic: '☄️', len: 1.0,  w: 0.026, grip: 0.12, wm: 1.05, st: 1, dmg: 1.2, step: 1, cd: 0.4, sh: true, col: [0.85, 0.7, 1], el: 'star',  glow: '#d8b0ff', sp: { name: 'STAR FALL', shape: 'a star', cd: 12 },        what: 'hits harder. SPECIAL: swipe a star = meteors fall in front of you' },
+  club:    { name: 'STONE CLUB',   who: 'GIANT',        ic: '🪨', len: 1.25, w: 0.03, grip: 0.25, wm: 1.5, st: 1.3, dmg: 2.0, step: 1, cd: 0.6, sh: false, two: true, heavy: true, hide: true, col: [0.95, 0.82, 0.6], what: 'the Stone Giant club' },
   daggers: { name: 'TWIN DAGGERS', who: 'ROGUE',     ic: '⚔️', len: 0.46, w: 0.018, grip: 0.08, wm: 0.55, st: 0.7,  dmg: 0.6, step: 1.2,  cd: 0.2,  sh: false, col: [0.75, 1, 0.85], what: 'very fast, small hits, quick combos. Blocks by crossing the blades' },
 };
-const WPN_KEYS = Object.keys(WEAPONS), wpOf = F => WEAPONS[F && F.wp] || WEAPONS.sword;
+const WPN_KEYS = Object.keys(WEAPONS).filter(k => !WEAPONS[k].hide), wpOf = F => WEAPONS[F && F.wp] || WEAPONS.sword;
 const PLAIN_WP = ['spear', 'axe', 'hammer', 'daggers'], SPECIAL_WP = ['flame', 'storm', 'frost', 'wind', 'star'], pick1 = a => a[Math.floor(Math.random() * a.length)];
 const pickWp = (lv = 5) => Math.random() < Math.min(0.75, 0.2 + 0.1 * lv) ? (lv >= 5 && Math.random() < 0.3 ? pick1(SPECIAL_WP) : pick1(PLAIN_WP)) : 'sword';   // enemy fighters: more of them carry other weapons at higher levels; special swords from level 5   // enemy fighters: some carry other weapons (more of them at higher levels)
 const aiMove = F => F.wp === 'spear' && Math.random() < 0.5 ? 'stab' : F.wp === 'hammer' && Math.random() < 0.4 ? 'chop' : AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)];
@@ -179,9 +180,11 @@ const UPY = V(0, 1, 0), sphGeo = new THREE.SphereGeometry(1, 16, 12);
 let collect = null;
 function limb(mat, r = 0.045, L0 = 0.3) { const m = new THREE.Mesh(r ? new THREE.CapsuleGeometry(r, L0, 4, 10) : new THREE.CylinderGeometry(1, 1, 1, 8), mat); m.userData.L0 = r ? L0 : 1; m.userData.cap = !!r; m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
 function ball(mat) { const m = new THREE.Mesh(sphGeo, mat); m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
-function setLimb(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); if (m.userData.cap) m.scale.set(1, L / m.userData.L0, 1); else m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
+let LIMB_K = 1;   // while posing a body: how much thicker his limbs are (bigger men, the Stone Giant)
+function setLimb(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); if (m.userData.cap) m.scale.set(LIMB_K, L / m.userData.L0, LIMB_K); else m.scale.set(r * LIMB_K, L, r * LIMB_K); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
 const axeGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(0, -0.05); sh.lineTo(0.05, -0.07); sh.quadraticCurveTo(0.2, -0.16, 0.22, -0.02); sh.quadraticCurveTo(0.24, 0.12, 0.13, 0.2); sh.lineTo(0.05, 0.08); sh.lineTo(0, 0.06); sh.lineTo(0, -0.05);   // a curved axe blade, flat, in the y–z plane
   const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }); g.translate(0, 0, -0.011); g.rotateY(-Math.PI / 2); return g; })();
+const clubGeo = new THREE.CylinderGeometry(1, 0.35, 1, 9), clubM = new THREE.MeshStandardMaterial({ color: '#6e5c49', roughness: 0.95, flatShading: true });   // the Stone Giant's club: fat at the end
 const hamGeo = new THREE.BoxGeometry(0.13, 0.13, 0.32), spearGeo = new THREE.ConeGeometry(0.05, 0.3, 4).translate(0, 0.15, 0), ironM = new THREE.MeshStandardMaterial({ color: '#7d8590', metalness: 0.6, roughness: 0.45 });
 function makeRig(col, dark) {
   collect = [];
@@ -197,7 +200,7 @@ function makeRig(col, dark) {
   const hatM = new THREE.MeshStandardMaterial({ color: '#4b2f92', roughness: 0.7 });   // the mage: hat, staff with a gem, and the spell glowing in his hand
   R.staff = limb(wood, 0); R.gem = ball(new THREE.MeshBasicMaterial({ color: '#c9a8ff' })); R.orb = ball(new THREE.MeshBasicMaterial({ color: '#ffffff' })); R.gem.castShadow = R.orb.castShadow = false;
   R.hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 14).translate(0, 0.21, 0), hatM); R.brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.025, 22), hatM); R.hat.castShadow = R.brim.castShadow = true; scene.add(R.hat, R.brim); collect.push(R.hat, R.brim);
-  R.axe = new THREE.Mesh(axeGeo, steel); R.ham = new THREE.Mesh(hamGeo, ironM); R.spearH = new THREE.Mesh(spearGeo, steel); for (const m of [R.axe, R.ham, R.spearH]) { m.castShadow = true; scene.add(m); collect.push(m); }
+  R.axe = new THREE.Mesh(axeGeo, steel); R.ham = new THREE.Mesh(hamGeo, ironM); R.spearH = new THREE.Mesh(spearGeo, steel); R.club = new THREE.Mesh(clubGeo, clubM); for (const m of [R.axe, R.ham, R.spearH, R.club]) { m.castShadow = true; scene.add(m); collect.push(m); }
   R.dag2 = limb(steel, 0); R.dgrip2 = limb(wood, 0); R.haft = limb(wood, 0);
   R.mats = [mat, matD, steel, gold, wood, R.shield.material, R.rim.material, bowM, hatM];
   R.shield.castShadow = true; R.rim.castShadow = true; scene.add(R.shield, R.rim); collect.push(R.shield, R.rim); R.all = collect; collect = null; return R;
@@ -292,7 +295,7 @@ function moveStep(F, dt) {
   const m = F.mv, d = m.d, w = d.w * m.wm; m.t += dt;
   if (m.t < w) return { T: d.wind, k: 1 - Math.exp(-(18 / m.wm) * dt), active: true, phase: 'wind' };
   const st = d.st * (m.stm || 1);
-  if (F.wp === 'hammer' && m.k === 'chop' && !m.slam && m.t >= w + st * 0.75 && NET.role !== 'guest') { m.slam = true; hammerSlam(F); }
+  if (wpOf(F).heavy && m.k === 'chop' && !m.slam && m.t >= w + st * 0.75 && NET.role !== 'guest') { m.slam = true; hammerSlam(F); }
   if (m.k === 'stab' && !m.th && m.t >= w && NET.role !== 'guest') { m.th = true; const W0 = wpOf(F), a = W3(F, { f: 0.55, u: 1.42, s: 0.04 }), f = fwdOf(F); fx('thrust', a.x, a.y, a.z, f.x, f.z, W0.len + (F.wp === 'spear' ? 1.1 : 0.6), W0.glow || '#ffffff'); }
   if (m.t < w + st) return { T: d.hit, k: 1 - Math.exp(-26 * m.power / Math.sqrt(m.stm || 1) * dt), active: true, phase: 'strike', step: d.step * 1.4 * wpOf(F).step };
   if (m.t < w + st + 0.22) return { T: GUARD, k: 1 - Math.exp(-8 * dt), active: false, phase: 'recover' };
@@ -335,7 +338,7 @@ function armStep(F, T, k, active, dt) {
 }
 function bladeFrom(F, dt) {   // the sword in the world, from his hand and the blade's direction (the joined screen uses this too)
   const h = W3(F, toFUS(F.hand)), fv = fwdOf(F), rv = rightOf(F), bw = fv.clone().multiplyScalar(F.bdir.x).add(V(0, F.bdir.y, 0)).add(rv.clone().multiplyScalar(F.bdir.z)).normalize();
-  const tip = h.clone().add(bw.clone().multiplyScalar(wpOf(F).len));
+  const tip = h.clone().add(bw.clone().multiplyScalar(wpOf(F).len * (F.sc || 1)));
   if (F.tipPrev) F.tipSpd = lerp(F.tipSpd, tip.distanceTo(F.tipPrev) / dt, 0.5); F.tipPrev = tip.clone();
   F.blade = { a: h.clone().add(bw.clone().multiplyScalar(0.1)), b: tip, h, dir: bw };
   const now = performance.now(); F.trail.push({ h: h.clone().add(bw.clone().multiplyScalar(0.2)), t: tip, at: now, sp: F.tipSpd }); F.trail = F.trail.filter(q => now - q.at < 170);
@@ -372,15 +375,15 @@ function shove(G, A, k) { const fv = fwdOf(A); G.kx += fv.x * k; G.kz += fv.z * 
 
 // ── a fast blade hurts; a moving blade or a raised shield stops it
 function checkHit(A, G) {
-  const AW = wpOf(A), GW = wpOf(G), spd = A.tipSpd * Math.sqrt(0.95 / AW.len);   // tip speed partly evened out, so short daggers and long spears still hit fairly
+  const AW = wpOf(A), GW = wpOf(G), spd = A.tipSpd * Math.sqrt(0.95 / (AW.len * (A.sc || 1)));   // tip speed partly evened out, so short daggers and long spears still hit fairly
   if (A.hitCD > 0 || A.ko || G.ko || !A.blade || spd < 4) return;
   const bl = A.blade;
   if (G.blade && G.tipSpd > 2.5 && segSeg(bl.a, bl.b, G.blade.a, G.blade.b) < 0.06) {
     const at = bl.b.clone().add(G.blade.b).multiplyScalar(0.5); spark(at, '#ffffff', 10); fx('clashfx', at.x, at.y, at.z); pop('CLASH', at, '#ffe9a8'); A.hitCD = 0.3; G.hitCD = Math.max(G.hitCD, 0.15); shove(A, A, -1.2); bounce(A); freeze = 0.04; return; }
   const sc = W3(G, shieldPos(G));
-  if (G.sh > 0.5 && (!GW.two || GW.parry) && ptSeg(sc, bl.a, bl.b) < (GW.sh ? 0.32 : 0.3)) { spark(sc, '#ffd27a', 10); fx('blockfx', sc.x, sc.y, sc.z, A.wp === 'hammer' || A.wp === 'axe' ? 1 : 0); A.hitCD = 0.35; shove(G, A, A.wp === 'hammer' ? 4 : A.wp === 'axe' ? 2.4 : 1.4); shove(A, A, -0.8); bounce(A); freeze = A.wp === 'hammer' ? 0.08 : 0.04;
+  if (G.sh > 0.5 && (!GW.two || GW.parry) && ptSeg(sc, bl.a, bl.b) < (GW.sh ? 0.32 : 0.3)) { spark(sc, '#ffd27a', 10); fx('blockfx', sc.x, sc.y, sc.z, AW.heavy || A.wp === 'axe' ? 1 : 0); A.hitCD = 0.35; shove(G, A, AW.heavy ? 4 : A.wp === 'axe' ? 2.4 : 1.4); shove(A, A, -0.8); bounce(A); freeze = AW.heavy ? 0.08 : 0.04;
     if (A.wp === 'axe' && GW.sh && !G.noShield) { G.shHits = (G.shHits || 0) + 2; if (G.shHits >= (G.shN || SHIELD_ARROWS)) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD SMASHED!', sc, '#ff9a5a', 1.3); } else pop('SHIELD CRACKED · ' + ((G.shN || SHIELD_ARROWS) - G.shHits) + ' left', sc, '#ffb07a'); }
-    else pop(GW.sh ? 'BLOCKED' : 'PARRIED', sc, '#ffd27a'); if (A.wp === 'hammer') G.stunT = Math.max(G.stunT || 0, 0.4); return; }
+    else pop(GW.sh ? 'BLOCKED' : 'PARRIED', sc, '#ffd27a'); if (AW.heavy) G.stunT = Math.max(G.stunT || 0, 0.4); return; }
   const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z);
   let part = null;
   if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
@@ -388,8 +391,8 @@ function checkHit(A, G) {
   const dmg = Math.round(clamp(spd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1) * AW.dmg * (A.wp === 'spear' && A.mv && A.mv.k === 'stab' ? 1.6 : 1));
   if (G.bubT > 0) { bubblePop(G); A.hitCD = 0.4; return; }   // the mage's BUBBLE takes the hit
   if (G.sleepT > 0) G.sleepT = 0;
-  qTally(G, dmg, A); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, A.wp === 'hammer' ? 6 : A.wp === 'axe' ? 3.4 : 2.4); A.hitCD = AW.cd; freeze = A.wp === 'hammer' ? 0.12 : A.wp === 'daggers' ? 0.035 : 0.07;
-  if (A.wp === 'hammer') { G.vy = Math.max(G.vy, 4.8); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.9); }
+  qTally(G, dmg, A); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, AW.heavy ? 6 : A.wp === 'axe' ? 3.4 : 2.4); A.hitCD = AW.cd; freeze = AW.heavy ? 0.12 : A.wp === 'daggers' ? 0.035 : 0.07;
+  if (AW.heavy) { G.vy = Math.max(G.vy, 4.8); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.9); }
   if (AW.el === 'fire') G.burnT = Math.max(G.burnT || 0, 1.5); else if (AW.el === 'ice') G.slowT = Math.max(G.slowT || 0, 2); else if (AW.el === 'storm') { G.stunT = Math.max(G.stunT || 0, 0.35); fx('zap', neck.x, neck.y, neck.z, AW.glow); } else if (AW.el === 'wind') shove(G, A, 3);
   const at = part === 'head' ? head : part === 'body' ? hip.clone().add(neck).multiplyScalar(0.5) : hip.clone().add(foot).multiplyScalar(0.5);
   spark(at, '#ff6b5a', 12); fx('hitfx', at.x, at.y, at.z, dmg, A.wp || 'sword'); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
@@ -1263,11 +1266,11 @@ function healLogic(F, at, R, dur) {   // HEALING CIRCLE: your team (and helpers)
     if (tick <= 0) { tick = 0.5; for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || G.team !== F.team || Math.hypot(G.x - at.x, G.z - at.z) > R) continue; const top = G.maxHp || 100; if (G.hp >= top) continue; G.hp = Math.min(top, G.hp + 4); pop('+4', V(G.x, 2.1, G.z), '#9dff8a', 0.7); } }
     return t < dur; } };
 }
-const HELP = { shadow: { slot: 's0', name: 'SHADOW TWIN', hp: 60, life: 7, sc: 1, dummy: true }, giant: { slot: 'g0', name: 'STONE GIANT', hp: 170, life: 12, sc: 1.7 } };
+const HELP = { shadow: { slot: 's0', name: 'SHADOW TWIN', hp: 60, life: 7, sc: 1, dummy: true }, giant: { slot: 'g0', name: 'STONE GIANT', hp: 280, life: 12, sc: 2.7, wp: 'club' } };
 function spawnHelper(F, kind, at) {   // SHADOW TWIN (stands there and soaks up their attention) / STONE GIANT (a big, hard-hitting fighter on your side)
   const D = HELP[kind]; for (const A of ALLIES) if (A.slot === D.slot) A.gone = true;   // only one of each
   const r = Math.hypot(at.x, at.z), m = r > ARENA - 1.5 ? (ARENA - 1.5) / r : 1, C = newF(at.x * m, at.z * m, true);
-  Object.assign(C, { team: F.team, slot: D.slot, idx: kind === 'giant' ? 30 : 31, archer: false, name: D.name, helper: kind, life: D.life, hp: D.hp, maxHp: D.hp, sc: D.sc, sc0: D.sc, dummy: !!D.dummy, strafe: 1, st: 'approach', stT: 0.5, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
+  Object.assign(C, { team: F.team, slot: D.slot, idx: kind === 'giant' ? 30 : 31, archer: false, name: D.name, helper: kind, life: D.life, hp: D.hp, maxHp: D.hp, sc: D.sc, sc0: D.sc, wp: D.wp || 'sword', dummy: !!D.dummy, strafe: 1, st: 'approach', stT: 0.5, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
   ALLIES.push(C); fx(kind === 'giant' ? 'giantUp' : 'shadowIn', C.x, C.z); pop(kind === 'giant' ? 'STONE GIANT!' : 'SHADOW TWIN!', V(C.x, 2.4 * D.sc, C.z), SPELLS[kind].col, 1.3);
 }
 function spells2Step(dt) {   // (host) bubbles wear off, helpers crumble / fade away
@@ -1465,7 +1468,7 @@ Object.assign(FXN, {
     const at = V(x, y, z), k = clamp(dmg / 22, 0.4, 1.8); flash(at, '#ffd8b0', 30 * k, 0.16, 5); FXN.shake(0.04 + 0.1 * k);
     mburst(at, '#ffffff', Math.round(10 * k), 5 * k, { to: '#ff7a4a', life: 0.22, size: 0.09, drag: 3 }); mburst(at, '#ffb080', 8, 3.5, { life: 0.4, size: 0.05, grav: 9, drag: 0.5 });
     shock(at, '#ffe0c0', 0.5 + 0.3 * k, 0.18, y);
-    if (wp === 'hammer') { shock(V(x, 0, z), '#ffd27a', 2, 0.4); mburst(V(x, 0.2, z), '#7a6450', 14, 3, { smoke: true, alpha: 0.6, life: 0.8, size: 0.35, grow: 2 }); } },
+    if (wp === 'hammer' || wp === 'club') { shock(V(x, 0, z), '#ffd27a', 2, 0.4); mburst(V(x, 0.2, z), '#7a6450', 14, 3, { smoke: true, alpha: 0.6, life: 0.8, size: 0.35, grow: 2 }); } },
   blockfx(x, y, z, heavy) {   // a blade hits a shield / handle / crossed daggers: bright orange sparks, a clang of light
     const at = V(x, y, z); flash(at, '#ffc060', heavy ? 40 : 22, 0.15, 5); mburst(at, '#ffe0a0', heavy ? 26 : 16, heavy ? 6 : 4.5, { to: '#ff9a30', life: 0.3, size: 0.06, grav: 6, drag: 1 }); FXN.shake(heavy ? 0.12 : 0.05); },
   clashfx(x, y, z) {   // two blades meet: a white star of sparks
@@ -1546,7 +1549,7 @@ Object.assign(FXN, { thrust(x, y, z, dx, dz, len, col) {   // THRUST: a quick st
 
 function hammerSlam(F) {   // (host) the hammer's chop: everyone of theirs near where it hits the ground is knocked up and dazed
   const p = W3(F, { f: 0.95, u: 0, s: 0.05 }); fx('slam', p.x, p.z);
-  for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9) continue;
+  const k = F.sc || 1; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9 * k) continue;
     hurtBy(G, Math.round(10 * (1 - d / 2.4) * (F.qd || 1)), chest(G), '', 4.5, d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F)); G.vy = Math.max(G.vy, 3.4); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); pop('SLAM!', V(G.x, 2.4, G.z), '#ffd27a', 1); }
 }
 
@@ -1724,7 +1727,7 @@ function aiStep(F, dt) {
       case 'hover': { const want = (waiting ? 2.7 : 1.8) + Math.sin(performance.now() / 600 + F.idx) * 0.25; fw = clamp((d - want) * 2, -1.2, 1.2); st = F.strafe * (waiting ? 1.1 : 0.9); shield = F.blockT > 0 || F.guardUp || waiting && d < 2.4;
         if (d > 3.4 && !waiting || tgt.archer && d > 3.4) F.st = 'approach';
         else if (F.stT <= 0 && !tgt.attacker && (tgt.restT || 0) <= 0) { tgt.attacker = F; F.st = 'closein'; F.stT = 2.5; } break; }
-      case 'closein': fw = 2.2; st = 0; if (d < 1.85 + (wpOf(F).len - 0.95) * 0.9 || F.stT <= 0) { if (!(wpOf(F).sp && !(F.spCD > 0) && Math.random() < 0.35 && trySpecial(F))) startMove(F, aiMove(F), 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
+      case 'closein': fw = 2.2; st = 0; if (d < 1.85 + (wpOf(F).len * (F.sc || 1) - 0.95) * 0.9 || F.stT <= 0) { if (!(wpOf(F).sp && !(F.spCD > 0) && Math.random() < 0.35 && trySpecial(F))) startMove(F, aiMove(F), 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
       case 'attack': { const r = F.mv && moveStep(F, dt);
         if (!r) { F.st = 'recover'; F.stT = 0.45; if (tgt.attacker === F) { tgt.attacker = null; tgt.restT = 0.5 + Math.random() * 0.7; } break; }
         T = r.T; k = r.k; active = r.active; fw = r.step !== undefined ? r.step : r.phase === 'wind' ? clamp((d - 1.3) * 2, -1, 1) * 0.9 : 0; break; }
@@ -1840,7 +1843,11 @@ function aimImpact() {
 }
 
 // ── posing the 3D bodies
-function poseRig(F, R) {
+function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick)
+  LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1);
+  try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
+}
+function poseRig0(F, R) {
   const tw = F.tw = lerp(F.tw || 0, F.archer && !F.ko && F.bw && F.bw.drawing ? -1.35 : 0, 0.2), FR = Math.abs(tw) > 0.01 ? { ...F, yaw: F.yaw + tw } : F;   // drawing: he turns side-on, bow shoulder to the target
   const Q = p => W3(FR, p);
   const ko = F.ko ? Math.min(1, F.ko / 0.45) * 1.45 : 0;
@@ -1866,7 +1873,7 @@ function poseRig(F, R) {
   setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el)), 0.045); setLimb(R.arms[3], P3(toFUS(el)), P3(sp), 0.04);
   const sc = P3({ f: sp.f + 0.05, u: sp.u, s: sp.s }), sn = fwdOf(F).applyAxisAngle(UPY, lerp(0.5, 0.05, F.sh));   // the shield faces forward (a little to the side at rest)
   R.shield.position.copy(sc); R.shield.quaternion.setFromUnitVectors(UPY, sn); R.rim.position.copy(sc); R.rim.quaternion.setFromUnitVectors(V(0, 0, 1), sn);
-  for (const m of [R.axe, R.ham, R.spearH, R.dag2, R.dgrip2, R.haft]) m.visible = false;
+  for (const m of [R.axe, R.ham, R.spearH, R.club, R.dag2, R.dgrip2, R.haft]) m.visible = false;
   const isM = !!F.mage && !ko, mine = F === P && aimZoom; for (const m of [R.staff, R.gem, R.hat, R.brim]) m.visible = isM && !mine; R.orb.visible = false;   // zoomed in: your own hat and staff would block the view
   if (isM) { magePose(F, R, P3); return; }
   // archer: bow arm out along the aim, string hand pulled back toward the chin
@@ -1894,10 +1901,11 @@ function poseRig(F, R) {
   const H3 = P3(toFUS(F.hand)); setLimb(R.arms[0], P3(SHO_R), P3(toFUS(er)), 0.045); setLimb(R.arms[1], P3(toFUS(er)), H3, 0.04);
   R.joints[2].position.copy(P3(toFUS(er))); R.joints[2].scale.setScalar(0.045); R.joints[3].position.copy(P3(toFUS(el))); R.joints[3].scale.setScalar(0.045);
   const bd = F.blade ? F.blade.dir : fwdOf(F), side = bd.clone().cross(UPY).normalize(); if (side.lengthSq() < 0.01) side.set(1, 0, 0);
-  const W0 = wpOf(F), pole = !!(F.wp === 'axe' || F.wp === 'hammer' || F.wp === 'spear'), edge = side.clone().cross(bd).normalize();
+  const W0 = wpOf(F), WL = W0.len * (F.sc || 1), WG = W0.grip * (F.sc || 1), pole = !!(F.wp === 'axe' || F.wp === 'hammer' || F.wp === 'spear' || F.wp === 'club'), edge = side.clone().cross(bd).normalize();
   if (!ko && pole) {   // axe / hammer / spear: a wooden handle with the head at the end
-    R.blade.visible = R.guard.visible = R.grip.visible = false; R.haft.visible = true; setLimb(R.haft, H3.clone().addScaledVector(bd, -W0.grip), H3.clone().addScaledVector(bd, W0.len - (F.wp === 'spear' ? 0.02 : 0.05)), 0.02);
-    const head = F.wp === 'axe' ? R.axe : F.wp === 'hammer' ? R.ham : R.spearH; head.visible = true; head.position.copy(H3).addScaledVector(bd, F.wp === 'axe' ? W0.len - 0.12 : F.wp === 'spear' ? W0.len - 0.04 : W0.len - 0.05);
+    R.blade.visible = R.guard.visible = R.grip.visible = false; R.haft.visible = true; setLimb(R.haft, H3.clone().addScaledVector(bd, -WG), H3.clone().addScaledVector(bd, WL - (F.wp === 'spear' ? 0.02 : 0.05)), 0.02);
+    const head = F.wp === 'axe' ? R.axe : F.wp === 'hammer' ? R.ham : F.wp === 'club' ? R.club : R.spearH; head.visible = true; head.position.copy(H3).addScaledVector(bd, F.wp === 'club' ? WL * 0.66 : F.wp === 'axe' ? WL - 0.12 * (F.sc || 1) : F.wp === 'spear' ? WL - 0.04 : WL - 0.05 * (F.sc || 1));
+    if (F.wp === 'club') head.scale.set(0.15 * (F.sc || 1), WL * 0.68, 0.15 * (F.sc || 1)); else head.scale.setScalar(F.sc || 1);
     let lead = edge.clone(); const tr = F.trail; if (tr && tr.length > 1) { const v = tr[tr.length - 1].t.clone().sub(tr[tr.length - 2].t); v.addScaledVector(bd, -v.dot(bd)); if (v.lengthSq() > 1e-5) lead = v.normalize(); }   // axe / hammer: the head's face leads the way the swing is going (Craig: side swings had the head flat)
     F.headE = (F.headE || lead.clone()).lerp(lead, 0.35); F.headE.addScaledVector(bd, -F.headE.dot(bd)); if (F.headE.lengthSq() < 1e-4) F.headE.copy(edge); F.headE.normalize();
     head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bd.clone().cross(F.headE).normalize(), bd, F.headE));
@@ -1905,10 +1913,10 @@ function poseRig(F, R) {
       const lh = F.hand.clone().addScaledVector(F.bdir, F.wp === 'spear' ? -0.38 : -0.26), el3 = ik2(L3(SHO_L), lh, UP, FORE, V(0, -1, -0.6)); setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el3)), 0.045); setLimb(R.arms[3], P3(toFUS(el3)), P3(toFUS(lh)), 0.04); R.joints[3].position.copy(P3(toFUS(el3))); }
   }
   if (!R.bladeM0) R.bladeM0 = R.blade.material; R.blade.material = W0.glow ? glowMat(W0.glow) : R.bladeM0;
-  if (!ko && !pole) { setLimb(R.blade, H3.clone().addScaledVector(bd, 0.06), H3.clone().addScaledVector(bd, W0.len), W0.w); setLimb(R.guard, H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, -0.1), H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, 0.1), 0.018); setLimb(R.grip, H3.clone().addScaledVector(bd, -W0.grip), H3, 0.02);
+  if (!ko && !pole) { setLimb(R.blade, H3.clone().addScaledVector(bd, 0.06), H3.clone().addScaledVector(bd, WL), W0.w); setLimb(R.guard, H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, -0.1), H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, 0.1), 0.018); setLimb(R.grip, H3.clone().addScaledVector(bd, -WG), H3, 0.02);
     if (F.wp === 'daggers' && F.lh && F.blade2) { const el4 = ik2(L3(SHO_L), F.lh, UP, FORE, V(0, -1, -0.6)), lh = P3(toFUS(F.lh)), d2 = F.blade2.dir;   // left arm reaches to the left dagger
       setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el4)), 0.045); setLimb(R.arms[3], P3(toFUS(el4)), lh, 0.04); R.joints[3].position.copy(P3(toFUS(el4)));
-      R.dag2.visible = R.dgrip2.visible = true; setLimb(R.dag2, lh.clone().addScaledVector(d2, 0.05), lh.clone().addScaledVector(d2, W0.len), W0.w); setLimb(R.dgrip2, lh.clone().addScaledVector(d2, -0.08), lh, 0.02); } }
+      R.dag2.visible = R.dgrip2.visible = true; setLimb(R.dag2, lh.clone().addScaledVector(d2, 0.05), lh.clone().addScaledVector(d2, WL), W0.w); setLimb(R.dgrip2, lh.clone().addScaledVector(d2, -0.08), lh, 0.02); } }
   else { const tip = tilt(F.blade ? F.blade.b : H3); setLimb(R.blade, H3, tip, 0.022); }
   tintRig(F, R);
 }
@@ -2155,7 +2163,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', sc: +(F.spCD || 0).toFixed(1), h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -2188,7 +2196,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.sc || 0, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
@@ -2264,6 +2272,6 @@ newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
 window.__arm = { QUEST, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
-  get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
+  get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
