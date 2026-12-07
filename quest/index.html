@@ -32,9 +32,30 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #errBox{display:none;position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#5a0d12;color:#fff;font:12px system-ui;padding:6px 10px;border-radius:8px}
 #buildTag{position:fixed;left:6px;bottom:2px;z-index:4;font:10px system-ui;color:rgba(246,238,223,.3)}
 .xp{color:#9dff8a} .neg{color:#ff6b5a}
+.dice{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(40,28,90,.82),rgba(6,4,14,.94));color:var(--ink);font-family:system-ui;text-align:center}
+.dTitle{font:900 22px system-ui;color:var(--gold);letter-spacing:1px}
+.dNeed{font:900 30px system-ui;margin:4px 0;color:#fff;text-shadow:0 0 18px rgba(255,210,122,.6)} .dNeed b{color:var(--gold);font-size:40px}
+.dSub{font:600 13px system-ui;color:var(--dim);max-width:520px;margin:0 16px}
+.dStage{position:relative;margin:-10px 0 -20px} .dStage canvas{display:block;width:100%;height:100%}
+.dFlat{font:900 90px system-ui;color:var(--gold);line-height:3}
+.dTot{font:900 46px system-ui;height:54px;color:#fff;opacity:0;transition:opacity .2s} .dice.landed .dTot{opacity:1}
+.dBon{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:30px;max-width:560px;margin:4px 12px}
+.chip{padding:5px 10px;border-radius:14px;font:800 13px system-ui;animation:chipIn .35s ease-out} .chip.pos{background:#1f5a2a;color:#b8ffb0} .chip.neg{background:#5a1f1f;color:#ffb8b0}
+@keyframes chipIn{from{transform:translateY(-30px) scale(1.4);opacity:0}to{transform:none;opacity:1}}
+.dRes{font:900 40px system-ui;height:48px;margin-top:4px;letter-spacing:2px}
+.dice.win .dRes{color:var(--gold);animation:pop .5s ease-out;text-shadow:0 0 24px rgba(255,200,80,.9)} .dice.lose .dRes{color:#ff5a4a;animation:thud .4s ease-out}
+.dice.n20{animation:flash .7s ease-out} .dice.n1{animation:shake .45s}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.25)}100%{transform:scale(1)}} @keyframes thud{0%{transform:translateY(-40px);opacity:0}100%{transform:none}}
+@keyframes flash{0%{background:#fff8d8}100%{}} @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-14px)}40%{transform:translateX(12px)}60%{transform:translateX(-8px)}80%{transform:translateX(5px)}}
+.spark{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:50%;background:#ffd27a;box-shadow:0 0 10px #ffb020;animation:spark 1s ease-out forwards}
+@keyframes spark{from{transform:translate(-50%,-50%);opacity:1}to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));opacity:0}}
+.crack{position:absolute;left:50%;top:15%;height:70%;aspect-ratio:1;transform:translateX(-50%);fill:none;stroke:#ff3020;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #ff2010);stroke-dasharray:200;animation:crack .4s ease-out}
+@keyframes crack{from{stroke-dashoffset:200}to{stroke-dashoffset:0}}
+.dTap{font:700 12px system-ui;color:var(--dim);margin-top:8px;height:16px}
+#bFood{position:relative} #bFood.hungry{border-color:#ff6b5a;color:#ff6b5a;animation:hp 1s infinite} @keyframes hp{50%{background:#4a1a20}}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div class="bar"><button id="bBag">🎒</button><button id="bMenu">☰</button></div>
+<div class="bar"><button id="bFood">🍖</button><button id="bBag">🎒</button><button id="bMenu">☰</button></div>
 <div id="start" class="ov"><div class="card">
   <h1>STICK QUEST</h1>
   <div class="cls"><button data-c="fighter">⚔️ Fighter</button><button data-c="archer">🏹 Archer</button><button data-c="mage">🧙 Mage</button></div>
@@ -54,6 +75,10 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>Levels</b> unlock: archers — new arrows to forge; fighters — new weapons, shields and armour; mages — new spells to learn, then SPELL JOINING (level 4) and new spells made by joining two you know (each needs a 📕 spell book — win them at prize camps). Each level also gives more health and damage.</p>
   <p><b>🛖 Villages:</b> sleep (heal everyone, game saved). <b>⛺ Camp sites:</b> forge, learn spells, brew potions.</p>
   <p><b>Lose a fight</b> and you wake at the last village you slept in, healed — but half your resources are gone.</p>
+  <p><b>🌙 Day and night:</b> by day you meet men; at night the map goes dark — you only see what your torch lights. Creatures roam (zombies, skeletons, bats, ghouls, ghosts, giant spiders, werewolves, necromancers, vampires) and drop rare ingredients you need for the better arrows, weapons and spells. Towns glow in the dark; every camp shows a small point of light. Watch out for will-o'-wisps — they look like camp lights.</p>
+  <p><b>⛺ Camps</b> are not always enemies. Sneak and scout (dice roll), greet them, offer what they need, rush in, show your strength or challenge their leader. Attack good people and you get a BANDIT name — towns shut their gates.</p>
+  <p><b>Collecting</b> is a quick pattern game. With friends: everyone collects (double, but nobody on watch) or friends guard (slower, but ready if attacked).</p>
+  <p><b>🍖 Food:</b> you get hungry (slower), then starving (slower + half health). Tap 🍖 to eat. Buy food in villages and friendly camps; archers (and fighters with a hunting bow) can hunt.</p>
   <button class="big" id="bHelpX">OK</button>
 </div></div>
 <div id="fight" hidden><iframe id="fframe" allow="autoplay"></iframe><button id="flee">🏳 Run away</button></div>
@@ -65,7 +90,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 1';
+const BUILD = 'quest 2 (night)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -109,6 +134,7 @@ const WEAPON_TYPES = { sword: ['🗡️ Sword', 1, {}, 'all-round, with a shield
   flame: ['🔥 Flame sword', 5, { iron: 4, mana: 3 }, 'sets them on fire · SPECIAL: swipe a V = flame wall'], frost: ['❄️ Frost sword', 6, { iron: 4, mana: 3, stone: 1 }, 'slows them · SPECIAL: swipe a circle = frost blast'],
   storm: ['⚡ Storm sword', 7, { iron: 4, mana: 4 }, 'shocks them · SPECIAL: swipe a zig-zag = chain lightning'], wind: ['🌪️ Wind sword', 8, { iron: 3, feather: 4, mana: 3 }, 'quick, pushes them · SPECIAL: swipe a spiral = wind slash'],
   star: ['☄️ Star blade', 9, { star: 1, iron: 4, mana: 3 }, 'hits harder · SPECIAL: swipe a star = star fall'] };
+const aCost = k => withNight(arrowCost(k), NIGHT_NEED.a[k]), sCost = k => withNight(spellCost(k), NIGHT_NEED.s[k]), mCost = k => withNight(mergeCost(k), NIGHT_NEED.m[k]);
 const GEAR_WORD = { sword: 'damage ×', shield: 'arrows it can stop: ', armour: 'health ×' };
 // Mage: spells (keys match the 3D mage). Learned at camp sites; the big ones need a spell book.
 const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1, 'curve )'], wall: ['SHIELD WALL', 1, 'line down |'], fire: ['FIREBALL', 2, 'circle ○'],
@@ -133,8 +159,58 @@ const mergeCost = k => ({ mana: 3 + Math.ceil(mergeLv(k) / 2), herb: 2, book: 1 
 function spellCost(k) { const lv = SPELL_INFO[k][1]; const c = { mana: 1 + lv, herb: Math.ceil(lv / 2) }; if (lv >= 7) c.book = 1; return c; }
 const POTION = { herb: 3 };
 
+// ── NIGHT DROPS (Craig 2026-12-08: night creatures drop special ingredients you need to upgrade weapons / arrows / spells) ──
+Object.assign(MATS, { food: '🍖', flesh: '🧟', heart: '🫀', bonedust: '🦴', ebone: '💀', fang: '🦷', hide: '🐺', wing: '🦇', ecto: '👻', silk: '🕸️', venom: '💚', claw: '✋', wisp: '✨', blood: '🩸', tome: '📓' });
+Object.assign(MAT_NAME, { food: 'food', flesh: 'rotten flesh', heart: 'zombie heart', bonedust: 'bone dust', ebone: 'enchanted bone', fang: 'werewolf fang', hide: 'silver-touched hide', wing: 'bat wing', ecto: 'ectoplasm', silk: 'spider silk', venom: 'venom sac', claw: 'ghoul claw', wisp: 'wisp light', blood: 'vampire blood', tome: 'dark spell book' });
+const DROPS = ['flesh', 'heart', 'bonedust', 'ebone', 'fang', 'hide', 'wing', 'ecto', 'silk', 'venom', 'claw', 'wisp', 'blood', 'tome'];
+// what each thing ALSO needs from the night (level 1-3 things stay day-only so the start is never locked)
+const NIGHT_NEED = {
+  a: { plague: { flesh: 1, venom: 1 }, raise: { heart: 1 }, bone: { bonedust: 2 }, grave: { bonedust: 2 }, soul: { ebone: 1 }, homing: { wing: 1 }, clone: { ecto: 1 }, tele: { ecto: 1 }, portal: { ecto: 1 },
+       web: { silk: 1 }, curse: { venom: 1 }, slowmo: { claw: 1 }, storm: { wisp: 1 }, thunder: { wisp: 1 }, drain: { blood: 1 }, blackhole: { blood: 1 } },
+  s: { rise: { heart: 1 }, cage: { bonedust: 2 }, giant: { ebone: 1 }, blink: { wing: 1 }, shadow: { ecto: 1 }, swap: { ecto: 1 }, slowtime: { claw: 1 }, blizzard: { claw: 1 }, lightning: { wisp: 1 }, beam: { wisp: 1 }, heal: { blood: 1 }, hole: { blood: 1 } },
+  m: { 'poison+sleep': { flesh: 2 }, 'heal+rise': { heart: 1 }, 'fire+web': { silk: 1 }, 'sand+web': { silk: 1 }, 'poison+vines': { venom: 1 }, 'giant+poison': { venom: 1, ebone: 1 }, 'poison+tornado': { venom: 1 },
+       'darts+lightning': { wisp: 1 }, 'giant+ice': { ebone: 1 }, 'fire+giant': { ebone: 1 }, 'giant+lightning': { ebone: 1, wisp: 1 }, 'giant+vines': { ebone: 1 } },
+  w: { daggers: { fang: 1 }, hammer: { bonedust: 2 }, wind: { wing: 2 }, frost: { claw: 1 }, storm: { wisp: 1 }, star: { blood: 1 } },
+  g: { sh3: { hide: 1 }, ar3: { hide: 1 }, ar4: { blood: 1 } } };
+const withNight = (base, extra) => { const c = { ...base }; for (const [k, v] of Object.entries(extra || {})) c[k] = (c[k] || 0) + v; return c; };
+
+// ── NIGHT CREATURES (Craig 2026-12-08: day = mostly men; night = all creatures) ──
+const CREATURE = {
+  zombie:   { n: 'ZOMBIE', col: '#86b06e', sp: 1.3, drops: [['flesh', 0.8], ['heart', 0.08]] },
+  skeleton: { n: 'SKELETON', col: '#ece6d2', sp: 2.6, drops: [['bonedust', 0.8], ['ebone', 0.08]] },
+  bat:      { n: 'BATS', col: '#2b2236', sp: 5.4, drops: [['wing', 0.7]] },
+  ghoul:    { n: 'GHOUL', col: '#bdb3a0', sp: 3.0, drops: [['claw', 0.7]] },
+  ghost:    { n: 'GHOST', col: '#cfe6ff', sp: 2.2, drops: [['ecto', 0.7]] },
+  spider:   { n: 'GIANT SPIDER', col: '#3b2a4c', sp: 3.6, drops: [['silk', 0.8], ['venom', 0.4]] },
+  werewolf: { n: 'WEREWOLF', col: '#7a5634', sp: 4.9, drops: [['fang', 0.8], ['hide', 0.15]] },
+  necro:    { n: 'NECROMANCER', col: '#3faa66', sp: 1.8, drops: [['tome', 0.5], ['bonedust', 1]] },
+  vampire:  { n: 'VAMPIRE', col: '#9a1424', sp: 3.4, drops: [['blood', 1]] } };
+const NIGHT_GROUPS = {   // [lead, ...rest] by danger tier; place changes the pick (forests: spiders / werewolves; ruins: ghosts)
+  1: [['zombie', 'zombie'], ['skeleton', 'skeleton'], ['bat', 'bat', 'bat'], ['zombie', 'zombie', 'zombie']],
+  2: [['zombie', 'skeleton', 'zombie'], ['ghoul', 'zombie'], ['skeleton', 'skeleton', 'bat'], ['spider', 'spider']],
+  3: [['werewolf'], ['ghost', 'skeleton', 'skeleton'], ['spider', 'spider', 'bat'], ['ghoul', 'ghoul', 'zombie']],
+  4: [['necro', 'skeleton', 'skeleton', 'skeleton'], ['werewolf', 'ghoul'], ['ghost', 'ghost', 'skeleton'], ['spider', 'spider', 'spider']],
+  5: [['vampire', 'bat', 'bat'], ['necro', 'skeleton', 'skeleton', 'ghoul'], ['werewolf', 'werewolf'], ['ghost', 'ghost', 'ghoul', 'skeleton']] };
+
+// ── DAY AND NIGHT (Craig 2026-12-08) ──
+const DAY_LEN = 240, DUSK = 20, NIGHT_LEN = 140, CYCLE = DAY_LEN + DUSK + NIGHT_LEN + DUSK;   // seconds
+function darkAt(c) { c = ((c % CYCLE) + CYCLE) % CYCLE; if (c < DAY_LEN) return 0; if (c < DAY_LEN + DUSK) return (c - DAY_LEN) / DUSK; if (c < DAY_LEN + DUSK + NIGHT_LEN) return 1; return 1 - (c - DAY_LEN - DUSK - NIGHT_LEN) / DUSK; }
+const isNight = () => darkAt(J.clock) > 0.5;
+
+// ── CAMPS are not automatically enemies (Craig 2026-12-08): who's there is random; you choose how to go in ──
+const CAMP_KINDS = {
+  bandits:   { n: 'BANDITS', good: false, base: -4, trust: 'fighter', need: ['iron', 3], col: '#ff6b5a', say: 'Rough men round the fire, sharpening blades. Stolen goods piled by the tents.' },
+  deserters: { n: 'DESERTER SOLDIERS', good: null, base: -1, trust: 'fighter', need: ['food', 2], col: '#ffa45a', say: 'Soldiers in torn uniforms. Well armed, hungry, and jumpy.' },
+  traders:   { n: 'TRADERS', good: true, base: 3, trust: 'mage', need: ['leather', 2], col: '#9dff8a', say: 'Carts and mules. Traders counting coins and goods.' },
+  hunters:   { n: 'HUNTERS', good: true, base: 2, trust: 'archer', need: ['herb', 2], col: '#9dff8a', say: 'Skins drying on racks, bows by the fire.' },
+  refugees:  { n: 'REFUGEES', good: true, base: 3, trust: null, need: ['food', 2], col: '#9dff8a', say: 'Families huddled together. Thin, tired, and scared.' },
+  hermit:    { n: 'A HERMIT MAGE', good: true, base: 0, trust: 'mage', need: ['mana', 2], col: '#c9a8ff', say: 'One old figure in a robe, muttering over a strange green fire.' },
+  rivals:    { n: 'RIVAL ADVENTURERS', good: null, base: 0, trust: 'same', need: ['iron', 2], col: '#ffd27a', say: 'A party like yours — a fighter, an archer and a mage — eyeing you up.' } };
+const WEAK = { drunk: 'half of them are drunk (slower in a fight)', leader: 'their leader is away (one fewer, and the strongest)', few: 'only a few are on guard (one fewer)', asleep: 'most of them are asleep (you get free first hits)' };
+const roll = n => 1 + Math.floor(Math.random() * n);
+
 // ── THE MAP ──
-const MAP_W = 170, MAP_H = 120, FOG = 4, FW = Math.ceil(MAP_W / FOG), FH = Math.ceil(MAP_H / FOG), SX0 = 12, SY0 = MAP_H - 12, BX = MAP_W - 16, BY = 16;
+const MAP_W = 260, MAP_H = 180, FOG = 4, FW = Math.ceil(MAP_W / FOG), FH = Math.ceil(MAP_H / FOG), SX0 = 12, SY0 = MAP_H - 12, BX = MAP_W - 16, BY = 16;
 const blockedIn = (lakes, rocks, x, y, pad) => lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + pad) || rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + pad);
 const progAt = (x, y) => clamp(1 - Math.hypot(x - BX, y - BY) / Math.hypot(BX - SX0, BY - SY0), 0, 1);   // 0 at home … 1 at the boss
 const tierAt = (x, y) => clamp(1 + Math.floor(progAt(x, y) * 5.2), 1, 5);
@@ -142,9 +218,9 @@ let J = null, now = 0;
 function newWorld(cls) {
   const lakes = [], rocks = [], trees = [], forests = [], objs = [];
   const nearEnds = (x, y, r) => Math.hypot(x - SX0, y - SY0) < r || Math.hypot(x - BX, y - BY) < r;
-  for (let i = 0; i < 9; i++) { const x = 18 + Math.random() * (MAP_W - 36), y = 14 + Math.random() * (MAP_H - 28), r = 4 + Math.random() * 7; if (!nearEnds(x, y, r + 14) && !lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + r + 6)) lakes.push({ x, y, r }); }
-  for (let i = 0; i < 14; i++) { const x = 10 + Math.random() * (MAP_W - 20), y = 10 + Math.random() * (MAP_H - 20), r = 2.5 + Math.random() * 4; if (!nearEnds(x, y, r + 12) && !blockedIn(lakes, rocks, x, y, r + 5)) rocks.push({ x, y, r, s: Math.random() * 99 }); }
-  for (let i = 0; i < 12; i++) { const cx = 8 + Math.random() * (MAP_W - 16), cy = 8 + Math.random() * (MAP_H - 16), fo = { x: cx, y: cy, stock: 8, max: 8, regen: 0 }; let n = 0;
+  for (let i = 0; i < 20; i++) { const x = 18 + Math.random() * (MAP_W - 36), y = 14 + Math.random() * (MAP_H - 28), r = 4 + Math.random() * 7; if (!nearEnds(x, y, r + 14) && !lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + r + 6)) lakes.push({ x, y, r }); }
+  for (let i = 0; i < 30; i++) { const x = 10 + Math.random() * (MAP_W - 20), y = 10 + Math.random() * (MAP_H - 20), r = 2.5 + Math.random() * 4; if (!nearEnds(x, y, r + 12) && !blockedIn(lakes, rocks, x, y, r + 5)) rocks.push({ x, y, r, s: Math.random() * 99 }); }
+  for (let i = 0; i < 26; i++) { const cx = 8 + Math.random() * (MAP_W - 16), cy = 8 + Math.random() * (MAP_H - 16), fo = { x: cx, y: cy, stock: 8, max: 8, regen: 0 }; let n = 0;
     for (let k = 0; k < 26; k++) { const x = cx + (Math.random() - 0.5) * 18, y = cy + (Math.random() - 0.5) * 13; if (x > 2 && y > 2 && x < MAP_W - 2 && y < MAP_H - 2 && !blockedIn(lakes, rocks, x, y, 1) && !nearEnds(x, y, 5)) { trees.push({ x, y, r: 0.8 + Math.random() * 0.9, f: forests.length }); n++; } }
     if (n > 6) forests.push(fo); else trees.splice(trees.length - n, n); }
   // a small wood right by home so wood is easy to find at the start
@@ -153,30 +229,32 @@ function newWorld(cls) {
   const place = (o, rule, gap) => { for (let t = 0; t < 900; t++) { const x = 5 + Math.random() * (MAP_W - 10), y = 5 + Math.random() * (MAP_H - 10); if (free(x, y, gap) && (!rule || rule(x, y))) { const q = { ...o, x, y }; objs.push(q); return q; } } return null; };
   const near = (x, y, u0, w) => Math.abs(progAt(x, y) - u0) < w;
   objs.push({ t: 'village', x: SX0, y: SY0, name: 'Home' }, { t: 'boss', x: BX, y: BY, tier: 6 });
-  ['Millbrook', 'Stonegate', 'Last Light'].forEach((name, i) => place({ t: 'village', name }, (x, y) => near(x, y, 0.28 + i * 0.24, 0.07)));
-  for (let i = 0; i < 6; i++) place({ t: 'site' }, (x, y) => near(x, y, (i + 0.6) / 6.6, 0.08));
+  ['Millbrook', 'Ashford', 'Stonegate', 'Fernhollow', 'Last Light'].forEach((name, i) => place({ t: 'village', name }, (x, y) => near(x, y, 0.2 + i * 0.15, 0.06)));
+  for (let i = 0; i < 10; i++) place({ t: 'site' }, (x, y) => near(x, y, (i + 0.6) / 10.6, 0.06));
   place({ t: 'site' }, (x, y) => Math.hypot(x - SX0, y - SY0) < 14 && Math.hypot(x - SX0, y - SY0) > 6);   // one camp site near home
   // enemy camps: harder the closer to the boss. Five of them guard something rare (Craig: planned battles for a rare resource or a spell)
   const prizes = ['star', 'scale', 'book', 'book', 'star'];
-  for (let tier = 1; tier <= 5; tier++) for (let i = 0; i < 3; i++) { const c = place({ t: 'camp', tier }, (x, y) => near(x, y, (tier - 0.4) / 5.8, 0.08) && Math.hypot(x - SX0, y - SY0) > 18); if (c && i === 0 && tier >= 2) c.prize = prizes.pop(); }
+  for (let tier = 1; tier <= 5; tier++) for (let i = 0; i < 6; i++) { const c = place({ t: 'camp', tier }, (x, y) => near(x, y, (tier - 0.4) / 5.8, 0.08) && Math.hypot(x - SX0, y - SY0) > 18); if (c && i === 0 && tier >= 2) c.prize = prizes.pop(); }
   for (const p of prizes) { const c = objs.find(o => o.t === 'camp' && !o.prize && o.tier >= 3); if (c) c.prize = p; }
+  for (const c of objs) if (c.t === 'camp') rollCamp(c);
   // mines (iron) at the foot of cliffs
   const mineOk = (x, y) => x > 5 && y > 5 && x < MAP_W - 5 && y < MAP_H - 5 && !blockedIn(lakes, rocks, x, y, 0.9) && !trees.some(t => Math.hypot(t.x - x, t.y - y) < 1.6) && objs.every(o => Math.hypot(o.x - x, o.y - y) > (o.t === 'camp' || o.t === 'boss' || o.t === 'village' ? 8 : 4));
-  for (const R of rocks.slice().sort((a, b) => progAt(a.x, a.y) - progAt(b.x, b.y))) { if (objs.filter(o => o.t === 'mine').length >= 10) break; for (let k = 0; k < 16; k++) { const a = Math.PI * (0.25 + Math.random() * 0.5), x = R.x + Math.cos(a) * (R.r + 1.3), y = R.y + Math.sin(a) * (R.r * 0.8 + 1.3); if (mineOk(x, y)) { objs.push({ t: 'mine', x, y, stock: 6, max: 6, regen: 0 }); break; } } }   // on the near (south) side of the cliff, so you can see the entrance
-  for (let i = 0, n = objs.filter(o => o.t === 'mine').length; n < 8 && i < 400; i++) {   // not enough cliffs free: make a small rocky hill with a mine in it
+  for (const R of rocks.slice().sort((a, b) => progAt(a.x, a.y) - progAt(b.x, b.y))) { if (objs.filter(o => o.t === 'mine').length >= 18) break; for (let k = 0; k < 16; k++) { const a = Math.PI * (0.25 + Math.random() * 0.5), x = R.x + Math.cos(a) * (R.r + 1.3), y = R.y + Math.sin(a) * (R.r * 0.8 + 1.3); if (mineOk(x, y)) { objs.push({ t: 'mine', x, y, stock: 6, max: 6, regen: 0 }); break; } } }   // on the near (south) side of the cliff, so you can see the entrance
+  for (let i = 0, n = objs.filter(o => o.t === 'mine').length; n < 14 && i < 600; i++) {   // not enough cliffs free: make a small rocky hill with a mine in it
     const x = 8 + Math.random() * (MAP_W - 16), y = 8 + Math.random() * (MAP_H - 16), r = 1.6 + Math.random() * 1.2;
     if (Math.hypot(x - SX0, y - SY0) < 14 || blockedIn(lakes, rocks, x, y, r + 4) || !mineOk(x, y + r * 0.8 + 1.3) || trees.some(t => Math.hypot(t.x - x, t.y - y) < r + 1.5)) continue;
     rocks.push({ x, y, r, s: Math.random() * 99 }); objs.push({ t: 'mine', x, y: y + r * 0.8 + 1.3, stock: 6, max: 6, regen: 0 }); n++; }
-  for (let i = 0; i < 6; i++) place({ t: 'crystal', stock: 4, max: 4, regen: 0, ruin: i % 2 }, (x, y) => progAt(x, y) > 0.12);
-  for (let i = 0; i < 4; i++) place({ t: 'circle', last: -999 }, (x, y) => near(x, y, 0.15 + i * 0.22, 0.12));
-  for (let i = 0; i < 12; i++) place({ t: 'herbs', stock: 3, max: 3, regen: 0 }, (x, y) => lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + 6) || i > 8, 4);
-  for (let i = 0; i < 22; i++) place({ t: 'chest' }, null, 4);
+  for (let i = 0; i < 11; i++) place({ t: 'crystal', stock: 4, max: 4, regen: 0, ruin: i % 2 }, (x, y) => progAt(x, y) > 0.12);
+  for (let i = 0; i < 6; i++) place({ t: 'circle', last: -999 }, (x, y) => near(x, y, 0.12 + i * 0.15, 0.08));
+  for (let i = 0; i < 24; i++) place({ t: 'herbs', stock: 3, max: 3, regen: 0 }, (x, y) => lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + 6) || i > 16, 4);
+  for (let i = 0; i < 44; i++) place({ t: 'chest' }, null, 4);
+  for (let i = 0; i < 16; i++) { const c = objs.filter(o => o.t === 'chest')[i * 2]; if (c) c.lock = 1; }
   const others = ['fighter', 'archer', 'mage'].filter(k => k !== cls);
   others.forEach((c, i) => place({ t: 'friend', cls: c }, (x, y) => near(x, y, 0.18 + i * 0.25, 0.08)));
-  const W0 = { cls, lv: 1, xp: 0, x: SX0 + 2, y: SY0 - 2, dir: -0.6, hp: 1, t: 0, party: [], mats: { wood: 2, iron: 1, mana: 0, feather: 2, leather: 0, herb: 2, stone: 0, star: 0, scale: 0, book: 0 },
+  const W0 = { cls, lv: 1, xp: 0, x: SX0 + 2, y: SY0 - 2, dir: -0.6, hp: 1, t: 0, party: [], mats: { wood: 2, iron: 1, mana: 0, feather: 2, leather: 0, herb: 2, stone: 0, star: 0, scale: 0, book: 0, food: 3 }, clock: 15, hunger: 0, rep: 0, mobs: [],
     arrows: { triple: 5 }, gear: { sword: null, shield: null, armour: null }, spells: ['bolt', 'wave', 'wall'], potions: 1,
-    lakes, rocks, trees, forests, objs, animals: [], patrols: [], fog: new Array(FW * FH).fill(0), home: { x: SX0 + 2, y: SY0 - 2, name: 'Home' }, wins: 0, losses: 0, log: [], v: 1 };
-  W0.roads = makeRoads(W0); addPatrols(W0, 7, W0.x, W0.y); for (let i = 0; i < 9; i++) addAnimal(W0);
+    lakes, rocks, trees, forests, objs, animals: [], patrols: [], fog: new Array(FW * FH).fill(0), home: { x: SX0 + 2, y: SY0 - 2, name: 'Home' }, wins: 0, losses: 0, log: [], v: 2 };
+  W0.roads = makeRoads(W0); addPatrols(W0, 12, W0.x, W0.y); for (let i = 0; i < 20; i++) addAnimal(W0);
   return W0;
 }
 function makeRoads(W0) {   // dirt tracks: home → each village / camp site (nearest first) → the boss
@@ -198,17 +276,91 @@ function addPatrols(W0, n, awayX, awayY) {
 function addAnimal(W0) {
   for (let k = 0; k < 200; k++) { const x = 6 + Math.random() * (MAP_W - 12), y = 6 + Math.random() * (MAP_H - 12);
     if (!okAt(W0, x, y) || W0.trees.some(t => Math.hypot(t.x - x, t.y - y) < 2) || nearSafe(W0, x, y, 8)) continue;
-    W0.animals.push({ x, y, kind: Math.random() < 0.6 ? 'deer' : 'boar', tx: x, ty: y, wait: Math.random() * 4, f: 1, phase: 0, run: 0 }); return; }
+    const r = Math.random(); W0.animals.push({ x, y, kind: r < 0.45 ? 'deer' : r < 0.7 ? 'boar' : r < 0.93 ? 'rabbit' : 'bear', tx: x, ty: y, wait: Math.random() * 4, f: 1, phase: 0, run: 0 }); return; }
 }
 
+// ── camps: who is there (random), their watch, their weak spot ──
+function rollCamp(c) {
+  c.kind = c.prize ? 'bandits' : pick(['bandits', 'bandits', 'deserters', 'deserters', 'traders', 'hunters', 'hunters', 'refugees', 'hermit', 'rivals']);
+  c.weak = pick(Object.keys(WEAK)); c.pass = Math.random() < 0.3; c.met = 0; c.known = 0; c.wary = 0; c.mood = '';
+}
+function campGroup(c) {
+  const t = c.tier || 1, k = c.kind || 'bandits', L = n => Math.max(1, n);
+  let g = k === 'bandits' ? CAMP[t].map(([cc, lv]) => ({ c: cc, lv }))
+    : k === 'deserters' ? [{ c: 'fighter', lv: t + 1 }, { c: 'fighter', lv: t }, { c: 'fighter', lv: t }, { c: 'archer', lv: t }]
+    : k === 'traders' ? [{ c: 'fighter', lv: t }, { c: 'fighter', lv: L(t - 1) }]
+    : k === 'hunters' ? [{ c: 'archer', lv: t + 1 }, { c: 'archer', lv: t }, { c: 'fighter', lv: t }]
+    : k === 'refugees' ? [{ c: 'fighter', lv: L(t - 1) }, { c: 'fighter', lv: L(t - 2) }]
+    : k === 'hermit' ? [{ c: 'mage', lv: t + 2 }]
+    : [{ c: 'fighter', lv: t + 1 }, { c: 'archer', lv: t + 1 }, { c: 'mage', lv: t }];
+  if (c.prize) { g = g.map(q => ({ ...q, lv: q.lv + 1 })); g.push({ c: 'fighter', lv: t + 1 }); }
+  return g;
+}
+const sharpEyes = c => campGroup(c).some(q => q.c === 'archer' && q.lv >= 3);   // Craig: a highish-level archer can spot you sneaking
+const campWatch = c => 8 + (c.tier || 1) + (sharpEyes(c) ? 4 : 0);
+const campName = c => c.known || c.met ? CAMP_KINDS[c.kind].n : 'A CAMP';
+
+// ── night: creatures roam (they fade at dawn) ──
+function nightGroup(x, y) {
+  const tier = tierAt(x, y), forest = J.trees.filter(t => Math.hypot(t.x - x, t.y - y) < 5).length >= 4, ruin = J.objs.some(o => o.t === 'crystal' && Math.hypot(o.x - x, o.y - y) < 12);
+  let opts = NIGHT_GROUPS[tier];
+  if (forest && Math.random() < 0.35) opts = tier < 3 ? [['spider', 'spider']] : [['werewolf'], ['spider', 'spider', 'spider']];
+  else if (ruin && Math.random() < 0.6) opts = tier < 3 ? [['ghost', 'zombie']] : [['ghost', 'ghost', 'skeleton']];
+  return pick(opts).slice();
+}
+function spawnMob(nx, ny, d0, d1) {
+  for (let k = 0; k < 80; k++) { const a = Math.random() * 6.283, d = d0 + Math.random() * (d1 - d0), x = nx + Math.cos(a) * d, y = ny + Math.sin(a) * d;
+    if (!okAt(J, x, y) || nearSafe(J, x, y, 10)) continue;
+    J.mobs.push({ x, y, tx: x, ty: y, g: nightGroup(x, y), tier: tierAt(x, y), alert: 0, f: 1, wait: Math.random() * 3, phase: Math.random() * 6, run: 0 }); return true; }
+  return false;
+}
+function addWisp() { for (let k = 0; k < 40; k++) { const a = Math.random() * 6.283, d = 14 + Math.random() * 30, x = J.x + Math.cos(a) * d, y = J.y + Math.sin(a) * d; if (okAt(J, x, y)) { (J.wisps = J.wisps || []).push({ x, y, tx: x, ty: y, ph: Math.random() * 6 }); return; } } }
+function walker(p, tx, ty, sp, dt, chase) {   // move a group toward (tx, ty), stepping round lakes and cliffs
+  const ex = tx - p.x, ey = ty - p.y, el = Math.hypot(ex, ey); p.run = 0;
+  if ((el > 0.5 && p.wait < 0) || chase) { let ux = ex / (el || 1), uy = ey / (el || 1);
+    if (!walkable(p.x + ux * 1.2, p.y + uy * 1.2)) { const a = Math.atan2(uy, ux); for (const off of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (walkable(p.x + Math.cos(a + off) * 1.2, p.y + Math.sin(a + off) * 1.2)) { ux = Math.cos(a + off); uy = Math.sin(a + off); break; } }
+    const nx = p.x + ux * sp * dt, ny = p.y + uy * sp * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = sp; } else { p.tx = p.x; p.ty = p.y; }
+    if (Math.abs(ux) > 0.2) p.f = Math.sign(ux); }
+  p.phase += p.run * dt * 2.4;
+}
+function updNight(dt) {   // returns true if a fight started
+  const night = isNight(); J.mobs = J.mobs || [];
+  if (night && !J.wasNight) { J.wasNight = true; J.mobs = []; for (let i = 0; i < 15; i++) spawnMob(J.x, J.y, 14, 80); J.wisps = []; for (let i = 0; i < 5; i++) addWisp();
+    say('🌙 Night falls. Creatures roam the dark — and drop rare ingredients.', true); }
+  if (!night && J.wasNight) { J.wasNight = false; J.mobs = []; J.wisps = []; say('☀ Dawn. The creatures fade with the light.'); }
+  if (!night) return false;
+  J.mobT = (J.mobT ?? 14) - dt; if (J.mobT <= 0) { J.mobT = 14; if (J.mobs.filter(m => Math.hypot(m.x - J.x, m.y - J.y) < 45).length < 5) spawnMob(J.x, J.y, 22, 40); }
+  const hidden = !!treeAt(J.x, J.y), safe = nearSafe(J, J.x, J.y, 7) || now < (J.safeT || 0);
+  for (const m of J.mobs) { const C = CREATURE[m.g[0]], dx = J.x - m.x, dy = J.y - m.y, d = Math.hypot(dx, dy), sight = (hidden ? 3.5 : 7) + (m.g[0] === 'bat' ? 2.5 : 0);
+    if (!m.alert && d < sight && !safe) { m.alert = 1; say('👁 Something in the dark has seen you!', true); }
+    if (m.alert && (d > 18 || safe)) m.alert = 0;
+    let tx = m.tx, ty = m.ty, sp = C.sp * 0.4;
+    if (m.alert) { tx = J.x; ty = J.y; sp = C.sp; }
+    else { m.wait -= dt; if (m.wait < 0 && Math.hypot(m.tx - m.x, m.ty - m.y) < 1) { for (let k = 0; k < 12; k++) { const nx = m.x + (Math.random() - 0.5) * 26, ny = m.y + (Math.random() - 0.5) * 26; if (okAt(J, nx, ny) && !nearSafe(J, nx, ny, 9)) { m.tx = nx; m.ty = ny; break; } } m.wait = 1 + Math.random() * 4; } }
+    walker(m, tx, ty, sp, dt, m.alert);
+    if (d < 1.4 && !safe) { J.mobs = J.mobs.filter(q => q !== m); startFight({ kind: 'night', tier: m.tier, mob: m, group: mobFoes(m), unaware: !m.alert }); return true; } }
+  for (const w of J.wisps || []) { w.ph += dt; const d = Math.hypot(w.x - J.x, w.y - J.y);   // will-o'-wisps: look like a camp light far off; drift away and lead you toward danger
+    if (d < 7) { const m = J.mobs.slice().sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0]; if (m) { w.tx = m.x; w.ty = m.y; } }
+    const ex = w.tx - w.x, ey = w.ty - w.y, el = Math.hypot(ex, ey); if (el > 0.3) { const sp = d < 7 ? 3.4 : 0.6; w.x += ex / el * sp * dt; w.y += ey / el * sp * dt; } else if (Math.random() < dt * 0.3) { w.tx = w.x + (Math.random() - 0.5) * 10; w.ty = w.y + (Math.random() - 0.5) * 10; }
+    if (d < 1.1) { J.wisps = J.wisps.filter(q => q !== w); if (Math.random() < 0.45) { J.mats.wisp = (J.mats.wisp || 0) + 1; say('✨ You caught a WISP LIGHT!'); } else { J.hp = Math.max(0.05, J.hp - 0.06); say('⚡ The wisp shocks you and vanishes.', true); } save(); } }
+  return false;
+}
+const mobFoes = m => m.g.map(c => ({ c, lv: m.tier + (c === 'vampire' || c === 'necro' ? 2 : c === 'werewolf' ? 1 : 0) }));
+
 // ── save / load (one journey per class) ──
-const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight']);
+const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight', 'mini', 'hunt', 'wisps', 'mobs', 'wasNight', 'atCamp']);
 function save() { try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
-function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; return j; } } catch (e) {} return null; }
+function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs) { const n = newWorld(j.cls); for (const k of ['lv', 'xp', 'party', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep']) if (j[k] !== undefined) n[k] = j[k]; n.mats = { ...n.mats, ...j.mats }; upgrade(n); n.msg = 'The world got bigger! Your hero kept their level and bag.'; n.msgT = 0; return n; }
+  if (j && j.v === 2 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; upgrade(j); return j; } } catch (e) {} return null; }
+function upgrade(j) {   // older saves: add the night / food / camp things
+  j.clock = j.clock ?? 15; j.hunger = j.hunger ?? 0; j.rep = j.rep ?? 0; j.mobs = []; j.mats.food = j.mats.food ?? 3;
+  for (const k of DROPS) j.mats[k] = j.mats[k] || 0;
+  const J0 = J; J = j; for (const o of j.objs) if (o.t === 'camp' && !o.kind) { if (o.done) o.kind = 'bandits'; else rollCamp(o); } J = J0;
+}
 function say(m, bad) { J.msg = m; J.msgT = now; J.msgBad = !!bad; }
 
 // ── fog ──
-function reveal() { const R = 13, c0 = Math.floor((J.x - R) / FOG), c1 = Math.floor((J.x + R) / FOG), r0 = Math.floor((J.y - R) / FOG), r1 = Math.floor((J.y + R) / FOG);
+function reveal() { const R = darkAt(J.clock) > 0.5 ? 5.5 : 17, c0 = Math.floor((J.x - R) / FOG), c1 = Math.floor((J.x + R) / FOG), r0 = Math.floor((J.y - R) / FOG), r1 = Math.floor((J.y + R) / FOG);
   for (let r = Math.max(0, r0); r <= Math.min(FH - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(FW - 1, c1); c++)
     if (!J.fog[r * FW + c] && Math.hypot((c + 0.5) * FOG - J.x, (r + 0.5) * FOG - J.y) < R) { J.fog[r * FW + c] = 1; J.fogDirty = true; } }
 const seen = (x, y) => { const c = Math.floor(x / FOG), r = Math.floor(y / FOG); return c >= 0 && r >= 0 && c < FW && r < FH && J.fog[r * FW + c] === 1; };
@@ -220,36 +372,41 @@ const touches = new Map(), keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space' || e.code === 'KeyE') doAction(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const actBtn = () => { const r = Math.min(W, H) * 0.1; return { x: W - r - 26, y: H - r - 26, r }; };
-cv.addEventListener('pointerdown', e => { if (!J || overlayOpen()) return; const A = actBtn();
+cv.addEventListener('pointerdown', e => { if (!J || overlayOpen()) return; if (J.hunt) return huntDown(e.clientX, e.clientY); if (J.mini) return miniTap(e.clientX, e.clientY); const A = actBtn();
   if (Math.hypot(e.clientX - A.x, e.clientY - A.y) < A.r + 12) { doAction(); return; }
   if (e.clientX < W * 0.62) touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }); });
-cv.addEventListener('pointermove', e => { const T = touches.get(e.pointerId); if (T) { T.x = e.clientX; T.y = e.clientY; } });
-const endT = e => touches.delete(e.pointerId); cv.addEventListener('pointerup', endT); cv.addEventListener('pointercancel', endT);
-const overlayOpen = () => !$('menu').hidden || !$('start').hidden || !$('help').hidden || !$('fight').hidden;
+cv.addEventListener('pointermove', e => { if (J && J.hunt) huntMove(e.clientX, e.clientY); const T = touches.get(e.pointerId); if (T) { T.x = e.clientX; T.y = e.clientY; } });
+const endT = e => { touches.delete(e.pointerId); if (J && J.hunt) huntUp(); }; cv.addEventListener('pointerup', endT); cv.addEventListener('pointercancel', endT);
+const overlayOpen = () => !$('menu').hidden || !$('start').hidden || !$('help').hidden || !$('fight').hidden || !!document.querySelector('.dice');
 
 // ── what the action button does here ──
 function context() {
   if (!J || J.inFight) return null; const D = o => Math.hypot(o.x - J.x, o.y - J.y);
   for (const o of J.objs) { if (o.gone || o.done) continue; const d = D(o);
-    if ((o.t === 'camp' || o.t === 'boss') && d < (o.t === 'boss' ? 7 : 4.5)) return { k: 'attack', o, txt: o.t === 'boss' ? '☠ ATTACK THE FORT' : '⚔ ATTACK CAMP', ic: '⚔' };
+    if (o.t === 'boss' && d < 7) return { k: 'attack', o, txt: '☠ ATTACK THE FORT', ic: '⚔' };
+    if (o.t === 'camp' && d < 5.5) return { k: 'camp', o, txt: o.friend ? '⛺ VISIT THE ' + CAMP_KINDS[o.kind].n : '⛺ ' + campName(o) + ' — HOW DO YOU GO IN?', ic: '⛺' };
+    if (o.t === 'chest' && o.lock && d < 1.8) return { k: 'lock', o, txt: (o.jam > J.t ? '🔒 LOCK JAMMED — wait, or smash it' : '🔒 LOCKED CHEST'), ic: '🔒' };
     if (o.t === 'village' && d < 3) return { k: 'village', o, txt: '🛖 ' + o.name.toUpperCase(), ic: '🛏' };
     if (o.t === 'site' && d < 2.6) return { k: 'site', o, txt: '⛺ CAMP SITE', ic: '🔨' };
     if (o.t === 'mine' && d < 2.4) return { k: 'mine', o, txt: o.stock > 0 ? '⛏ MINE IRON' : 'MINE EMPTY (refills slowly)', ic: '⛏', empty: o.stock <= 0 };
     if (o.t === 'crystal' && d < 2.2) return { k: 'crystal', o, txt: o.stock > 0 ? '💎 GATHER MANA' : 'CRYSTALS USED UP (they regrow)', ic: '💎', empty: o.stock <= 0 };
     if (o.t === 'herbs' && d < 1.8) return { k: 'herbs', o, txt: o.stock > 0 ? '🌿 PICK HERBS' : 'NO HERBS LEFT (they regrow)', ic: '🌿', empty: o.stock <= 0 }; }
-  for (const a of J.animals) if (Math.hypot(a.x - J.x, a.y - J.y) < 2.2) return { k: 'hunt', o: a, txt: '🏹 HUNT ' + a.kind.toUpperCase(), ic: '🦌' };
   const t = treeAt(J.x, J.y) || J.trees.find(t => Math.hypot(t.x - J.x, t.y - J.y) < t.r + 1.2);
   if (t) { const fo = J.forests[t.f]; return { k: 'wood', o: fo, txt: fo.stock > 0 ? '🪓 CHOP WOOD' : 'CHOPPED OUT (it regrows)', ic: '🪓', empty: fo.stock <= 0 }; }
+  for (const a of J.animals) if (Math.hypot(a.x - J.x, a.y - J.y) < 6.5 && seen(a.x, a.y)) return canHunt() ? { k: 'hunt', o: a, txt: '🏹 HUNT THE ' + a.kind.toUpperCase(), ic: '🦌' } : { k: 'hunt', o: a, txt: 'Only an archer (or a fighter with a hunting bow) can hunt', ic: '🦌', empty: true };
   return null;
 }
 const GATHER_T = { wood: 1.1, mine: 1.4, crystal: 1.3, herbs: 0.9, hunt: 0.8 };
 function doAction() {
   if (!J || overlayOpen() || J.gather) return; const c = context(); if (!c) return;
-  if (c.k === 'attack') return startFight(c.o.t === 'boss' ? { kind: 'boss', tier: 6, ref: c.o } : { kind: 'camp', tier: c.o.tier, prize: c.o.prize, ref: c.o });
+  if (c.k === 'attack') return startFight({ kind: 'boss', tier: 6, ref: c.o });
+  if (c.k === 'camp') return openCamp(c.o);
+  if (c.k === 'lock') { if (c.o.jam > J.t) { openLock(c.o); return; } return openLock(c.o); }
   if (c.k === 'village') return openVillage(c.o);
   if (c.k === 'site') return openSite(c.o);
   if (c.empty) { say(c.txt, true); return; }
-  J.gather = { k: c.k, o: c.o, t: 0, T: GATHER_T[c.k], x: J.x, y: J.y };
+  if (c.k === 'hunt') return startHunt(c.o);
+  askGather(c);
 }
 function finishGather(g) {
   const got = {}, add = (k, n) => { if (n > 0) { J.mats[k] = (J.mats[k] || 0) + n; got[k] = (got[k] || 0) + n; } };
@@ -263,13 +420,17 @@ function finishGather(g) {
 
 // ── the update ──
 function update(dt) {
-  J.t += dt;
+  if (J.hunt) { huntStep(dt); return; }
+  J.t += dt; J.clock = (J.clock || 0) + dt;
+  J.hunger = (J.hunger || 0) + dt / 300; if (J.hunger >= 2 && J.hp > 0.5) J.hp = 0.5;   // Craig: starving = slow AND half health
+  if (J.hunger >= 1 && !J.hungerSaid) { J.hungerSaid = 1; say('🍖 You are HUNGRY — slower. Eat (tap 🍖 at the top).', true); } if (J.hunger < 1) J.hungerSaid = 0;
+  if (J.mini) { miniStep(dt); if (J.miniRisk) return; }
   let wx = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0), wy = ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
   for (const T of touches.values()) { wx = clamp((T.x - T.x0) / 55, -1, 1); wy = clamp((T.y - T.y0) / 55, -1, 1); }
   if (J.autoWalk) [wx, wy] = J.autoWalk;
   let m = Math.hypot(wx, wy); if (m < 0.15) { wx = wy = 0; m = 0; } else if (m > 1) { wx /= m; wy /= m; m = 1; }
   if (J.gather) { if (m) { J.gather = null; say('Stopped.'); } else { J.gather.t += dt; if (J.gather.t >= J.gather.T) { const g = J.gather; J.gather = null; finishGather(g); } } }
-  const sp = 5.2 * (J.hp < 0.3 ? 0.6 : 1) * (treeAt(J.x, J.y) ? 0.7 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
+  const sp = 6.6 * (J.hp < 0.3 ? 0.6 : 1) * (treeAt(J.x, J.y) ? 0.7 : 1) * hungerSlow() * (J.mini || J.hunt ? 0 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
   if (walkable(J.x + dx, J.y + dy)) { J.x += dx; J.y += dy; } else if (walkable(J.x + dx, J.y)) J.x += dx; else if (walkable(J.x, J.y + dy)) J.y += dy;
   if (m) J.dir = Math.atan2(wy, wx); J.run = m * sp; J.phase = (J.phase || 0) + m * sp * dt * 2.4; if (Math.abs(wx) > 0.15) J.face = Math.sign(wx);
   (J.trail = J.trail || []).unshift({ x: J.x, y: J.y }); if (J.trail.length > 60) J.trail.pop();
@@ -279,12 +440,15 @@ function update(dt) {
   J.animT = (J.animT ?? 40) - dt; if (J.animT <= 0) { J.animT = 40; if (J.animals.length < 9) addAnimal(J); }
   // walk-over things: loot boxes, stone circles, wandering friends; arriving at a village / camp site opens it once
   for (const o of J.objs) { if (o.gone) continue; const d = Math.hypot(o.x - J.x, o.y - J.y);
-    if (o.t === 'chest' && d < 1.3) { o.gone = true; openChest(o); }
+    if (o.t === 'chest' && !o.lock && d < 1.3) { o.gone = true; openChest(o); }
+    if (o.t === 'camp' && !o.done && d < 2.6 && J.atCamp !== o && !J.autoWalk) { J.atCamp = o; if (isNight() && !o.friend) { say('You walked into a camp in the dark — they wake up swinging!', true); o.met = 1; startFight(campFight(o, {})); return; } openCamp(o); }
+    if (o.t === 'camp' && d > 6 && J.atCamp === o) J.atCamp = null;
     if (o.t === 'circle' && d < 2.2 && J.t - o.last > 90) { o.last = J.t; J.mats.mana++; say('The stone circle hums: +1 💎 mana'); save(); }
     if (o.t === 'friend' && d < 1.8) { o.gone = true; if (J.party.length < 2) { J.party.push({ cls: o.cls, hp: 1 }); say('A wandering ' + o.cls + ' joins you! (watch out for friendly fire)'); } else { J.mats.herb += 2; say('A traveller gives you 🌿 ×2'); } save(); }
     if ((o.t === 'village' || o.t === 'site') && d < 2.2 && J.atStop !== o) { J.atStop = o; if (!J.autoWalk) (o.t === 'village' ? openVillage : openSite)(o); }
     if ((o.t === 'village' || o.t === 'site') && d > 4 && J.atStop === o) J.atStop = null; }
   updAnimals(dt);
+  if (updNight(dt)) return;
   if (updPatrols(dt)) return;
 }
 function updAnimals(dt) {   // deer and boar wander; they run off if you come close (creep up through the trees)
@@ -304,8 +468,9 @@ const CAMP = { 1: [['fighter', 1], ['fighter', 1], ['archer', 1]], 2: [['fighter
   4: [['fighter', 4], ['fighter', 4], ['archer', 4], ['mage', 3]], 5: [['fighter', 5], ['fighter', 5], ['archer', 5], ['archer', 4], ['mage', 5]],
   6: [['boss', 8], ['fighter', 6], ['fighter', 6], ['archer', 6], ['mage', 6]] };
 function updPatrols(dt) {   // returns true if a fight started
+  const night = isNight();
   const hidden = !!treeAt(J.x, J.y), safe = nearSafe(J, J.x, J.y, 7) || now < (J.safeT || 0);
-  for (const p of J.patrols) {
+  for (const p of J.patrols) { if (night) break;
     const dx = J.x - p.x, dy = J.y - p.y, d = Math.hypot(dx, dy), sight = dx * p.f < -0.3 ? 1.0 : hidden ? 3.5 : 7.5;   // they only see what's in front: creep up from behind
     if (!p.alert && d < sight && !safe) { p.alert = 1; if (d > 2.2) say('⚠ A patrol has seen you! Run — or fight.', true); }
     if (p.alert && (d > 16 || safe)) { p.alert = 0; if (safe && d < 16) say("They won't follow you here."); }
@@ -321,35 +486,53 @@ function updPatrols(dt) {   // returns true if a fight started
     p.phase += p.run * dt * 2.4;
     if (d < 1.5 && !safe) { J.patrols = J.patrols.filter(q => q !== p); startFight({ kind: 'patrol', tier: p.tier, ref: p, unaware: !p.alert }); return true; }
   }
-  J.patrolT = (J.patrolT ?? 45) - dt; if (J.patrolT <= 0) { J.patrolT = 45; if (J.patrols.length < 7) addPatrols(J, 1, J.x, J.y); }
+  J.patrolT = (J.patrolT ?? 45) - dt; if (J.patrolT <= 0) { J.patrolT = 45; if (J.patrols.length < 12) addPatrols(J, 1, J.x, J.y); }
   // random ambush on the road (Craig: random encounters) — more likely in the woods, never near a village or camp site
-  if (J.ambushIn > 0) { J.ambushIn -= dt; if (J.ambushIn <= 0) { startFight({ kind: 'ambush', tier: tierAt(J.x, J.y) }); return true; } return false; }
+  if (J.ambushIn > 0) { J.ambushIn -= dt; if (J.ambushIn <= 0) { const g = night ? nightGroup(J.x, J.y) : null; startFight(night ? { kind: 'night', tier: tierAt(J.x, J.y), group: mobFoes({ g, tier: tierAt(J.x, J.y) }) } : { kind: 'ambush', tier: tierAt(J.x, J.y) }); return true; } return false; }
   const moving = J.run > 0.5; J.ambT = (J.ambT ?? 50 + Math.random() * 40) - dt * (moving ? (hidden ? 2 : 1) : 0.1);
-  if (J.ambT <= 0 && !safe && !J.noAmbush) { J.ambT = 55 + Math.random() * 50; J.ambushIn = 0.9; say('‼ AMBUSH!', true); }
+  if (J.ambT <= 0 && !safe && !J.noAmbush) { J.ambT = 55 + Math.random() * 50; J.ambushIn = 0.9; say(night ? '‼ CREATURES LEAP FROM THE DARK!' : '‼ AMBUSH!', true); }
   return false;
 }
-function openChest(o) {
-  const u = progAt(o.x, o.y), n = 2 + Math.floor(Math.random() * 3), got = {};
+function openChest(o, bonus = 0) {
+  const u = progAt(o.x, o.y), n = 2 + Math.floor(Math.random() * 3) + bonus, got = {};
   const pool = u < 0.3 ? ['wood', 'iron', 'iron', 'feather', 'herb', 'leather', 'stone'] : u < 0.6 ? ['wood', 'iron', 'iron', 'iron', 'feather', 'herb', 'leather', 'stone', 'mana'] : ['iron', 'iron', 'iron', 'mana', 'mana', 'leather', 'feather', 'herb', 'stone'];
   for (let i = 0; i < n; i++) { const k = pick(pool); got[k] = (got[k] || 0) + 1; }
   if (Math.random() < 0.06 + u * 0.08) { const r = pick(RARE); got[r] = (got[r] || 0) + 1; }
   if (Math.random() < 0.25) { J.potions++; got.potion = 1; }
-  for (const [k, v] of Object.entries(got)) if (k !== 'potion') J.mats[k] += v;
+  if (Math.random() < 0.3) got.food = 1 + (Math.random() < 0.3 ? 1 : 0);
+  for (const [k, v] of Object.entries(got)) if (k !== 'potion') J.mats[k] = (J.mats[k] || 0) + v;
   say('📦 Loot box: ' + Object.entries(got).map(([k, v]) => (k === 'potion' ? '🧪 potion' : MATS[k] + ' ' + MAT_NAME[k]) + (v > 1 ? ' ×' + v : '')).join('   ')); save();
 }
 
 // ── villages (sleep) and camp sites (forge / learn / brew) ──
-const has = need => Object.entries(need).every(([k, v]) => (J.mats[k] || 0) >= v);
-const pay = need => { for (const [k, v] of Object.entries(need)) J.mats[k] -= v; };
+const has = need => Object.entries(need).every(([k, v]) => (J.mats[k] || 0) + (k === 'book' ? J.mats.tome || 0 : 0) >= v);   // a dark spell book (night) works as a spell book
+const pay = need => { for (const [k, v] of Object.entries(need)) { if (k === 'book' && J.mats.book < v) { J.mats.tome -= v - J.mats.book; J.mats.book = 0; } else J.mats[k] -= v; } };
+const hungerLv = () => (J.hunger || 0) >= 2 ? 2 : (J.hunger || 0) >= 1 ? 1 : 0;
+const hungerSlow = () => [1, 0.75, 0.6][hungerLv()];
+const canHunt = () => J.cls === 'archer' || (J.cls === 'fighter' && J.bow);
+function eat() { if (!J || overlayOpen()) return; const n = 1 + J.party.length;
+  if ((J.mats.food || 0) < n) { say('Not enough food: a meal for ' + (n > 1 ? 'your party' : 'you') + ' takes 🍖×' + n + '. Buy it in villages and friendly camps — or hunt.', true); return; }
+  J.mats.food -= n; J.hunger = 0; J.hp = Math.min(1, J.hp + 0.1); say('🍖 You eat. Full again.' + (n > 1 ? ' (🍖×' + n + ' for the party)' : '')); save(); }
 function card(html) { $('menuCard').innerHTML = html; $('menu').hidden = false; touches.clear(); J.gather = null; }
 const closeMenu = () => { $('menu').hidden = true; };
-const matsLine = () => '<div style="margin:4px 0 8px;font-size:15px">' + Object.keys(MATS).filter(k => !RARE.includes(k) || J.mats[k]).map(k => MATS[k] + ' ' + J.mats[k]).join(' &nbsp; ') + '</div>';
+const matsLine = () => '<div style="margin:4px 0 8px;font-size:15px">' + Object.keys(MATS).filter(k => !(RARE.includes(k) || DROPS.includes(k)) || J.mats[k]).map(k => MATS[k] + ' ' + (J.mats[k] || 0)).join(' &nbsp; ') + '</div>';
 const statusLine = () => `<div style="color:var(--dim)">Level ${J.lv} ${J.cls} · health ${Math.round(J.hp * 100)}% · 🧪 ${J.potions}${J.party.length ? ' · friends: ' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(', ') : ''}</div>`;
 function openVillage(o) {
   card(`<h3>🛖 ${o.name}</h3>${statusLine()}${matsLine()}
     <p>A safe place. Sleep here to heal everyone — and if you lose a fight, this is where you'll wake up.</p>
-    <button class="big" id="vSleep">🛏 Sleep (heal + save)</button>${J.potions && J.hp < 1 ? '<button class="big alt" id="vPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big alt" id="vX">Back to the map 🗺</button>`);
-  $('vSleep').onclick = () => { J.hp = 1; J.party.forEach(p => p.hp = 1); J.home = { x: o.x + 1.5, y: o.y + 1.5, name: o.name }; save(); say('You sleep at ' + o.name + '. Everyone is healed. Game saved.'); closeMenu(); };
+    ${J.rep <= -4 ? `<p style="color:#ff6b5a"><b>The guards stop you at the gate:</b> "We know your name, BANDIT." Pay a fine to clear it.</p><button class="big" id="vFine" ${(J.mats.iron || 0) >= 3 ? '' : 'disabled'}>Pay the fine: 🔩×3</button>` : `
+    <button class="big" id="vSleep">🛏 Sleep till morning (heal + save)</button>${!isNight() ? '<button class="big alt" id="vDusk">🌙 Rest till nightfall (heal) — the creatures come out</button>' : ''}
+    <h4>🍖 Buy food <small>(have ${J.mats.food || 0} · ${['fed', 'HUNGRY', 'STARVING'][hungerLv()]})</small></h4>
+    <div class="row"><span>🍖 food ×1 <small>for 🔩×1</small></span><button id="vF1" ${(J.mats.iron || 0) >= 1 ? '' : 'disabled'}>Buy</button></div>
+    <div class="row"><span>🍖 food ×1 <small>for 🪵×2</small></span><button id="vF2" ${(J.mats.wood || 0) >= 2 ? '' : 'disabled'}>Buy</button></div>
+    <div class="row"><span>🍖 food ×1 <small>for 🌿×2</small></span><button id="vF3" ${(J.mats.herb || 0) >= 2 ? '' : 'disabled'}>Buy</button></div>`}
+    ${J.potions && J.hp < 1 ? '<button class="big alt" id="vPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big alt" id="vX">Back to the map 🗺</button>`);
+  const rest = till => { J.hp = J.hunger >= 2 ? 0.5 : 1; J.party.forEach(p => p.hp = 1); J.home = { x: o.x + 1.5, y: o.y + 1.5, name: o.name };
+    const c = ((J.clock % CYCLE) + CYCLE) % CYCLE, base = J.clock - c; J.clock = till === 'dusk' ? base + DAY_LEN : base + CYCLE + 3; J.hunger += 0.5; save(); closeMenu(); };
+  if ($('vSleep')) $('vSleep').onclick = () => { rest('morning'); say('You sleep at ' + o.name + ' until morning. Everyone is healed. Game saved.'); };
+  if ($('vDusk')) $('vDusk').onclick = () => { rest('dusk'); say('You rest until the sun goes down…'); };
+  if ($('vFine')) $('vFine').onclick = () => { J.mats.iron -= 3; J.rep = -1; save(); say('Fine paid. Your name is cleared (mostly).'); openVillage(o); };
+  for (const [id, k, n] of [['vF1', 'iron', 1], ['vF2', 'wood', 2], ['vF3', 'herb', 2]]) if ($(id)) $(id).onclick = () => { J.mats[k] -= n; J.mats.food = (J.mats.food || 0) + 1; save(); openVillage(o); };
   if ($('vPot')) $('vPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openVillage(o); };
   $('vX').onclick = closeMenu;
 }
@@ -358,35 +541,37 @@ function openSite(o, tab) {
   const row = (name, sub, need, ok, id, lockTxt) => `<div class="row"><span>${name}<br><small>${lockTxt || sub + ' · ' + costTxt(need)}</small></span><button data-id="${id}" ${ok ? '' : 'disabled'}>${lockTxt ? '🔒' : 'Make'}</button></div>`;
   if (J.cls === 'archer') {
     rows += '<h4>Forge arrows (5 a time)</h4>';
-    for (const [k, [ic, n, lv]] of Object.entries(ARROW_INFO).sort((a, b) => a[1][2] - b[1][2])) { if (lv > L + 2) continue; const need = arrowCost(k);
+    for (const [k, [ic, n, lv]] of Object.entries(ARROW_INFO).sort((a, b) => a[1][2] - b[1][2])) { if (lv > L + 2) continue; const need = aCost(k);
       rows += row(ic + ' ' + n + (J.arrows[k] ? ' <small>(have ' + J.arrows[k] + ')</small>' : ''), 'level ' + lv, need, lv <= L && has(need), 'a:' + k, lv > L ? '🔒 unlocks at level ' + lv : ''); } }
   if (J.cls === 'fighter') { J.wpns = J.wpns || ['sword']; rows += '<h4>⚔️ Weapon to carry</h4>';
-    for (const [k, [n, lv, need, what]] of Object.entries(WEAPON_TYPES)) { const own = J.wpns.includes(k), carry = (J.wp || 'sword') === k;
+    for (const [k, [n, lv, need0, what]] of Object.entries(WEAPON_TYPES)) { const need = withNight(need0, NIGHT_NEED.w[k]); const own = J.wpns.includes(k), carry = (J.wp || 'sword') === k;
       rows += `<div class="row"><span>${n}${carry ? ' <small>(carrying)</small>' : ''}<br><small>${lv > L ? '🔒 unlocks at level ' + lv : what + (own ? '' : ' · ' + costTxt(need))}</small></span><button data-id="w:${k}" ${carry || lv > L || (!own && !has(need)) ? 'disabled' : ''}>${lv > L ? '🔒' : own ? 'Carry' : 'Make'}</button></div>`; } }
+  if (J.cls === 'fighter') { const need = { wood: 3, leather: 1, feather: 2 }; rows += '<h4>🏹 Hunting bow</h4><div class="row"><span>🏹 Hunting bow' + (J.bow ? ' <small>✓ have it</small>' : '') + '<br><small>' + (L < 3 ? '🔒 unlocks at level 3' : 'lets a fighter HUNT (shakier aim than an archer) · ' + costTxt(need)) + '</small></span><button data-id="bow" ' + (J.bow || L < 3 || !has(need) ? 'disabled' : '') + '>' + (L < 3 ? '🔒' : 'Make') + '</button></div>'; }
   if (J.cls === 'fighter') for (const slot of ['sword', 'shield', 'armour']) {
     rows += '<h4>' + { sword: '⚒ Blade metal (more damage, any weapon)', shield: '🛡 Shields', armour: '🦺 Armour' }[slot] + '</h4>';
     const curV = J.gear[slot] ? GEAR[slot].find(g => g.id === J.gear[slot]).v : 0;
     for (const g of GEAR[slot]) { const own = J.gear[slot] === g.id, worse = g.v <= curV && !own;
-      rows += row(g.n + (own ? ' <small>(wearing)</small>' : ''), 'level ' + g.lv + ' · ' + GEAR_WORD[slot] + g.v, g.need, g.lv <= L && !own && !worse && has(g.need), 'g:' + slot + ':' + g.id, g.lv > L ? '🔒 unlocks at level ' + g.lv : own ? 'you have it' : worse ? 'you have better' : ''); } }
+      const gn = withNight(g.need, NIGHT_NEED.g[g.id]); rows += row(g.n + (own ? ' <small>(wearing)</small>' : ''), 'level ' + g.lv + ' · ' + GEAR_WORD[slot] + g.v, gn, g.lv <= L && !own && !worse && has(gn), 'g:' + slot + ':' + g.id, g.lv > L ? '🔒 unlocks at level ' + g.lv : own ? 'you have it' : worse ? 'you have better' : ''); } }
   if (J.cls === 'mage') { rows += '<h4>Learn spells</h4>';
-    for (const [k, [n, lv, shape]] of Object.entries(SPELL_INFO)) { const known = J.spells.includes(k), need = spellCost(k);
+    for (const [k, [n, lv, shape]] of Object.entries(SPELL_INFO)) { const known = J.spells.includes(k), need = sCost(k);
       rows += row(n + ' <small>(' + shape + ')</small>' + (known ? ' <small>✓ known</small>' : ''), 'level ' + lv, need, !known && lv <= L && has(need), 's:' + k, known ? 'you know this one' : lv > L ? '🔒 unlocks at level ' + lv : ''); }
     J.merges = J.merges || [];
     rows += '<h4>✨ Spell joining</h4>' + row('SPELL JOINING' + (J.join ? ' <small>✓ known</small>' : '') + '<br><small>gives you the + ADD button: draw the same spell twice = MEGA (it goes off 3 times)</small>', 'level ' + JOIN_LV, JOIN_COST, !J.join && L >= JOIN_LV && has(JOIN_COST), 'j', J.join ? 'you know this one' : L < JOIN_LV ? '🔒 unlocks at level ' + JOIN_LV : '');
     rows += '<h4>🔮 Make new spells (join two spells you know + a spell book)</h4>' + (J.join ? '' : '<small>Learn SPELL JOINING first.</small>');
-    if (J.join) for (const [k, n] of Object.entries(MERGE_LIST)) { const [a, b] = mergeParts(k), own = J.merges.includes(k), knowBoth = J.spells.includes(a) && J.spells.includes(b), lv = mergeLv(k), need = mergeCost(k);
+    if (J.join) for (const [k, n] of Object.entries(MERGE_LIST)) { const [a, b] = mergeParts(k), own = J.merges.includes(k), knowBoth = J.spells.includes(a) && J.spells.includes(b), lv = mergeLv(k), need = mCost(k);
       rows += row(n + ' <small>= ' + SPELL_INFO[a][0] + ' + ' + SPELL_INFO[b][0] + '</small>' + (own ? ' <small>✓ made</small>' : ''), 'level ' + lv, need, !own && knowBoth && lv <= L && has(need), 'm:' + k,
         own ? 'you have this one: draw ' + SPELL_INFO[a][2] + ', tap + ADD, draw ' + SPELL_INFO[b][2] : !knowBoth ? '🔒 learn ' + [a, b].filter(s => !J.spells.includes(s)).map(s => SPELL_INFO[s][0]).join(' and ') + ' first' : lv > L ? '🔒 unlocks at level ' + lv : ''); } }
   rows += '<h4>Brew</h4>' + row('🧪 Healing potion <small>(have ' + J.potions + ')</small>', 'heals 50% on the map', POTION, has(POTION), 'p');
   card(`<h3>⛺ Camp site</h3>${statusLine()}${matsLine()}${rows}${J.potions && J.hp < 1 ? '<button class="big alt" id="sPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big alt" id="sX">Back to the map 🗺</button>`);
   for (const b of $('menuCard').querySelectorAll('button[data-id]')) b.onclick = () => { const id = b.dataset.id.split(':');
-    if (id[0] === 'a') { pay(arrowCost(id[1])); J.arrows[id[1]] = (J.arrows[id[1]] || 0) + 5; say('Forged 5 ' + ARROW_INFO[id[1]][1] + ' arrows'); }
-    if (id[0] === 'g') { const g = GEAR[id[1]].find(q => q.id === id[2]); pay(g.need); J.gear[id[1]] = g.id; say('Forged: ' + g.n); }
+    if (id[0] === 'a') { pay(aCost(id[1])); J.arrows[id[1]] = (J.arrows[id[1]] || 0) + 5; say('Forged 5 ' + ARROW_INFO[id[1]][1] + ' arrows'); }
+    if (id[0] === 'g') { const g = GEAR[id[1]].find(q => q.id === id[2]); pay(withNight(g.need, NIGHT_NEED.g[g.id])); J.gear[id[1]] = g.id; say('Forged: ' + g.n); }
     if (id[0] === 'j') { pay(JOIN_COST); J.join = true; say('You learned SPELL JOINING — after drawing a spell, tap + ADD and draw again'); }
-    if (id[0] === 'm') { const k = id[1]; pay(mergeCost(k)); J.merges = J.merges || []; J.merges.push(k); say('You made a new spell: ' + MERGE_LIST[k] + '!'); }
-    if (id[0] === 's') { pay(spellCost(id[1])); J.spells.push(id[1]); say('You learned ' + SPELL_INFO[id[1]][0] + ' — draw ' + SPELL_INFO[id[1]][2]); }
-    if (id[0] === 'w') { const k = id[1]; J.wpns = J.wpns || ['sword']; if (!J.wpns.includes(k)) { pay(WEAPON_TYPES[k][2]); J.wpns.push(k); } J.wp = k; say('Carrying: ' + WEAPON_TYPES[k][0]); }
+    if (id[0] === 'm') { const k = id[1]; pay(mCost(k)); J.merges = J.merges || []; J.merges.push(k); say('You made a new spell: ' + MERGE_LIST[k] + '!'); }
+    if (id[0] === 's') { pay(sCost(id[1])); J.spells.push(id[1]); say('You learned ' + SPELL_INFO[id[1]][0] + ' — draw ' + SPELL_INFO[id[1]][2]); }
+    if (id[0] === 'w') { const k = id[1]; J.wpns = J.wpns || ['sword']; if (!J.wpns.includes(k)) { pay(withNight(WEAPON_TYPES[k][2], NIGHT_NEED.w[k])); J.wpns.push(k); } J.wp = k; say('Carrying: ' + WEAPON_TYPES[k][0]); }
     if (id[0] === 'p') { pay(POTION); J.potions++; }
+    if (id[0] === 'bow') { pay({ wood: 3, leather: 1, feather: 2 }); J.bow = true; say('You made a HUNTING BOW — now you can hunt.'); }
     save(); openSite(o); };
   if ($('sPot')) $('sPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openSite(o); };
   $('sX').onclick = closeMenu;
@@ -399,11 +584,16 @@ function openBag() {
   card(`<h3>🎒 ${J.cls.toUpperCase()} · level ${J.lv}</h3><div>EXP ${J.xp} / ${J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)}</div>${statusLine()}${matsLine()}
     <h4>${J.cls === 'archer' ? 'Arrows (plain arrows never run out)' : J.cls === 'mage' ? 'Spells you know' : 'Gear'}</h4><div>${kit}</div>
     <h4>Coming up</h4><div>${lvList.join('<br>') || 'You are at the top level.'}</div>
+    ${DROPS.some(k => J.mats[k]) ? '<h4>🌙 Night ingredients</h4><div style="font-size:15px">' + DROPS.filter(k => J.mats[k]).map(k => MATS[k] + ' ' + MAT_NAME[k] + ' ×' + J.mats[k]).join(' &nbsp; ') + '</div>' : ''}
+    <h4>Your name</h4><div>${repBar()}</div>
+    <h4>Food</h4><div>🍖 ${J.mats.food || 0} · ${['fed', 'HUNGRY — slower', 'STARVING — slower and half health'][hungerLv()]} · a meal takes 🍖×${1 + J.party.length}</div>
     <h4>Journey</h4><div>Fights won ${J.wins} · lost ${J.losses} · map ${Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100)}% explored</div>
     ${J.potions && J.hp < 1 ? '<button class="big alt" id="bPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big" id="bX">Back to the map 🗺</button>`);
   if ($('bPot')) $('bPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openBag(); };
   $('bX').onclick = closeMenu;
 }
+function repBar() { const r = clamp(J.rep, -10, 10), p = (r + 10) / 20 * 100;
+  return `<div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#ff6b5a">BANDIT</span><span style="color:#9dff8a">HERO</span></div><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#ff6b5a,#555 50%,#9dff8a);position:relative"><div style="position:absolute;left:calc(${p}% - 5px);top:-3px;width:10px;height:16px;background:#fff;border-radius:3px"></div></div><small>${r <= -4 ? 'Towns shut their gates on you. Good camps attack.' : r < 0 ? 'People are wary of you.' : r >= 4 ? 'People have heard good things about you.' : 'Nobody knows much about you yet.'}</small>`; }
 function unlocksAt(l) {
   const a = J.cls === 'archer' ? Object.entries(ARROW_INFO).filter(([, v]) => v[2] === l).map(([, v]) => v[0] + ' ' + v[1] + ' arrows')
     : J.cls === 'mage' ? Object.entries(SPELL_INFO).filter(([, v]) => v[1] === l).map(([, v]) => v[0])
@@ -411,8 +601,353 @@ function unlocksAt(l) {
   return (a.length ? a.join(', ') : 'more health and damage');
 }
 
+// ── CAMP ENCOUNTERS (Craig 2026-12-08): not automatically enemies. Choose how to go in; your choices mould what happens ──
+function campFight(o, mods = {}) {   // the fight that a camp turns into
+  let g = campGroup(o).slice();
+  if (mods.weak === 'leader' || mods.weak === 'few') { g.sort((a, b) => b.lv - a.lv); if (g.length > 1) g = mods.weak === 'leader' ? g.slice(1) : g.slice(0, -1); }
+  if (mods.duel) g = [campGroup(o).slice().sort((a, b) => b.lv - a.lv)[0]];
+  return { kind: 'camp', tier: o.tier, prize: mods.duel || o.kind === 'bandits' ? o.prize : null, ref: o, group: g, unaware: !!mods.unaware, foeSlow: mods.weak === 'drunk', duel: !!mods.duel, camp: o.kind, rush: !!mods.rush };
+}
+function openCamp(o) {
+  const K = CAMP_KINDS[o.kind], night = isNight(), info = o.known ? `<div style="background:#2c2450;border-radius:10px;padding:8px 10px;margin:6px 0">
+      <b style="color:${K.col}">${K.n}</b> — ${K.good === true ? 'good people' : K.good === false ? 'bad intentions' : 'could go either way'}<br>
+      <small>${campGroup(o).length} of them · strongest level ${Math.max(...campGroup(o).map(q => q.lv))}${sharpEyes(o) ? ' · a sharp-eyed archer' : ''}</small><br>
+      ⚑ Weak spot: ${WEAK[o.weak]}<br>
+      ☮ Way in without a fight: ${peaceTip(o)}</div>` : '';
+  if (o.friend) return friendCamp(o);
+  const met = o.met ? `<p>${o.mood === 'threat' ? 'They told you to pay up or leave.' : o.mood === 'wary' ? 'They keep a wary eye on you.' : ''}</p>` : '';
+  const strong = J.lv >= o.tier + 2 || (J.party.length >= 2 && J.lv >= o.tier + 1);
+  const offer = o.known && o.kind !== 'bandits' ? K.need : null, canOffer = offer && (J.mats[offer[0]] || 0) >= offer[1];
+  card(`<h3>⛺ ${campName(o)} ${'★'.repeat(o.tier)}</h3>
+    <p style="color:var(--dim)">${o.known || o.met ? K.say : 'Smoke from a campfire. Voices. You can\'t tell who they are from here.'}${night ? '<br>🌙 <b>It is night</b> — they are jumpy and more likely to fight.' : ''}</p>${info}${met}
+    <button class="big" id="cSneak" ${o.known ? 'disabled' : ''}>👀 Sneak around and scout ${o.known ? '(done)' : '<small>— dice roll</small>'}</button>
+    <button class="big" id="cGreet">👋 Walk in with a friendly greeting</button>
+    ${offer ? `<button class="big" id="cOffer" ${canOffer ? '' : 'disabled'}>🎁 Greet them and offer ${MATS[offer[0]]}×${offer[1]} (what they need)</button>` : ''}
+    ${o.known && o.pass ? '<button class="big" id="cPass">🗝 Use the password you overheard</button>' : ''}
+    <button class="big alt" id="cRush" style="background:#7a2020">⚔ Rush in attacking${o.known ? ' — hit their weak spot' : ''}</button>
+    ${strong && o.kind !== 'hermit' ? '<button class="big alt" id="cStrong">💪 Show your strength (weak camps may run)</button>' : ''}
+    <button class="big alt" id="cDuel">🤺 Challenge their leader to a duel</button>
+    <button class="big alt" id="cX">🚶 Walk on by</button>`);
+  $('cSneak').onclick = () => sneak(o); $('cGreet').onclick = () => greet(o, 0); $('cRush').onclick = () => rush(o); $('cDuel').onclick = () => { closeMenu(); startFight(campFight(o, { duel: true })); }; $('cX').onclick = closeMenu;
+  if ($('cOffer')) $('cOffer').onclick = () => { J.mats[offer[0]] -= offer[1]; greet(o, 4, true); };
+  if ($('cPass')) $('cPass').onclick = () => { o.met = 1; say('They hear the password and wave you in.'); befriend(o, 11); };
+  if ($('cStrong')) $('cStrong').onclick = () => showStrength(o);
+}
+function peaceTip(o) {
+  const K = CAMP_KINDS[o.kind], trust = K.trust === 'same' ? J.cls : K.trust, have = trust && (J.cls === trust || J.party.some(p => p.cls === trust));
+  return [o.pass ? 'you overheard their <b>password</b>' : '', o.kind !== 'bandits' ? 'they need <b>' + MATS[K.need[0]] + ' ' + MAT_NAME[K.need[0]] + ' ×' + K.need[1] + '</b> — bring it' : 'bandits respect strength — a duel with their leader',
+    trust ? 'they trust a <b>' + trust + '</b>' + (have ? ' (you have one: +2)' : '') : '', 'never walk in at night'].filter(Boolean).join(' · ');
+}
+async function sneak(o) {   // d20 + your sneak bonus vs their watch. A sharp-eyed archer can spot you — and then they attack.
+  closeMenu(); const night = isNight(), bon = [];
+  if (J.cls === 'archer') bon.push(['archer: light on his feet', 3]); if (J.cls === 'mage') bon.push(['mage: a hush spell', 1]); if (J.cls === 'fighter') bon.push(['fighter: clanking armour', J.gear.armour === 'ar3' || J.gear.armour === 'ar4' ? -3 : -1]);
+  if (night) bon.push(['night: dark to hide in', 2]); if (J.party.length) bon.push(['friends with you', -J.party.length]); if (o.wary) bon.push(['they are wary', -2]);
+  const need = campWatch(o), r = await rollD20({ title: '👀 SNEAK AROUND THE CAMP', need, bon, sub: sharpEyes(o) ? 'They have a sharp-eyed archer — if you fail, he spots you.' : 'No sharp eyes here — a fail just means you see less.' });
+  if (r.ok) { o.known = 1; say('You crept round unseen. Now you know who they are.'); save(); return openCamp(o); }
+  if (sharpEyes(o) || r.nat1) { say('‼ SPOTTED! Their archer saw you — they attack!', true); o.met = 1; o.known = 1; save(); return startFight(campFight(o, {})); }
+  o.wary = 1; say('You could not get close enough to see much — and they heard something.', true); save(); openCamp(o);
+}
+function rush(o) {   // Craig: the camp is at a disadvantage — but if they were good people, you get marked as bandits
+  closeMenu(); o.met = 1; const K = CAMP_KINDS[o.kind];
+  if (K.good === true) { J.rep -= 3; say('They were ' + K.n.toLowerCase() + '! Word spreads — people start calling you BANDITS.', true); }
+  startFight(campFight(o, { unaware: true, rush: true, weak: o.known ? o.weak : null }));
+}
+function greet(o, plus, gave) {   // the reaction roll (old D&D): 2 dice + who they are + night + your name + what you brought
+  closeMenu(); o.met = 1; const K = CAMP_KINDS[o.kind], trust = K.trust === 'same' ? J.cls : K.trust;
+  let mod = K.base + plus; if (isNight()) mod -= 3; if (o.wary) mod -= 2;
+  if (o.known && trust && (J.cls === trust || J.party.some(p => p.cls === trust))) mod += 2;
+  if (K.good === false) mod += J.rep < -2 ? 4 : 0; else if (J.rep < 0) mod += Math.round(J.rep / 2); else mod += J.rep > 3 ? 1 : 0;
+  const t = roll(6) + roll(6) + mod;
+  if (gave && K.good !== false) J.rep += 1;
+  if (t <= 4) { o.mood = 'hostile'; say('"Not one step closer!" — they grab their weapons!', true); save(); return startFight(campFight(o, {})); }
+  if (t <= 6) { o.mood = 'threat'; save(); return threatCard(o); }
+  if (t <= 9) { o.mood = 'wary'; save(); return waryCard(o); }
+  befriend(o, t);
+}
+function threatCard(o) {
+  const toll = o.tier + 1, kinds = ['iron', 'wood', 'leather', 'herb', 'food'].filter(k => (J.mats[k] || 0) > 0).sort((a, b) => J.mats[b] - J.mats[a]), k = kinds[0];
+  card(`<h3>⛺ ${campName(o)}</h3><p>"This is our road. Pay up — or fight."</p><p style="color:var(--dim)">They want ${k ? MATS[k] + '×' + toll : 'something you don\'t have'}.</p>
+    ${k && J.mats[k] >= toll ? `<button class="big" id="tPay">Pay ${MATS[k]}×${toll} and walk on</button>` : ''}
+    <button class="big alt" id="tDuel">🤺 "Fight me, one on one." (duel their leader)</button>
+    <button class="big alt" id="tFight" style="background:#7a2020">⚔ Fight them all</button><button class="big alt" id="tRun">🏃 Back away</button>`);
+  if ($('tPay')) $('tPay').onclick = () => { J.mats[k] -= toll; closeMenu(); say('You paid. They let you pass.'); save(); };
+  $('tDuel').onclick = () => { closeMenu(); startFight(campFight(o, { duel: true })); }; $('tFight').onclick = () => { closeMenu(); startFight(campFight(o, {})); }; $('tRun').onclick = closeMenu;
+}
+function waryCard(o) {
+  const K = CAMP_KINDS[o.kind];
+  card(`<h3>⛺ ${campName(o)}</h3><p>${K.say}</p><p>They let you sit by the fire, but keep a hand on their weapons. Not much talk.</p>
+    ${K.good !== false ? `<button class="big" id="wFood" ${(J.mats.wood || 0) >= 2 ? '' : 'disabled'}>Swap 🪵×2 for 🍖 food</button>` : ''}<button class="big alt" id="wX">Leave</button>`);
+  if ($('wFood')) $('wFood').onclick = () => { J.mats.wood -= 2; J.mats.food++; save(); waryCard(o); };
+  $('wX').onclick = closeMenu;
+}
+function befriend(o, t) {
+  const K = CAMP_KINDS[o.kind]; o.friend = 1; o.mood = 'friend'; o.known = 1;
+  let gift = '';
+  if (t >= 12 && J.party.length < 2 && ['hunters', 'deserters', 'hermit', 'rivals'].includes(o.kind)) { const c = { hunters: 'archer', deserters: 'fighter', hermit: 'mage', rivals: pick(['fighter', 'archer', 'mage']) }[o.kind]; J.party.push({ cls: c, hp: 1 }); gift = 'One of them joins you: a ' + c + '!'; }
+  else if (o.kind === 'hunters') { J.mats.food += 2; gift = 'They share their meat: 🍖×2'; }
+  else if (o.kind === 'refugees') { J.rep += 1; gift = 'They thank you for coming in peace.'; }
+  else if (o.kind === 'bandits') { gift = 'The bandits like your style. They will sell you stolen goods.'; }
+  save(); say('They welcome you!'); friendCamp(o, gift);
+}
+function friendCamp(o, gift) {   // a friendly camp: trade, food, rumours, help
+  const K = CAMP_KINDS[o.kind], rumour = !o.told;
+  const shop = { traders: [['food', 1, { iron: 1 }], ['potion', 1, { herb: 2, iron: 1 }], ['leather', 1, { wood: 2 }]], hunters: [['food', 2, { iron: 1 }], ['leather', 1, { herb: 1 }], ['feather', 2, { wood: 1 }]],
+    refugees: [], hermit: [['mana', 2, { herb: 2 }], ['potion', 1, { herb: 2 }]], deserters: [['iron', 2, { food: 1 }], ['food', 1, { wood: 2 }]], rivals: [['potion', 1, { iron: 2 }], ['food', 1, { wood: 2 }]],
+    bandits: [['wing', 1, { iron: 3 }], ['flesh', 1, { iron: 2 }], ['star', 1, { iron: 8, leather: 2 }]] }[o.kind] || [];
+  const rows = shop.map(([k, n, need], i) => `<div class="row"><span>${k === 'potion' ? '🧪 potion' : MATS[k] + ' ' + MAT_NAME[k]} ×${n}<br><small>for ${costTxt(need)}</small></span><button data-i="${i}" ${has(need) ? '' : 'disabled'}>Trade</button></div>`).join('');
+  card(`<h3>⛺ ${K.n} — friends</h3>${gift ? '<p style="color:#9dff8a">' + gift + '</p>' : ''}${statusLine()}${matsLine()}
+    ${rows ? '<h4>Trade</h4>' + rows : ''}
+    ${o.kind === 'refugees' ? `<h4>Help them</h4><button class="big" id="fGive" ${(J.mats.food || 0) >= 2 ? '' : 'disabled'}>Give 🍖×2 (they are starving) — a good deed</button>` : ''}
+    ${rumour ? '<button class="big alt" id="fRum">👂 Ask for news</button>' : ''}<button class="big alt" id="fX">Back to the map 🗺</button>`);
+  for (const b of $('menuCard').querySelectorAll('button[data-i]')) b.onclick = () => { const [k, n, need] = shop[+b.dataset.i]; pay(need); if (k === 'potion') J.potions += n; else J.mats[k] = (J.mats[k] || 0) + n; save(); friendCamp(o); };
+  if ($('fGive')) $('fGive').onclick = () => { J.mats.food -= 2; J.rep += 2; o.helped = (o.helped || 0) + 1; const ch = J.objs.find(c => c.t === 'chest' && !c.gone && !seen(c.x, c.y)); if (ch) { revealAt(ch.x, ch.y, 6); ch.hint = 1; }
+    say('A good deed! People will hear of it.' + (ch ? ' They tell you where a hidden loot box is.' : '')); save(); friendCamp(o); };
+  if ($('fRum')) $('fRum').onclick = () => { o.told = 1; const t = J.objs.filter(c => (c.t === 'chest' || c.t === 'mine' || c.t === 'crystal' || (c.t === 'camp' && c.prize)) && !c.gone && !c.done && !seen(c.x, c.y)).sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y))[0];
+    if (t) { revealAt(t.x, t.y, 7); t.hint = 1; say('"' + { chest: 'There\'s a loot box hidden', mine: 'There\'s an iron mine', crystal: 'Glowing crystals', camp: 'A camp guarding treasure' }[t.t] + ' — over that way." It\'s marked on your map.'); } else say('"Nothing new round here."'); save(); friendCamp(o); };
+  $('fX').onclick = closeMenu;
+}
+function revealAt(x, y, R) { for (let r = 0; r < FH; r++) for (let c = 0; c < FW; c++) if (Math.hypot((c + 0.5) * FOG - x, (r + 0.5) * FOG - y) < R) J.fog[r * FW + c] = 1; J.fogDirty = true; }
+function showStrength(o) {
+  closeMenu(); o.met = 1; const K = CAMP_KINDS[o.kind], t = roll(6) + roll(6) + (J.lv - o.tier) * 2 + J.party.length - (isNight() ? 2 : 0);
+  if (t >= 9 && K.good !== true) { o.done = 1; const loot = { iron: o.tier, food: 1 }; if (o.prize) loot[o.prize] = 1; for (const [k, v] of Object.entries(loot)) J.mats[k] = (J.mats[k] || 0) + v;
+    say('They take one look at you and RUN — leaving ' + Object.entries(loot).map(([k, v]) => MATS[k] + '×' + v).join(' ') + ' behind!'); save(); return; }
+  if (t >= 9) { J.rep -= 1; o.wary = 1; say('You frightened ' + K.n.toLowerCase() + '. They hold their ground, scared.', true); save(); return openCamp(o); }
+  say('They laugh at you — and attack!', true); startFight(campFight(o, {}));
+}
+
+// ── LOCKED CHESTS: pick the lock (dice) or smash it (loud) ──
+function openLock(o) {
+  card(`<h3>🔒 A locked chest</h3><p>Heavy, with an iron lock.</p>
+    <button class="big" id="lPick">🗝 Pick the lock <small>— dice roll</small></button><button class="big alt" id="lSmash">🔨 Smash it open (loud — something may hear)</button><button class="big alt" id="lX">Leave it</button>`);
+  $('lPick').onclick = async () => { closeMenu(); const bon = []; if (J.cls === 'archer') bon.push(['archer: nimble fingers', 2]); if (J.cls === 'mage') bon.push(['mage: an unlocking charm', 3]); if (J.cls === 'fighter') bon.push(['fighter: big hands', -1]); if (isNight()) bon.push(['dark: hard to see the lock', -2]);
+    const r = await rollD20({ title: '🗝 PICK THE LOCK', need: 11 + tierAt(o.x, o.y), bon, sub: 'Fail and the pick snaps — try again later, or smash it.' });
+    if (r.ok) { o.gone = true; o.lock = 0; openChest(o, r.nat20 ? 3 : 1); } else { o.jam = J.t + 25; say('Snap! The pick broke. (Try again in a bit, or smash it.)', true); } };
+  $('lSmash').onclick = () => { closeMenu(); o.gone = true; openChest(o, 0); const hear = isNight() ? spawnMob(o.x, o.y, 6, 10) : (J.ambT = Math.min(J.ambT ?? 99, 4)); if (isNight()) { const m = J.mobs[J.mobs.length - 1]; if (m) m.alert = 1; } say('CRASH! It\'s open — but that was loud…', true); };
+  $('lX').onclick = closeMenu;
+}
+
+// ── COLLECTING (Craig 2026-12-08): fun but risky. Do the pattern right to collect; all collect = fast but exposed, guards = slower but ready ──
+const MINI = { wood: { type: 'follow', n: 5, T: 1.05, pic: 'tree', what: 'Tap each glowing chop mark before it fades' }, herbs: { type: 'follow', n: 4, T: 1.2, pic: 'herb', what: 'Pick each glowing leaf before it fades' },
+  mine: { type: 'memory', n: 4, pic: 'rock', what: 'Watch which cracks glow, then tap them in the same order' }, crystal: { type: 'memory', n: 5, pic: 'crystal', what: 'Watch the crystals light up, then repeat the pattern' } };
+function dangerAt(x, y) {   // chance per second that something attacks while you collect (higher near enemies; Craig)
+  if (nearSafe(J, x, y, 8)) return 0; let p = 0.006;
+  for (const o of J.objs) if (o.t === 'camp' && !o.done && !o.friend && CAMP_KINDS[o.kind].good !== true) { const d = Math.hypot(o.x - x, o.y - y); if (d < 24) p += 0.035 * (1 - d / 24); }
+  for (const q of isNight() ? J.mobs || [] : J.patrols) { const d = Math.hypot(q.x - x, q.y - y); if (d < 26) p += 0.03 * (1 - d / 26); }
+  if (isNight()) p += 0.012; return p;
+}
+const dangerWord = p => p <= 0 ? 'safe (near a village or camp site)' : p < 0.012 ? 'quiet' : p < 0.03 ? 'some risk' : '<b style="color:#ff6b5a">DANGEROUS — enemies close by</b>';
+function askGather(c) {
+  if (!J.party.length) return startMini(c, 'solo');
+  const p = dangerAt(J.x, J.y);
+  card(`<h3>${c.txt}</h3><p>How does your party collect? <br><small>Danger here: ${dangerWord(p)}</small></p>
+    <button class="big" id="gAll">⚡ Everyone collects — DOUBLE the haul, but nobody keeps watch (attacked = caught off guard)</button>
+    <button class="big alt" id="gGuard">🛡 Friends stand guard while you collect — a longer pattern, but if attacked they hold them off</button>
+    <button class="big alt" id="gX">Cancel</button>`);
+  $('gAll').onclick = () => { closeMenu(); startMini(c, 'all'); }; $('gGuard').onclick = () => { closeMenu(); startMini(c, 'guard'); }; $('gX').onclick = closeMenu;
+}
+function startMini(c, mode) {
+  const M = MINI[c.k]; if (!M) return; const n = M.n + (mode === 'guard' ? 2 : 0), dots = [];
+  const N = M.type === 'memory' ? 6 : 7; for (let i = 0; i < N; i++) { for (let k = 0; k < 30; k++) { const x = 0.18 + Math.random() * 0.64, y = 0.24 + Math.random() * 0.56; if (dots.every(d => Math.hypot(d.x - x, d.y - y) > 0.17)) { dots.push({ x, y }); break; } } }
+  J.mini = { c, k: c.k, mode, M, n, ok: 0, miss: 0, dots, t: 0, lit: -1, litT: 0, seq: [], step: 0, phase: 'show', showI: 0, pause: 0.6, flash: null, risk: dangerAt(J.x, J.y) * (mode === 'all' ? 1.6 : mode === 'guard' ? 0.9 : 1.2), panic: false, attacked: false, fightT: 0 };
+  if (M.type === 'memory') newSeq(); touches.clear();
+}
+function newSeq() { const m = J.mini; m.seq = []; for (let i = 0; i < m.n; i++) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.seq[i - 1]); m.seq.push(d); } m.phase = 'show'; m.showI = 0; m.litT = 0; m.step = 0; m.pause = 0.7; }
+function miniStep(dt) {
+  const m = J.mini; if (!m) return; m.t += dt; if (m.shake > 0) m.shake -= dt; if (m.panic) m.fightT += dt; if (m.pause > 0) { m.pause -= dt; return; }
+  const fast = m.panic ? 0.7 : 1;
+  if (!m.attacked && Math.random() < m.risk * dt) { m.attacked = true; return miniAttack(); }
+  if (m.M.type === 'follow') { if (m.lit < 0) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.last); m.lit = d; m.last = d; m.litT = m.M.T * fast; }
+    m.litT -= dt; if (m.litT <= 0) miniMiss(); }
+  else if (m.phase === 'show') { m.litT += dt; const per = 0.55 * fast; m.showI = Math.floor(m.litT / per); if (m.showI >= m.seq.length) { m.phase = 'input'; m.step = 0; } }
+}
+function miniTap(px, py) {
+  const m = J.mini, B = miniBox(); if (!m) return;
+  if (Math.hypot(px - (B.x + B.w - 22), py - (B.y + 22)) < 24) { J.mini = null; say('Stopped.'); if (m.panic) miniFightNow(m); return; }
+  if (m.pause > 0) return;
+  const hit = m.dots.findIndex(d => Math.hypot(px - (B.x + d.x * B.w), py - (B.y + d.y * B.h)) < B.r * 1.5); if (hit < 0) return;
+  if (m.M.type === 'follow') { if (hit === m.lit) { m.ok++; m.flash = { i: hit, good: 1, t: m.t }; m.lit = -1; m.pause = 0.15; if (m.ok >= m.n) miniDone(true); } else miniMiss(hit); return; }
+  if (m.phase !== 'input') return;
+  if (hit === m.seq[m.step]) { m.step++; m.flash = { i: hit, good: 1, t: m.t }; if (m.step >= m.seq.length) { m.ok = m.n; miniDone(true); } }
+  else miniMiss(hit);
+}
+function miniMiss(i) { const m = J.mini; m.miss++; m.flash = { i: i ?? m.lit, good: 0, t: m.t }; m.lit = -1; m.pause = 0.65; m.shake = 0.3;   // a mistake costs time
+  if (m.miss >= 3) return miniDone(false); if (m.M.type === 'memory') newSeq(); }
+function miniDone(win) {
+  const m = J.mini; J.mini = null;
+  if (win) { const g = { k: m.k, o: m.c.o }; finishGather(g); const first = J.msg; if (m.mode === 'all' && (m.c.o.stock ?? 1) > 0) { finishGather(g); say(first + '   — everyone helped: DOUBLE!'); } }
+  else say('You fumbled it — nothing this time.', true);
+  if (m.panic) miniFightNow(m);
+}
+function miniAttack() {   // something attacks while you collect
+  const m = J.mini, night = isNight(), tier = tierAt(J.x, J.y), F = night ? { kind: 'night', tier, group: mobFoes({ g: nightGroup(J.x, J.y), tier }) } : { kind: 'ambush', tier };
+  m.F = F;
+  if (m.mode !== 'guard') { J.mini = null; say(night ? '‼ CREATURES — and you were all busy collecting!' : '‼ AMBUSH — and you were all busy collecting!', true); F.surprised = true; return startFight(F); }
+  card(`<h2 style="color:#ff6b5a">‼ ${night ? 'CREATURES' : 'AN AMBUSH'}!</h2><p>Your friends on guard are holding them off.</p>
+    <button class="big" id="kKeep">⛏ Keep collecting — finish fast, then join the fight</button><button class="big alt" id="kJoin" style="background:#7a2020">⚔ Drop it and join the fight now</button>`);
+  $('kKeep').onclick = () => { closeMenu(); m.panic = true; say('⚠ HURRY — your guards are fighting!', true); };
+  $('kJoin').onclick = () => { closeMenu(); J.mini = null; miniFightNow(m); };
+}
+function miniFightNow(m) { const F = m.F; if (!F) return; F.guarded = Math.round(m.fightT || 0); startFight(F); }
+function miniBox() { const w = Math.min(W * 0.62, 560), h = Math.min(H * 0.66, 440); return { x: W / 2 - w / 2, y: H / 2 - h / 2 + 10, w, h, r: Math.min(w, h) * 0.065 }; }
+function drawMini() {
+  const m = J.mini, B = miniBox(), sh = m.shake > 0 ? (Math.random() - 0.5) * 12 : m.panic ? (Math.random() - 0.5) * 3 : 0;
+  ctx.save(); ctx.translate(sh, 0);
+  ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(-20, 0, W + 40, H);
+  ctx.fillStyle = '#1d1733'; ctx.strokeStyle = m.panic ? `rgba(255,70,50,${0.6 + 0.4 * Math.sin(now * 14)})` : '#ffd27a'; ctx.lineWidth = m.panic ? 5 : 2.5;
+  ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, 18); ctx.fill(); ctx.stroke();
+  const cx = B.x + B.w / 2, by = B.y + B.h * 0.92, s = B.h;
+  if (m.M.pic === 'tree') { ctx.fillStyle = '#5a3f26'; ctx.fillRect(cx - s * 0.13, B.y + s * 0.14, s * 0.26, s * 0.78); ctx.strokeStyle = '#3e2a18'; ctx.lineWidth = 2; for (let k = 0; k < 9; k++) { ctx.beginPath(); ctx.moveTo(cx - s * 0.11 + k * s * 0.027, B.y + s * 0.16); ctx.lineTo(cx - s * 0.11 + k * s * 0.027 + 3, by); ctx.stroke(); } }
+  if (m.M.pic === 'rock') { ctx.fillStyle = '#6f6a62'; ctx.beginPath(); ctx.ellipse(cx, B.y + s * 0.55, B.w * 0.4, s * 0.36, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8a857c'; ctx.beginPath(); ctx.ellipse(cx - B.w * 0.08, B.y + s * 0.45, B.w * 0.25, s * 0.18, 0, 0, 7); ctx.fill(); }
+  if (m.M.pic === 'crystal') { for (let k = 0; k < 7; k++) { const x = B.x + B.w * (0.15 + k * 0.12), h = s * (0.35 + 0.25 * hash(k)); ctx.fillStyle = k % 2 ? 'rgba(160,120,255,.35)' : 'rgba(200,170,255,.3)'; ctx.beginPath(); ctx.moveTo(x - 18, by); ctx.lineTo(x, by - h); ctx.lineTo(x + 18, by); ctx.fill(); } }
+  if (m.M.pic === 'herb') { for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; ctx.fillStyle = k % 2 ? '#5aa83e' : '#7fcf5a'; ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * B.w * 0.18, B.y + s * 0.55 + Math.sin(a) * s * 0.2, s * 0.12, s * 0.05, a, 0, 7); ctx.fill(); } }
+  m.dots.forEach((d, i) => { const x = B.x + d.x * B.w, y = B.y + d.y * B.h; let on = false, ring = 0;
+    if (m.M.type === 'follow' && i === m.lit && m.pause <= 0) { on = true; ring = m.litT / (m.M.T * (m.panic ? 0.7 : 1)); }
+    if (m.M.type === 'memory' && m.phase === 'show' && m.pause <= 0 && m.seq[m.showI] === i && ((m.litT / (0.55 * (m.panic ? 0.7 : 1))) % 1) < 0.75) on = true;
+    const fl = m.flash && m.flash.i === i && m.t - m.flash.t < 0.35 ? m.flash : null;
+    ctx.save(); if (on) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 30; }
+    ctx.fillStyle = fl ? (fl.good ? '#9dff8a' : '#ff4a3a') : on ? '#ffd27a' : 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y, B.r, 0, 7); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, B.r, 0, 7); ctx.stroke();
+    if (ring > 0) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, B.r + 7, -Math.PI / 2, -Math.PI / 2 + ring * 6.283); ctx.stroke(); } });
+  ctx.textAlign = 'center'; ctx.fillStyle = m.panic ? '#ff6b5a' : '#ffd27a'; ctx.font = '900 18px system-ui';
+  ctx.fillText(m.panic ? '⚠ HURRY — YOUR GUARDS ARE FIGHTING!' : m.c.txt.replace(/^[^A-Z]*/, ''), cx, B.y + 28);
+  ctx.font = '700 13px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.85)';
+  ctx.fillText(m.M.type === 'memory' ? (m.phase === 'show' ? 'WATCH…' : 'YOUR TURN — tap them in order (' + m.step + '/' + m.seq.length + ')') : m.M.what, cx, B.y + 48);
+  ctx.font = '800 16px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#9dff8a'; ctx.fillText('✔ ' + (m.M.type === 'memory' ? m.step + '/' + m.seq.length : m.ok + '/' + m.n), B.x + 16, B.y + B.h - 14);
+  ctx.fillStyle = '#ff6b5a'; ctx.fillText('✖ ' + '●'.repeat(m.miss) + '○'.repeat(Math.max(0, 3 - m.miss)), B.x + 90, B.y + B.h - 14);
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(246,238,223,.6)'; ctx.font = '700 12px system-ui'; ctx.fillText(m.mode === 'all' ? 'everyone collecting · nobody on watch' : m.mode === 'guard' ? 'friends on guard' : 'alone', B.x + B.w - 16, B.y + B.h - 14);
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(B.x + B.w - 22, B.y + 22, 16, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 16px system-ui'; ctx.fillText('✕', B.x + B.w - 22, B.y + 28);
+  ctx.restore();
+}
+
+// ── HUNTING (Craig 2026-12-08): archers (and fighters with a bow) can hunt. It must be HARD: far away, wind, a miss spooks the prey ──
+const PREY = { rabbit: { w: 0.55, h: 0.4, food: 1, hp: 1, col: '#b8a68a' }, deer: { w: 1.5, h: 1.15, food: 3, hp: 1, leather: 1, col: '#a06a3a' },
+  boar: { w: 1.2, h: 0.8, food: 2, hp: 2, leather: 1, col: '#4a3426', hurt: 0.15 }, bear: { w: 1.9, h: 1.45, food: 4, hp: 2, leather: 2, col: '#3a2a1e', hurt: 0.3 } };
+function startHunt(a) { const P = PREY[a.kind] || PREY.deer; J.hunt = { a, P, kind: a.kind, D: 40 + Math.random() * 28, wind: Math.round((Math.random() - 0.5) * 14), hits: 0, st: 'aim', arr: null, t: 0, px: 0, msg: '', aim: null }; J.hunt.px = J.hunt.D; touches.clear(); }
+function huntView() { const H0 = J.hunt, s = (W - 140) / (H0.D + 10); return { s, x0: 70, gy: H * 0.8, X: x => 70 + x * s, Y: y => H * 0.8 - y * s }; }
+function huntStep(dt) {
+  const h = J.hunt; if (!h) return; h.t += dt;
+  if (h.st === 'aim' && h.kind === 'rabbit' && Math.random() < dt * 0.4) h.px = clamp(h.px + (Math.random() - 0.5) * 3, h.D - 4, h.D + 4);   // rabbits hop about
+  if (h.arr) { const A = h.arr; A.vx += h.wind * 0.32 * dt; A.vy -= 9.8 * dt; A.x += A.vx * dt; A.y += A.vy * dt;
+    if (A.y > 0 && A.y < h.P.h * 1.3 && Math.abs(A.x - h.px) < h.P.w * 0.65 && (h.st === 'aim' || h.st === 'charge')) { h.arr = null; h.hits++;
+      if (h.hits >= h.P.hp) { h.st = 'down'; h.endT = h.t + 1.6; h.msg = 'GOT IT!'; }
+      else { h.st = 'charge'; h.msg = 'Only wounded — it CHARGES!'; } }
+    else if (A.y < 0 || A.x > h.D + 30) { h.arr = null; if (h.st === 'aim') { h.st = 'spook'; h.msg = 'Missed — you spooked it!'; h.endT = h.t + 1.8; } } }
+  if (h.st === 'charge') { h.px -= 9 * dt; if (h.px < 3) { J.hp = Math.max(0.05, J.hp - h.P.hurt); h.st = 'gone'; h.msg = 'It hits you and crashes off into the trees!'; h.endT = h.t + 1.8; } }
+  if (h.st === 'spook' || h.st === 'gone') h.px += 14 * dt;
+  if (h.endT && h.t > h.endT) endHunt();
+}
+function endHunt() { const h = J.hunt; J.hunt = null; if (!h) return;
+  if (h.st === 'down') { const got = { food: h.P.food }; if (h.P.leather) got.leather = h.P.leather; if (Math.random() < 0.4) got.feather = 1; for (const [k, v] of Object.entries(got)) J.mats[k] = (J.mats[k] || 0) + v;
+    J.animals = J.animals.filter(a => a !== h.a); J.animT = 30; say('🏹 ' + h.kind.toUpperCase() + ': ' + Object.entries(got).map(([k, v]) => MATS[k] + '×' + v).join(' ')); }
+  else { const a = h.a; const nx = a.x + (a.x - J.x) * 2, ny = a.y + (a.y - J.y) * 2; if (okAt(J, nx, ny)) { a.x = nx; a.y = ny; a.tx = nx; a.ty = ny; } else J.animals = J.animals.filter(q => q !== a); say(h.msg || 'It got away.', true); }
+  save(); }
+function huntDown(px, py) { const h = J.hunt; if (!h) return;
+  if (py < 70 && px < 140) { if (h.st === 'aim') { h.st = 'gone'; h.msg = 'You leave it be.'; } return endHunt(); }
+  if (h.st === 'aim' && !h.arr && py > H - 90 && px < 190) { const twig = J.cls === 'archer' ? 0.18 : 0.32; h.D = Math.max(16, h.D - 8); h.px = h.D; h.msg = '';
+    if (Math.random() < twig) { h.st = 'spook'; h.msg = 'SNAP! A twig — it bolts!'; h.endT = h.t + 1.6; } return; }
+  if (h.arr || !(h.st === 'aim' || h.st === 'charge')) return; h.aim = { x0: px, y0: py, x: px, y: py }; }
+function huntMove(px, py) { const h = J.hunt; if (h && h.aim) { h.aim.x = px; h.aim.y = py; } }
+function huntUp() { const h = J.hunt; if (!h || !h.aim) return; const a = huntAim(); h.aim = null; if (a.pow < 0.12) return;
+  const wob = J.cls === 'archer' ? 0 : Math.sin(now * 7) * 0.035, v = 16 + a.pow * 36, an = a.ang + wob; h.arr = { x: 0.4, y: 1.4, vx: Math.cos(an) * v, vy: Math.sin(an) * v }; }
+function huntAim() { const A = J.hunt.aim, dx = A.x0 - A.x, dy = A.y - A.y0, len = Math.hypot(dx, dy); return { ang: clamp(Math.atan2(dy, Math.max(1, dx)), -0.3, 1.3), pow: clamp(len / (Math.min(W, H) * 0.38), 0, 1) }; }
+function drawHunt() {
+  const h = J.hunt, V = huntView(), dk = darkAt(J.clock), wob = J.cls === 'archer' ? 0 : Math.sin(now * 7) * 0.035;
+  const sky = ctx.createLinearGradient(0, 0, 0, V.gy); sky.addColorStop(0, dk > 0.5 ? '#070a1c' : '#7fb3d8'); sky.addColorStop(1, dk > 0.5 ? '#1a2238' : '#d8e8c8'); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  for (let k = 0; k < 14; k++) { const x = (k / 14) * W + hash(k) * 40, hh = 80 + hash(k + 9) * 90; ctx.fillStyle = dk > 0.5 ? '#0e1424' : '#3d6038'; ctx.beginPath(); ctx.moveTo(x - 40, V.gy); ctx.lineTo(x, V.gy - hh); ctx.lineTo(x + 40, V.gy); ctx.fill(); }
+  ctx.fillStyle = dk > 0.5 ? '#1c2a1c' : '#4b6b2f'; ctx.fillRect(0, V.gy, W, H - V.gy);
+  ctx.strokeStyle = 'rgba(140,182,82,.5)'; ctx.lineWidth = 1.5; for (let k = 0; k < 60; k++) { const x = hash(k * 3.1) * W, y = V.gy + hash(k * 7.7) * (H - V.gy); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 8); ctx.stroke(); }
+  const P = h.P, px = V.X(h.px), s = V.s, f = h.st === 'aim' || h.st === 'charge' ? -1 : 1;
+  if (h.st !== 'down') animal(px, V.gy, Math.max(P.w, P.h * 1.4) * s * 1.35, { kind: h.kind, f, run: h.st === 'aim' ? 0 : 1, phase: h.t * 6 });
+  else { ctx.fillStyle = P.col; ctx.beginPath(); ctx.ellipse(px, V.gy - P.h * s * 0.2, P.w * s * 0.5, P.h * s * 0.22, 0, 0, 7); ctx.fill(); }
+  stick(V.X(0), V.gy, Math.max(48, 1.8 * s * 1.35), CLS_COL[J.cls], 'archer', 0, 0, 1);
+  if (h.aim) { const a = huntAim(), an = a.ang + wob, v = 16 + a.pow * 36; ctx.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 1; i < 8; i++) { const t = i * 0.045; const x = 0.4 + Math.cos(an) * v * t, y = 1.4 + Math.sin(an) * v * t - 4.9 * t * t; ctx.beginPath(); ctx.arc(V.X(x), V.Y(y), 3, 0, 7); ctx.fill(); }   // only the start of the arc shows: it's meant to be hard
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(V.X(0) - 30, V.gy + 12, 60, 8); ctx.fillStyle = '#ffd27a'; ctx.fillRect(V.X(0) - 30, V.gy + 12, 60 * a.pow, 8); }
+  if (h.arr) { const A = h.arr, an = Math.atan2(A.vy, A.vx); ctx.strokeStyle = '#e8dcc0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(V.X(A.x), V.Y(A.y)); ctx.lineTo(V.X(A.x - Math.cos(an) * 0.9), V.Y(A.y - Math.sin(an) * 0.9)); ctx.stroke(); }
+  ctx.textAlign = 'center'; ctx.font = '900 20px system-ui'; ctx.fillStyle = '#fff';
+  ctx.fillText('WIND ' + (h.wind ? (h.wind > 0 ? '→ ' : '← ') + Math.abs(h.wind) : 'calm') + '      ' + Math.round(h.D) + ' m', W / 2, 36);
+  ctx.font = '700 13px system-ui'; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(h.st === 'charge' ? 'SHOOT AGAIN — FAST!' : 'Pull back anywhere and let go to shoot. One miss and it runs.' + (J.cls === 'fighter' ? " (A fighter's aim wobbles.)" : ''), W / 2, 58);
+  if (h.msg) { ctx.font = '900 28px system-ui'; ctx.fillStyle = h.st === 'down' ? '#9dff8a' : '#ff6b5a'; ctx.fillText(h.msg, W / 2, H * 0.34); }
+  if (h.st === 'aim' && !h.arr) { ctx.fillStyle = 'rgba(20,16,34,.85)'; ctx.beginPath(); ctx.roundRect(16, H - 80, 170, 56, 12); ctx.fill(); ctx.fillStyle = '#ffd27a'; ctx.font = '800 15px system-ui'; ctx.fillText('👣 CREEP CLOSER', 101, H - 54); ctx.font = '600 11px system-ui'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText('easier shot — a twig may snap', 101, H - 36); }
+  ctx.fillStyle = 'rgba(20,16,34,.85)'; ctx.beginPath(); ctx.roundRect(16, 14, 110, 40, 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 14px system-ui'; ctx.fillText('✕ LEAVE', 71, 40);
+}
+
+// ── THE DICE (Craig 2026-12-08): only when you choose to take a chance (sneak, pick a lock). A real 3D d20; what you need shows above it ──
+let DICE3 = null;
+async function diceLib() { if (DICE3) return DICE3; const T = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+  const cvs = document.createElement('canvas'), ren = new T.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true }); ren.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, 0.1, 50); cam.position.set(0, 0, 9);
+  scene.add(new T.AmbientLight('#8a7ab8', 1.2)); const L1 = new T.DirectionalLight('#fff4dc', 2.6); L1.position.set(3, 5, 6); scene.add(L1); const L2 = new T.PointLight('#ffd27a', 0, 12); L2.position.set(0, 0, 3); scene.add(L2);
+  const geo = new T.IcosahedronGeometry(1.25, 0).toNonIndexed(), pos = geo.attributes.position, nF = pos.count / 3, faces = [];
+  for (let f = 0; f < nF; f++) { const a = new T.Vector3().fromBufferAttribute(pos, f * 3), b = new T.Vector3().fromBufferAttribute(pos, f * 3 + 1), c = new T.Vector3().fromBufferAttribute(pos, f * 3 + 2), cen = a.clone().add(b).add(c).divideScalar(3);
+    faces.push({ a, b, c, cen, n: cen.clone().normalize() }); }
+  const used = new Set(); let k = 1; for (let i = 0; i < nF; i++) { if (used.has(i)) continue; let j = -1, best = 1; for (let q = 0; q < nF; q++) if (q !== i && !used.has(q)) { const d = faces[i].n.dot(faces[q].n); if (d < best) { best = d; j = q; } } faces[i].num = k; faces[j].num = 21 - k; used.add(i); used.add(j); k++; }   // opposite faces add up to 21, like a real d20
+  const C = 5, R = 4, S = 256, atl = document.createElement('canvas'); atl.width = C * S; atl.height = R * S; const g = atl.getContext('2d');
+  let uv = geo.attributes.uv; if (!uv) { uv = new T.BufferAttribute(new Float32Array(pos.count * 2), 2); geo.setAttribute('uv', uv); }
+  faces.forEach((F, i) => { const cx = (i % C) * S, cy = Math.floor(i / C) * S, top = [cx + S / 2, cy + S * 0.06], bl = [cx + S * 0.03, cy + S * 0.86], br = [cx + S * 0.97, cy + S * 0.86];
+    const grd = g.createLinearGradient(cx, cy, cx, cy + S); grd.addColorStop(0, '#4a2f9a'); grd.addColorStop(1, '#241656'); g.fillStyle = grd; g.beginPath(); g.moveTo(...top); g.lineTo(...bl); g.lineTo(...br); g.closePath(); g.fill();
+    g.strokeStyle = '#ffd27a'; g.lineWidth = 6; g.stroke();
+    g.fillStyle = F.num === 20 ? '#ffe9a8' : F.num === 1 ? '#ff8a7a' : '#ffd27a'; g.font = '900 ' + (S * 0.34) + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(F.num, cx + S / 2, cy + S * 0.6);
+    if (F.num === 6 || F.num === 9) g.fillRect(cx + S * 0.4, cy + S * 0.76, S * 0.2, 7);
+    const U = p => [p[0] / (C * S), 1 - p[1] / (R * S)];
+    uv.setXY(i * 3, ...U(top)); uv.setXY(i * 3 + 1, ...U(bl)); uv.setXY(i * 3 + 2, ...U(br));
+    F.up = F.a.clone().sub(F.cen).normalize(); });
+  uv.needsUpdate = true; const tex = new T.CanvasTexture(atl); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new T.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.15, flatShading: true, emissive: '#000000', emissiveIntensity: 0 });
+  const die = new T.Mesh(geo, mat); scene.add(die);
+  const shadow = new T.Mesh(new T.CircleGeometry(1.3, 32), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35 })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.6; scene.add(shadow);
+  const faceQ = F => { const n = F.n.clone(), u = F.up.clone().sub(n.clone().multiplyScalar(F.up.dot(n))).normalize(), r = u.clone().cross(n); const m = new T.Matrix4().makeBasis(r, u, n).transpose(); return new T.Quaternion().setFromRotationMatrix(m); };
+  DICE3 = { T, cvs, ren, scene, cam, die, faces, faceQ, mat, L2, shadow }; return DICE3;
+}
+function rollD20(o) {   // o: { title, need, bon: [[label, n]], sub } → Promise<{ roll, total, ok, nat20, nat1 }>
+  return new Promise(async res => {
+    const r = window.__forceRoll || roll(20), bonus = (o.bon || []).reduce((a, b) => a + b[1], 0), total = r + bonus, ok = r === 20 || (r !== 1 && total >= o.need);
+    const ov = document.createElement('div'); ov.className = 'dice'; ov.innerHTML = `<div class="dTitle">${o.title}</div><div class="dNeed">NEED <b>${o.need}+</b></div><div class="dSub">${o.sub || ''}</div><div class="dStage"></div><div class="dTot"></div><div class="dBon"></div><div class="dRes"></div><div class="dTap">tap to roll</div>`;
+    document.body.appendChild(ov); touches.clear(); window.__dice = { r, total, ok };
+    let D = null; try { D = await diceLib(); } catch (e) { D = null; }
+    const stage = ov.querySelector('.dStage'), sw = Math.min(innerWidth, 1100), size = Math.min(innerWidth * 0.9, innerHeight * 0.5);
+    stage.style.width = sw + 'px'; stage.style.height = size + 'px';
+    if (D) { D.ren.setSize(sw, size); D.cam.aspect = sw / size; D.cam.updateProjectionMatrix(); stage.appendChild(D.cvs); D.mat.emissive.set('#000000'); D.mat.emissiveIntensity = 0; D.L2.intensity = 0; D.die.position.set(-9, 0, 0); D.ren.render(D.scene, D.cam); }
+    else stage.innerHTML = '<div class="dFlat">?</div>';
+    let go = false, done = false; const start = () => { if (go) return; go = true; ov.querySelector('.dTap').textContent = ''; throwIt(); };
+    const finish = () => { if (!done) return; done = false; ov.remove(); window.__dice = null; res({ roll: r, total, ok, nat20: r === 20, nat1: r === 1 }); };
+    ov.onclick = () => { if (!go) start(); else if (done) finish(); }; setTimeout(start, 1100);
+    function throwIt() {
+      if (!D) { let n = 0; const iv = setInterval(() => { stage.firstChild.textContent = roll(20); if (++n > 16) { clearInterval(iv); stage.firstChild.textContent = r; after(); } }, 70); return; }
+      const { T, die, faces, faceQ } = D, F = faces.find(f => f.num === r), tilt = new T.Quaternion().setFromEuler(new T.Euler(-0.32, 0.18, 0)), qEnd = faceQ(F).premultiply(tilt);
+      const nb = faces.filter(f => f !== F).sort((a, b) => b.n.dot(F.n) - a.n.dot(F.n))[0], qNb = faceQ(nb).premultiply(tilt);
+      const w = new T.Vector3(8 + Math.random() * 6, 10 + Math.random() * 6, 5 + Math.random() * 5), p = new T.Vector3(-1.9 - 2.6 * Math.min(2, D.cam.aspect), -1.2, 0), v = new T.Vector3(3.2 + 2.4 * Math.min(2, D.cam.aspect), 7.5, 0), q = new T.Quaternion().random();
+      let t = 0, last = performance.now(), q0 = null, qS = null; const T1 = 1.35, T2 = 1.8, T3 = 2.1, T4 = 2.4;
+      const loop = ms => { const dt = Math.min(0.033, (ms - last) / 1000); last = ms; t += dt;
+        if (t < T1) { v.y -= 22 * dt; p.addScaledVector(v, dt); if (p.y < -0.35) { p.y = -0.35; v.y = Math.abs(v.y) * 0.45; v.x *= 0.7; w.multiplyScalar(0.7); } if (p.x > 0.6) { p.x = 0.6; v.x = -Math.abs(v.x) * 0.3; }
+          const dq = new T.Quaternion().setFromAxisAngle(w.clone().normalize(), w.length() * dt); q.premultiply(dq); w.multiplyScalar(1 - dt * 0.9); }
+        else { if (!q0) q0 = q.clone(); p.lerp(new T.Vector3(0, 0.1, 0), Math.min(1, dt * 6));
+          if (t < T2) q.slerpQuaternions(q0, qNb, ease((t - T1) / (T2 - T1)));                 // rolls toward the wrong number…
+          else if (t < T3) { if (!qS) qS = q.clone(); q.slerpQuaternions(qS, qEnd, ease((t - T2) / (T3 - T2))); }   // …teeters over…
+          else q.copy(qEnd); }                                                              // …and settles
+        die.position.copy(p); die.quaternion.copy(q); D.shadow.position.x = p.x; D.shadow.scale.setScalar(1 - Math.min(0.5, (p.y + 0.35) * 0.15));
+        D.ren.render(D.scene, D.cam);
+        if (t < T4) requestAnimationFrame(loop); else after(); };
+      requestAnimationFrame(loop); }
+    function after() {
+      const bonEl = ov.querySelector('.dBon'), tot = ov.querySelector('.dTot'), resEl = ov.querySelector('.dRes'); let shown = r; tot.innerHTML = '<span>' + r + '</span>'; ov.classList.add('landed');
+      (o.bon || []).forEach((b, i) => setTimeout(() => { const c = document.createElement('div'); c.className = 'chip ' + (b[1] >= 0 ? 'pos' : 'neg'); c.textContent = (b[1] >= 0 ? '+' : '−') + Math.abs(b[1]) + '  ' + b[0]; bonEl.appendChild(c);
+        const from = shown; shown += b[1]; let k = 0; const iv = setInterval(() => { k++; tot.innerHTML = '<span>' + Math.round(from + (shown - from) * k / 6) + '</span>'; if (k >= 6) clearInterval(iv); }, 40); }, 350 + i * 420));
+      setTimeout(() => {
+        ov.classList.add(ok ? 'win' : 'lose'); if (r === 20) ov.classList.add('n20'); if (r === 1) ov.classList.add('n1');
+        resEl.textContent = r === 20 ? '★ NATURAL 20! ★' : r === 1 ? 'NATURAL 1…' : ok ? 'SUCCESS!' : 'FAILED';
+        if (D) { D.mat.emissive.set(ok ? '#ffb020' : '#ff2010'); D.mat.emissiveIntensity = ok ? 0.35 : 0.25; D.L2.intensity = ok ? 6 : 0; D.L2.color.set(ok ? '#ffd27a' : '#ff3020'); D.ren.render(D.scene, D.cam); }
+        if (ok) for (let i = 0; i < (r === 20 ? 40 : 22); i++) { const s = document.createElement('i'); s.className = 'spark'; const a = Math.random() * 6.283, d = 80 + Math.random() * 160; s.style.setProperty('--dx', Math.cos(a) * d + 'px'); s.style.setProperty('--dy', Math.sin(a) * d + 'px'); s.style.animationDelay = (Math.random() * 0.15) + 's'; stage.appendChild(s); }
+        else stage.insertAdjacentHTML('beforeend', '<svg class="crack" viewBox="0 0 100 100"><path d="M50 8 L44 30 L56 42 L40 60 L52 72 L46 94" /><path d="M56 42 L72 50" /><path d="M40 60 L26 64" /></svg>');
+        ov.querySelector('.dTap').textContent = 'tap to carry on'; done = true; setTimeout(finish, 2800);
+      }, 450 + (o.bon || []).length * 420);
+    }
+  });
+}
+const ease = x => (x = clamp(x, 0, 1), x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+
 // ── FIGHTS: the 3D game in a frame, in quest mode ──
 function groupFor(F) {
+  if (F.group) return F.group;
   const base = F.kind === 'patrol' ? PATROL[F.tier] : F.kind === 'ambush' ? AMBUSH[F.tier] : CAMP[F.tier];
   let g = base.map(([c, lv]) => ({ c, lv: F.prize ? lv + 1 : lv }));
   if (F.prize) g.push({ c: 'fighter', lv: F.tier + 1 });   // a camp with something rare has an extra guard
@@ -423,9 +958,9 @@ function startFight(F) {
   if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
   const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
-    foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware };
+    foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0 };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
-  $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : 'FIGHT!');
+  $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
 }
 addEventListener('message', e => { const m = e.data; if (!m || m.t !== 'questEnd' || !J || !J.inFight) return; endFight(m); });
 $('flee').onclick = () => { if (!J || !J.inFight) return; endFight({ won: false, fled: true, dealt: 0, ff: 0, hp: J.hp }); };
@@ -434,24 +969,30 @@ function endFight(r) {
   if (r.arrows && J.cls === 'archer') J.arrows = Object.fromEntries(Object.entries(r.arrows).filter(([k, v]) => ARROW_INFO[k] && v > 0));
   if (Array.isArray(r.allies)) J.party = J.party.map((p, i) => ({ cls: p.cls, hp: r.allies[i] == null ? p.hp : Math.max(0.15, r.allies[i]) }));
   J.safeT = now + 6; J.ambushIn = 0;
-  if (r.fled) { J.hp = Math.max(0.1, J.hp - 0.1); if (F.ref && F.kind === 'patrol') { F.ref.alert = 0; F.ref.x += 8; J.patrols.push(F.ref); } say('You got away — no EXP.', true); save(); return; }
+  if (r.fled) { J.hp = Math.max(0.1, J.hp - 0.1); if (F.ref && F.kind === 'patrol') { F.ref.alert = 0; F.ref.x += 8; J.patrols.push(F.ref); } if (F.mob) { F.mob.alert = 0; F.mob.x += 8; J.mobs.push(F.mob); } say('You got away — no EXP.', true); save(); return; }
   // EXP (Craig): team points for the win + your own points for damage dealt − points for friendly fire
-  const team = r.won ? ({ patrol: 25, ambush: 30, camp: 40 }[F.kind] || 0) * F.tier + (F.prize ? 40 : 0) + (F.kind === 'boss' ? 500 : 0) : 0;
+  const team = r.won ? ({ patrol: 25, ambush: 30, camp: 40, night: 35 }[F.kind] || 0) * F.tier * (F.duel ? 0.6 : 1) + (F.prize ? 40 : 0) + (F.kind === 'boss' ? 500 : 0) : 0;
   const mine = Math.round((r.dealt || 0) * 0.5), ff = Math.round((r.ff || 0) * 1.0), total = team + mine - ff;
   const before = J.lv; J.xp = Math.max(0, J.xp + total);
   while (J.lv < MAX_LV && J.xp >= xpNeed(J.lv)) { J.xp -= xpNeed(J.lv); J.lv++; }
   if (J.lv >= MAX_LV) J.xp = Math.min(J.xp, xpNeed(MAX_LV));
   let loot = {}, lootTxt = '';
   if (r.won) { J.wins++; J.hp = clamp(r.hp ?? J.hp, 0.15, 1);
-    if (F.ref) F.ref.done = true;
-    const n = (F.kind === 'camp' ? 2 : 1) + F.tier, u = Math.min(1, F.tier / 5);
-    for (let i = 0; i < n; i++) { const k = pick(u < 0.4 ? ['wood', 'iron', 'feather', 'leather', 'herb'] : ['iron', 'iron', 'mana', 'leather', 'feather', 'stone', 'herb']); loot[k] = (loot[k] || 0) + 1; }
+    let note = '';
+    if (F.ref && F.kind === 'camp' && F.duel && CAMP_KINDS[F.ref.kind].good !== false) { F.ref.friend = 1; F.ref.known = 1; note = 'You won the duel. They respect you now — friends.'; }
+    else if (F.ref) F.ref.done = true;
+    if (F.kind === 'camp' && F.camp === 'bandits') { J.rep += 1; note = note || 'Bandits beaten — people are glad.'; }
+    if (F.kind === 'camp' && F.duel && F.camp === 'bandits') note = 'You beat their leader — the rest give in and hand over their loot.';
+    J.lastNote = note;
+    const n = F.kind === 'night' ? 0 : (F.kind === 'camp' ? 2 : 1) + F.tier, u = Math.min(1, F.tier / 5);
+    for (let i = 0; i < n; i++) { const k = pick(u < 0.4 ? ['wood', 'iron', 'feather', 'leather', 'herb', 'food'] : ['iron', 'iron', 'mana', 'leather', 'feather', 'stone', 'herb', 'food']); loot[k] = (loot[k] || 0) + 1; }
+    if (F.kind === 'night') for (const q of groupFor(F)) for (const [k, p] of (CREATURE[q.c] || {}).drops || []) if (Math.random() < p) loot[k] = (loot[k] || 0) + 1;
     if (F.prize) loot[F.prize] = (loot[F.prize] || 0) + 1;
-    for (const [k, v] of Object.entries(loot)) J.mats[k] += v;
+    for (const [k, v] of Object.entries(loot)) J.mats[k] = (J.mats[k] || 0) + v;
     lootTxt = Object.entries(loot).map(([k, v]) => MATS[k] + ' ' + MAT_NAME[k] + (v > 1 ? ' ×' + v : '')).join(' &nbsp; ');
     if (F.kind === 'boss') J.complete = true;
   } else { J.losses++; J.x = J.home.x; J.y = J.home.y; J.hp = 1; J.party.forEach(p => p.hp = 1); for (const k in J.mats) J.mats[k] = Math.floor(J.mats[k] / 2); J.atStop = null;
-    if (F.ref && F.kind === 'patrol') { F.ref.alert = 0; J.patrols.push(F.ref); } }
+    if (F.ref && F.kind === 'patrol') { F.ref.alert = 0; J.patrols.push(F.ref); } J.lastNote = ''; }
   save();
   const up = J.lv > before ? `<h3 style="color:#9dff8a">⬆ LEVEL ${J.lv}!</h3><div>More health and damage.${(() => { const u = []; for (let l = before + 1; l <= J.lv; l++) u.push(unlocksAt(l)); return ' Unlocked: ' + u.join(', '); })()}</div>` : '';
   card(`<h2>${F.kind === 'boss' && r.won ? '🏆 THE BOSS IS BEATEN!' : r.won ? '✅ VICTORY' : '💀 DEFEATED'}</h2>
@@ -461,7 +1002,7 @@ function endFight(r) {
     <div class="row"><span>Your damage (${Math.round(r.dealt || 0)})</span><b class="xp">+${mine}</b></div>
     <div class="row"><span>Friendly fire (${Math.round(r.ff || 0)} damage to your own side)</span><b class="${ff ? 'neg' : ''}">−${ff}</b></div>
     <div class="row"><span><b>Total</b></span><b class="${total < 0 ? 'neg' : 'xp'}">${total >= 0 ? '+' : ''}${total}</b></div>
-    ${up}${lootTxt ? '<h4>Loot</h4><div style="font-size:15px">' + lootTxt + '</div>' : ''}
+    ${J.lastNote ? '<p style="color:#9dff8a">' + J.lastNote + '</p>' : ''}${up}${lootTxt ? '<h4>' + (F.kind === 'night' ? 'Night drops' : 'Loot') + '</h4><div style="font-size:15px">' + lootTxt + '</div>' : ''}
     <div style="margin-top:8px;color:var(--dim)">Level ${J.lv} · EXP ${J.xp} / ${xpNeed(J.lv)}</div>
     <button class="big" id="rX">Back to the map 🗺</button>`);
   $('rX').onclick = closeMenu;
@@ -503,19 +1044,47 @@ function stick(sx, sy, s, col, cls, phase, run, f) {   // a small side-on stick 
   if (cls === 'boss') { ctx.fillStyle = '#ffd27a'; ctx.beginPath(); for (let k = 0; k < 5; k++) ctx.lineTo(neck[0] - s * 0.13 + k * s * 0.065, neck[1] - s * (k % 2 ? 0.27 : 0.36)); ctx.lineTo(neck[0] + s * 0.13, neck[1] - s * 0.2); ctx.lineTo(neck[0] - s * 0.13, neck[1] - s * 0.2); ctx.fill(); }
 }
 function animal(sx, sy, s, a) {   // deer or boar seen from the side
-  const f = a.f, leg = a.run > 0.2 ? Math.sin(a.phase * 3) * s * 0.08 : 0, boar = a.kind === 'boar', col = boar ? '#4a3426' : '#a06a3a';
+  if (a.kind === 'rabbit') { const f = a.f, hop = a.run > 0.2 ? Math.abs(Math.sin(a.phase * 4)) * s * 0.15 : 0; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.25, s * 0.07, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#b8a68a'; ctx.beginPath(); ctx.ellipse(sx, sy - s * 0.18 - hop, s * 0.24, s * 0.16, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(sx + f * s * 0.22, sy - s * 0.3 - hop, s * 0.11, 0, 7); ctx.fill();
+    ctx.fillRect(sx + f * s * 0.18, sy - s * 0.62 - hop, s * 0.05, s * 0.28); ctx.fillRect(sx + f * s * 0.25, sy - s * 0.6 - hop, s * 0.05, s * 0.26); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx - f * s * 0.24, sy - s * 0.2 - hop, s * 0.06, 0, 7); ctx.fill(); return; }
+  if (a.kind === 'bear') s *= 1.35;
+  const f = a.f, leg = a.run > 0.2 ? Math.sin(a.phase * 3) * s * 0.08 : 0, boar = a.kind === 'boar' || a.kind === 'bear', col = a.kind === 'bear' ? '#3a2a1e' : boar ? '#4a3426' : '#a06a3a';
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.4, s * 0.1, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, s * 0.07); ctx.lineCap = 'round';
   for (const [x, d] of [[-0.25, leg], [0.25, -leg]]) { ctx.beginPath(); ctx.moveTo(sx + x * s, sy - s * 0.3); ctx.lineTo(sx + x * s + d, sy); ctx.stroke(); }
   ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(sx, sy - s * (boar ? 0.38 : 0.45), s * 0.36, s * (boar ? 0.2 : 0.15), 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.arc(sx + f * s * 0.38, sy - s * (boar ? 0.4 : 0.68), s * (boar ? 0.14 : 0.1), 0, 7); ctx.fill();
   if (!boar) { ctx.strokeStyle = '#d8c0a0'; ctx.lineWidth = Math.max(1, s * 0.04); ctx.beginPath(); ctx.moveTo(sx + f * s * 0.36, sy - s * 0.76); ctx.lineTo(sx + f * s * 0.3, sy - s * 0.98); ctx.moveTo(sx + f * s * 0.42, sy - s * 0.76); ctx.lineTo(sx + f * s * 0.5, sy - s * 0.96); ctx.stroke(); }
-  else { ctx.strokeStyle = '#f0e8d8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx + f * s * 0.48, sy - s * 0.36); ctx.lineTo(sx + f * s * 0.56, sy - s * 0.48); ctx.stroke(); }
+  else if (a.kind === 'boar') { ctx.strokeStyle = '#f0e8d8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx + f * s * 0.48, sy - s * 0.36); ctx.lineTo(sx + f * s * 0.56, sy - s * 0.48); ctx.stroke(); }
+  else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx + f * s * 0.32, sy - s * 0.56, s * 0.05, 0, 7); ctx.arc(sx + f * s * 0.46, sy - s * 0.56, s * 0.05, 0, 7); ctx.fill(); }
 }
+function creature(sx, sy, s, c, ph, run, f) {   // night creatures on the map (stick style; glows carry the look)
+  const C = CREATURE[c], sw = run > 0.2 ? Math.sin(ph * 2.2) * 0.28 : 0; ctx.lineCap = 'round';
+  const L = (a, b, w) => { ctx.lineWidth = w || Math.max(1.6, s * 0.08); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.3, s * 0.09, 0, 0, 7); ctx.fill();
+  if (c === 'bat') { const fl = Math.sin(now * 18 + ph) * 0.5, y = sy - s * (0.9 + 0.15 * Math.sin(now * 3 + ph)); ctx.fillStyle = C.col; ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(sx - s * 0.4, y - s * (0.15 + fl * 0.3)); ctx.lineTo(sx - s * 0.18, y + s * 0.05); ctx.lineTo(sx, y + s * 0.08); ctx.lineTo(sx + s * 0.18, y + s * 0.05); ctx.lineTo(sx + s * 0.4, y - s * (0.15 + fl * 0.3)); ctx.fill(); return; }
+  if (c === 'spider') { ctx.strokeStyle = '#1a1020'; for (let k = 0; k < 4; k++) for (const d of [-1, 1]) { const kx = sx + d * s * (0.18 + k * 0.05), ky = sy - s * 0.34 + (k % 2 ? Math.sin(ph * 3) * s * 0.05 : 0); L([sx + d * s * 0.08, sy - s * 0.25], [kx, ky], s * 0.04); L([kx, ky], [kx + d * s * 0.12, sy], s * 0.04); }
+    ctx.fillStyle = C.col; ctx.beginPath(); ctx.ellipse(sx - f * s * 0.12, sy - s * 0.26, s * 0.2, s * 0.15, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(sx + f * s * 0.12, sy - s * 0.24, s * 0.1, 0, 7); ctx.fill(); return; }
+  if (c === 'ghost') { const y0 = sy - s * (0.25 + 0.08 * Math.sin(now * 2 + ph)); ctx.fillStyle = 'rgba(207,230,255,.55)'; ctx.beginPath(); ctx.arc(sx, y0 - s * 0.5, s * 0.2, Math.PI, 0); ctx.lineTo(sx + s * 0.2, y0); for (let k = 0; k <= 4; k++) ctx.lineTo(sx + s * 0.2 - k * s * 0.1, y0 + (k % 2 ? -s * 0.08 : 0)); ctx.fill(); return; }
+  const hunch = c === 'werewolf' || c === 'ghoul' ? 0.12 : c === 'zombie' ? 0.05 : 0, big = c === 'werewolf' ? 1.2 : c === 'vampire' ? 1.1 : 1; s *= big;
+  const hip = [sx, sy - s * 0.48], neck = [sx + f * s * (0.03 + hunch), sy - s * (0.8 - hunch * 0.6)];
+  ctx.strokeStyle = C.col; L(hip, [sx + sw * s, sy]); L(hip, [sx - sw * s, sy]); L(hip, neck);
+  if (c === 'zombie' || c === 'ghoul') { L(neck, [neck[0] + f * s * 0.38, neck[1] + s * 0.05]); L(neck, [neck[0] + f * s * 0.34, neck[1] + s * 0.14]); }   // arms out in front
+  else if (c === 'werewolf') { L(neck, [neck[0] + f * s * 0.25, neck[1] + s * 0.3]); L(neck, [neck[0] - f * s * 0.1, neck[1] + s * 0.32]); }
+  else { L(neck, [sx + f * s * 0.3, sy - s * 0.58]); L(neck, [sx - f * s * 0.18, sy - s * 0.55]); }
+  if (c === 'skeleton') { ctx.strokeStyle = '#a09a88'; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(sx - s * 0.08, sy - s * (0.72 - k * 0.07)); ctx.lineTo(sx + s * 0.08, sy - s * (0.72 - k * 0.07)); ctx.stroke(); } }
+  if (c === 'vampire') { ctx.fillStyle = '#1a0a10'; ctx.beginPath(); ctx.moveTo(neck[0] - s * 0.1, neck[1]); ctx.lineTo(sx - f * s * 0.35, sy - s * 0.1); ctx.lineTo(sx, sy - s * 0.2); ctx.fill(); }
+  if (c === 'necro') { ctx.fillStyle = '#1c2a20'; ctx.beginPath(); ctx.moveTo(neck[0], neck[1]); ctx.lineTo(sx - s * 0.25, sy); ctx.lineTo(sx + s * 0.25, sy); ctx.fill(); ctx.save(); ctx.shadowColor = '#3fff88'; ctx.shadowBlur = 16; ctx.fillStyle = '#7fffaa'; ctx.beginPath(); ctx.arc(sx + f * s * 0.32, sy - s * 0.95, s * 0.07, 0, 7); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = C.col; ctx.beginPath(); ctx.arc(neck[0] + f * s * hunch, neck[1] - s * 0.12, s * (c === 'werewolf' ? 0.15 : 0.12), 0, 7); ctx.fill();
+  if (c === 'werewolf') { ctx.beginPath(); ctx.moveTo(neck[0] + f * s * 0.05, neck[1] - s * 0.22); ctx.lineTo(neck[0] + f * s * 0.1, neck[1] - s * 0.36); ctx.lineTo(neck[0] + f * s * 0.18, neck[1] - s * 0.24); ctx.fill(); ctx.beginPath(); ctx.ellipse(neck[0] + f * s * 0.3, neck[1] - s * 0.1, s * 0.1, s * 0.06, 0, 0, 7); ctx.fill(); }
+}
+const EYE = { zombie: '#b8ff6a', skeleton: '#ffb040', bat: '#ff7040', ghoul: '#ffe060', ghost: '#bfe8ff', spider: '#ff2a2a', werewolf: '#ffd000', necro: '#40ff90', vampire: '#ff1030' };
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#0b0a14'; ctx.fillRect(0, 0, W, H);
   if (!J) return;
-  const z = Math.min(W, H) / 20;
+  document.querySelector('.bar').style.display = J.hunt ? 'none' : '';
+  if (J.hunt) return drawHunt();
+  const z = Math.min(W, H) / 32;
   J.cx = J.cx == null ? J.x : lerp(J.cx, J.x, 0.12); J.cy = J.cy == null ? J.y : lerp(J.cy, J.y, 0.12);
   const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 4, vh = H / z / 2 + 5;
   const vis = (x, y, m = 0) => Math.abs(x - J.cx) < vw + m && Math.abs(y - J.cy) < vh + m;
@@ -587,13 +1156,17 @@ function draw() {
       if (boss) { for (let k = -5; k <= 5; k += 0.8) { const kk = k; push(o.y - R, () => stake(o.x + kk, o.y - R)); push(o.y + R, () => { if (Math.abs(kk) > 1.2) stake(o.x + kk, o.y + R); }); push(o.y + kk, () => { stake(o.x - R, o.y + kk); stake(o.x + R, o.y + kk); }); }
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) push(o.y + sy * R + 0.01, () => { const x = X(o.x + sx * R), y = Y(o.y + sy * R); ctx.fillStyle = '#5a3f26'; ctx.fillRect(x - 0.6 * z, y - 3 * z, 1.2 * z, 3 * z); ctx.fillStyle = '#7a5532'; ctx.fillRect(x - 0.8 * z, y - 3.4 * z, 1.6 * z, 0.5 * z); ctx.fillStyle = dim ? '#777' : '#c0392b'; ctx.beginPath(); ctx.moveTo(x, y - 3.4 * z); ctx.lineTo(x, y - 4.6 * z); ctx.lineTo(x + 0.8 * z, y - 4.3 * z); ctx.lineTo(x, y - 4.0 * z); ctx.fill(); }); }
       else for (let a = 0; a < 6.28; a += 0.3) { if (Math.abs(a - 2.36) < 0.35) continue; const sx = o.x + Math.cos(a) * R, sy = o.y + Math.sin(a) * R * 0.8; push(sy, () => stake(sx, sy)); }
-      for (let k = 0; k < (boss ? 4 : 3); k++) { const a = k * 2.1 + 0.9, tx = o.x + Math.cos(a) * (boss ? 3 : 1.9), ty = o.y + Math.sin(a) * (boss ? 2.6 : 1.5); push(ty, () => tent(tx, ty, dim ? '#6a6a6a' : '#9a4034', dim ? '#4a4a4a' : '#6e2a22')); }
+      const K = !boss && CAMP_KINDS[o.kind], kn = !boss && (o.known || o.met), tc = boss || (kn && o.kind === 'bandits') ? ['#9a4034', '#6e2a22'] : kn && K.good === true ? ['#4a7a4a', '#2e5030'] : ['#8a7458', '#5e4c38'];
+      for (let k = 0; k < (boss ? 4 : 3); k++) { const a = k * 2.1 + 0.9, tx = o.x + Math.cos(a) * (boss ? 3 : 1.9), ty = o.y + Math.sin(a) * (boss ? 2.6 : 1.5); push(ty, () => tent(tx, ty, dim ? '#6a6a6a' : tc[0], dim ? '#4a4a4a' : tc[1])); }
       push(o.y, () => flame(o.x, o.y, dim));
-      if (!dim) { const g = boss ? CAMP[6] : CAMP[o.tier]; g.forEach(([c], i) => { const a = i / g.length * 6.283 + 0.4, ex = o.x + Math.cos(a) * 1.2, ey = o.y + Math.sin(a) * 0.9; push(ey, () => stick(X(ex), Y(ey), (c === 'boss' ? 2 : 1.4) * z, CLS_COL[c], c, 0, 0, Math.sign(o.x - ex) || 1)); }); }
+      if (!dim) { const g = boss ? CAMP[6] : campGroup(o).map(q => [q.c]), col = c => boss ? CLS_COL[c] : kn ? (K.good === true || o.friend ? '#9dd88a' : K.good === false ? CLS_COL[c] : '#e0c080') : '#cfc3a8';
+        const sleepy = !boss && isNight(); g.forEach(([c], i) => { const a = i / g.length * 6.283 + 0.4, ex = o.x + Math.cos(a) * 1.2, ey = o.y + Math.sin(a) * 0.9; push(ey, () => { if (sleepy && i) { ctx.fillStyle = col(c); ctx.fillRect(X(ex) - 0.6 * z, Y(ey) - 0.18 * z, 1.2 * z, 0.18 * z); } else stick(X(ex), Y(ey), (c === 'boss' ? 2 : 1.4) * z, col(c), c, 0, 0, Math.sign(o.x - ex) || 1); }); }); }
       if (o.prize && !dim) push(o.y - 0.5, () => { ctx.font = (0.9 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.save(); ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 14; ctx.fillText(MATS[o.prize], X(o.x), Y(o.y) - (1.6 + 0.12 * Math.sin(now * 3)) * z); ctx.restore(); });
-      label(dim ? 'BEATEN' : boss ? '☠ THE BOSS — the fort' : 'ENEMY CAMP ' + '★'.repeat(o.tier) + (o.prize ? ' · ' + MATS[o.prize] + ' ' + MAT_NAME[o.prize] : ''), o.x, o.y - R, dim ? '#a79fbd' : o.prize ? '#ffd27a' : '#ff9a5a', (boss ? 4.8 : 1.4) * z); } }
+      label(dim ? 'BEATEN' : boss ? '☠ THE BOSS — the fort' : (o.friend ? '☮ ' : '') + (kn ? K.n : 'CAMP — who?') + ' ' + '★'.repeat(o.tier) + (o.prize ? ' · ' + MATS[o.prize] + ' ' + MAT_NAME[o.prize] : ''), o.x, o.y - R, dim ? '#a79fbd' : o.prize ? '#ffd27a' : kn ? K.col : '#e8dcc0', (boss ? 4.8 : 1.4) * z); }
+    if (o.hint && !o.gone && !o.done) label('❗', o.x, o.y, '#ffd27a', 2.6 * z); }
   for (const a of J.animals) if (vis(a.x, a.y, 2) && seen(a.x, a.y)) push(a.y, () => animal(X(a.x), Y(a.y), 1.1 * z, a));
-  for (const p of J.patrols) { const d = Math.hypot(p.x - J.x, p.y - J.y); if (d > 14 || !vis(p.x, p.y, 2)) continue;
+  for (const m of J.mobs || []) { if (!vis(m.x, m.y, 2)) continue; m.g.forEach((c, i) => { const ux = m.x + (i - (m.g.length - 1) / 2) * 0.6 * -m.f, uy = m.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => creature(X(ux), Y(uy), 1.4 * z, c, m.phase + i, m.run, m.f)); }); }
+  for (const p of J.patrols) { const d = Math.hypot(p.x - J.x, p.y - J.y); if (d > 14 || !vis(p.x, p.y, 2) || isNight()) continue;
     if (!p.alert) { const R = (treeAt(J.x, J.y) ? 3.5 : 7.5) * z; ctx.fillStyle = 'rgba(255,90,70,.10)'; ctx.strokeStyle = 'rgba(255,90,70,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(p.x), Y(p.y)); ctx.ellipse(X(p.x), Y(p.y), R, R * 0.8, 0, p.f > 0 ? -1.4 : Math.PI - 1.4, p.f > 0 ? 1.4 : Math.PI + 1.4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     PATROL[p.tier].forEach(([c], i, arr) => { const ux = p.x + (i - (arr.length - 1) / 2) * 0.5 * -p.f, uy = p.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => stick(X(ux), Y(uy), 1.4 * z, '#ff6b5a', c, p.phase + i, p.run, p.f)); });
     if (p.alert) label('‼', p.x, p.y, '#ff3b2f', 1.8 * z); }
@@ -602,19 +1175,59 @@ function draw() {
     if (J.gather) { const k = J.gather.t / J.gather.T; ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(J.x), Y(J.y) - 2.3 * z, 0.4 * z, -Math.PI / 2, -Math.PI / 2 + k * 6.283); ctx.stroke(); } });
   D.sort((a, b) => a.y - b.y); for (const d of D) d.f();
   { const hx = X(J.x), hy = Y(J.y), g = ctx.createRadialGradient(hx, hy, 10 * z, hx, hy, 14 * z); g.addColorStop(0, 'rgba(10,10,28,0)'); g.addColorStop(1, 'rgba(10,10,28,.42)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  const fc = fogCanvas(); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fc, X(-FOG), Y(-FOG), (FW + 2) * FOG * z, (FH + 2) * FOG * z); ctx.restore();
+  const dk = darkAt(J.clock); if (dk > 0.01) drawDark(dk, X, Y, z);
+  const fc = fogCanvas(); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; if (dk > 0.01) ctx.globalAlpha = 1 - dk * 0.6; ctx.drawImage(fc, X(-FOG), Y(-FOG), (FW + 2) * FOG * z, (FH + 2) * FOG * z); ctx.restore();
+  if (dk > 0.01) drawNightTop(dk, X, Y, z);
+  if (J.mini) drawMini();
   if (J.ambushIn > 0) { ctx.fillStyle = `rgba(180,20,20,${0.25 + 0.2 * Math.sin(now * 30)})`; ctx.fillRect(0, 0, W, H); }
   drawHUD(fc);
 }
+let DK = null;
+function drawDark(dk, X, Y, z) {   // night (Craig): black except the torch light and the glow of the party; towns stand out; camps glow softly
+  if (!DK) DK = document.createElement('canvas'); if (DK.width !== cv.width || DK.height !== cv.height) { DK.width = cv.width; DK.height = cv.height; }
+  const g = DK.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.fillStyle = `rgba(2,3,10,${0.985 * dk})`; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-out';
+  const hole = (x, y, r0, r1, a = 1) => { if (x < -r1 || y < -r1 || x > W + r1 || y > H + r1) return; const gr = g.createRadialGradient(x, y, r0, x, y, r1); gr.addColorStop(0, `rgba(0,0,0,${a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r1, 0, 7); g.fill(); };
+  const fl = 1 + 0.04 * Math.sin(now * 11) + 0.03 * Math.sin(now * 17.3);
+  hole(X(J.x), Y(J.y) - 0.8 * z, 2.2 * z * fl, 5.2 * z * fl, 1);   // your torch: bright inside, dim ring outside
+  J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 12)] || { x: J.x, y: J.y }; hole(X(q.x), Y(q.y) - 0.8 * z, 0.4 * z, 2.3 * z, p.cls === 'mage' ? 0.85 : 0.6); });
+  for (const o of J.objs) { if (o.gone) continue; const x = X(o.x), y = Y(o.y);
+    if (o.t === 'village') hole(x, y - 0.6 * z, 3 * z, 8.5 * z, 1);
+    else if (o.t === 'boss') hole(x, y, 1 * z, 6 * z, 0.75);
+    else if (o.t === 'site' || o.t === 'camp') hole(x, y, 0.2 * z, 2.6 * z, o.done ? 0.2 : 0.5); }
+  for (const w of J.wisps || []) hole(X(w.x), Y(w.y) - 1 * z, 0.1 * z, 1.6 * z, 0.55);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(DK, 0, 0); ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; const tx = X(J.x), ty = Y(J.y) - 0.8 * z, tg = ctx.createRadialGradient(tx, ty, 0, tx, ty, 4.8 * z * fl); tg.addColorStop(0, `rgba(255,140,50,${0.2 * dk})`); tg.addColorStop(1, 'rgba(255,140,50,0)'); ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+function drawNightTop(dk, X, Y, z) {   // on top of the fog: lights you can see from far away, and eyes in the dark
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const glow = (x, y, r, col) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  for (const o of J.objs) { if (o.gone) continue; const x = X(o.x), y = Y(o.y); if (x < -200 || y < -200 || x > W + 200 || y > H + 200) continue;
+    if (o.t === 'village') { glow(x, y - 0.8 * z, 7 * z, `rgba(255,170,80,${0.5 * dk})`); for (const [dx, dy] of [[-1.8, -1.2], [1.6, -1.4], [-0.6, 1.4], [2, 1]]) glow(X(o.x + dx), Y(o.y + dy) - 0.5 * z, 0.5 * z, `rgba(255,220,140,${0.9 * dk})`); }
+    if (o.t === 'site' || o.t === 'camp' || o.t === 'boss') { const f = 0.8 + 0.2 * Math.sin(now * 9 + o.x); glow(x, y, (o.t === 'boss' ? 3 : 1.6) * z, `rgba(255,150,60,${(o.done ? 0.06 : 0.18) * dk})`); if (!o.done) glow(x, y - 0.2 * z, 0.32 * z * f, `rgba(255,230,170,${0.95 * dk})`); } }
+  for (const w of J.wisps || []) { const x = X(w.x), y = Y(w.y) - (1 + 0.2 * Math.sin(now * 2 + w.ph)) * z, f = 0.8 + 0.2 * Math.sin(now * 9 + w.ph); glow(x, y, 1.6 * z, `rgba(255,150,60,${0.18 * dk})`); glow(x, y, 0.32 * z * f, `rgba(255,230,170,${0.95 * dk})`); }   // looks just like a camp light…
+  ctx.restore();
+  for (const m of J.mobs || []) { const d = Math.hypot(m.x - J.x, m.y - J.y); if (d < 4.8 || d > 18) continue;   // outside your light: only their eyes
+    const blink = Math.sin(now * 1.3 + m.phase * 3) > -0.92; if (!blink) continue;
+    m.g.forEach((c, i) => { const ux = m.x + (i - (m.g.length - 1) / 2) * 0.6 * -m.f, uy = m.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0), ex = X(ux) + m.f * 0.08 * z, ey = Y(uy) - (c === 'bat' ? 1 : c === 'spider' ? 0.3 : 1.25) * z;
+      ctx.save(); ctx.shadowColor = EYE[c]; ctx.shadowBlur = 10; ctx.fillStyle = EYE[c]; ctx.globalAlpha = dk * clamp((18 - d) / 6, 0, 1); ctx.beginPath(); ctx.arc(ex - 0.07 * z, ey, 0.05 * z + 1, 0, 7); ctx.arc(ex + 0.07 * z, ey, 0.05 * z + 1, 0, 7); ctx.fill(); ctx.restore(); }); }
+  for (const o of J.objs) if (o.t === 'village' && !o.gone) { const x = X(o.x), y = Y(o.y) - 3.2 * z; if (x < -100 || x > W + 100 || y < -40 || y > H + 40) continue; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(255,210,122,${0.9 * dk})`; ctx.fillText('🛖 ' + o.name, x, y); }
+}
 function drawHUD(fc) {
   const pad = 12; ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(10,8,20,.62)'; ctx.fillRect(pad - 6, pad - 6, Math.min(W * 0.6, 440), 92);
+  ctx.fillStyle = 'rgba(10,8,20,.62)'; ctx.fillRect(pad - 6, pad - 6, Math.min(W * 0.6, 440), 112);
   ctx.fillStyle = CLS_COL[J.cls]; ctx.font = '900 16px system-ui'; ctx.fillText((J.cls === 'fighter' ? '⚔️' : J.cls === 'archer' ? '🏹' : '🧙') + ' ' + J.cls.toUpperCase() + '  ·  LEVEL ' + J.lv, pad, pad + 14);
   const bw = Math.min(W * 0.6, 440) - 18;
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(pad, pad + 22, bw, 9); ctx.fillStyle = '#ff6b5a'; ctx.fillRect(pad, pad + 22, bw * J.hp, 9);
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(pad, pad + 35, bw, 7); ctx.fillStyle = '#9dff8a'; ctx.fillRect(pad, pad + 35, bw * (J.lv >= MAX_LV ? 1 : J.xp / xpNeed(J.lv)), 7);
   ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.font = '700 11px system-ui'; ctx.fillText('HEALTH ' + Math.round(J.hp * 100) + '%   ·   EXP ' + J.xp + ' / ' + (J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)) + (J.party.length ? '   ·   friends: ' + J.party.map(p => p.cls).join(', ') : ''), pad, pad + 56);
   ctx.font = '700 15px system-ui'; ctx.fillStyle = '#f6eedf'; ctx.fillText(['wood', 'iron', 'mana', 'feather', 'leather', 'herb', 'stone'].map(k => MATS[k] + J.mats[k]).join('  ') + (RARE.some(k => J.mats[k]) ? '  ' + RARE.filter(k => J.mats[k]).map(k => MATS[k] + J.mats[k]).join('  ') : ''), pad, pad + 78);
+  { const c = ((J.clock % CYCLE) + CYCLE) % CYCLE, night = isNight(), left = night ? (c < DAY_LEN + DUSK + NIGHT_LEN ? DAY_LEN + DUSK + NIGHT_LEN - c : CYCLE - c) + DUSK * 0 : (c < DAY_LEN ? DAY_LEN - c : CYCLE - c + DAY_LEN);
+    const hl = hungerLv(); ctx.font = '800 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = night ? '#9fb4ff' : '#ffd27a';
+    ctx.fillText((night ? '🌙 NIGHT — ' + Math.ceil(left) + 's to dawn' : '☀ DAY — ' + Math.ceil(left) + 's to dark'), pad, pad + 98);
+    ctx.fillStyle = hl ? '#ff6b5a' : 'rgba(246,238,223,.8)'; ctx.fillText('🍖 ' + (J.mats.food || 0) + ' · ' + ['fed', 'HUNGRY (slow)', 'STARVING (slow, half health)'][hl], pad + 190, pad + 98);
+    document.querySelector('.bar').style.display = J.hunt ? 'none' : '';
+    const bf = $('bFood'); bf.textContent = '🍖' + (J.mats.food || 0); bf.classList.toggle('hungry', hl > 0); }
   if (J.msg && now - J.msgT < 4.5) { ctx.font = '800 19px system-ui'; ctx.textAlign = 'center'; const tw = ctx.measureText(J.msg).width; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W / 2 - tw / 2 - 12, H * 0.24 - 24, tw + 24, 34); ctx.fillStyle = J.msgBad ? '#ff6b5a' : '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.24); }
   // little map (top right, under the buttons)
   const mw = Math.min(200, W * 0.24), mh = mw * MAP_H / MAP_W, mx = W - mw - 12, my = 64, k = mw / MAP_W;
@@ -626,6 +1239,8 @@ function drawHUD(fc) {
   const MC = { camp: '#ff6b5a', boss: '#ff3b2f', village: '#ffd27a', site: '#ff8a3d', mine: '#c8d2dc', crystal: '#c9a8ff', friend: '#7ad7ff' };
   for (const o of J.objs) { if (o.gone || !MC[o.t] || !seen(o.x, o.y)) continue; const s = o.t === 'boss' ? 7 : o.t === 'village' ? 5 : 4; ctx.fillStyle = o.done ? '#777' : o.prize ? '#ffd27a' : MC[o.t]; ctx.fillRect(mx + o.x * k - s / 2, my + o.y * k - s / 2, s, s); }
   { const b = J.objs.find(o => o.t === 'boss'); ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('☠', mx + b.x * k, my + b.y * k + 4); }   // you always know where the boss is
+  for (const o of J.objs) if (o.hint && !o.gone && !o.done) { ctx.fillStyle = '#ffd27a'; ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('❗', mx + o.x * k, my + o.y * k + 4); }
+  if (isNight()) { ctx.fillStyle = 'rgba(3,4,14,.55)'; ctx.fillRect(mx, my, mw, mh); }
   ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(mx + J.x * k, my + J.y * k, 3.5, 0, 7); ctx.fill();
   // move pad hint + the action button
   for (const T of touches.values()) { ctx.strokeStyle = 'rgba(140,200,255,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(T.x0, T.y0, 55, 0, 7); ctx.stroke(); const dx = T.x - T.x0, dy = T.y - T.y0, d = Math.hypot(dx, dy), s = d > 55 ? 55 / d : 1; ctx.fillStyle = 'rgba(255,210,122,.55)'; ctx.beginPath(); ctx.arc(T.x0 + dx * s, T.y0 + dy * s, 20, 0, 7); ctx.fill(); }
@@ -646,6 +1261,7 @@ renderStart();
 $('bGo').onclick = () => { J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; say(J.wins ? 'Welcome back.' : 'The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
 $('bNew').onclick = () => { if (load(pickCls) && !confirm('Start a NEW ' + pickCls + ' journey? The saved one is lost.')) return; J = newWorld(pickCls); save(); $('start').hidden = true; say('The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('bHelpX').onclick = () => { $('help').hidden = true; };
+$('bFood').onclick = () => eat();
 $('bBag').onclick = () => { if (J && $('start').hidden && $('fight').hidden) openBag(); };
 $('bMenu').onclick = () => { if (!J || !$('fight').hidden) return; save(); closeMenu(); renderStart(); $('start').hidden = false; };
 $('buildTag').textContent = BUILD;
