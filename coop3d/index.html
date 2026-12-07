@@ -48,6 +48,8 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <h1>⚔️🏹 ARM LAB 3D · CO-OP</h1>
   <div class="row"><span class="small">Your name</span><input id="nameIn" maxlength="10" placeholder="NAME" autocomplete="off"></div>
   <div class="row"><span class="small">You play</span><button id="cFighter">⚔️ Fighter</button><button id="cArcher">🏹 Archer</button><button id="cMage">🧙 Mage</button></div>
+  <div class="row" id="wRow"><span class="small">Weapon</span><span id="wBtns"></span></div>
+  <p class="small" id="wWhat" style="margin-top:-6px"></p>
   <div id="vMain" class="row"><button class="big" id="bSolo">PLAY ALONE</button><button id="bHost">HOST CO-OP</button><button id="bJoinOpen">JOIN</button></div>
   <div id="vJoin" class="row" hidden><input id="codeIn" class="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="big" id="bJoin">JOIN</button></div>
   <div id="vRoom" class="col" hidden>
@@ -76,7 +78,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>🎯 Quick target</b> (archers and mages): tap the red 🎯 button to lock onto an enemy — nearest first; tap again for the next one. Your aim follows him. (Tapping an enemy on screen still works too.)</p>
   <p><b>Special arrows:</b> the round button at the top-left of the bow circle shows your arrow. Tap it to pick another: every single arrow from Stick Duel is there (fire, ice, explosive, black hole, portal, clone…). As many shots as you like for now.</p>
   <p><b>Shields</b> break after 4 arrows (it says how many are left) — then he can't block any more.</p>
-  <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = stab. <b>SHIELD</b> button blocks swords and arrows.</p>
+  <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = stab. <b>SHIELD</b> button blocks swords and arrows. <b>Weapons</b> (pick one under 'You play'): 🗡️ sword (all-round + shield) · 🔱 spear (long reach, hard stabs, + shield) · 🪓 battle axe (slow, hard, smashes shields, + shield) · 🔨 war hammer (TWO-HANDED: can't block at all, very slow, huge hits and knock-ups, chop = ground slam) · ⚔️ twin daggers (very fast small hits, block by crossing them).</p>
   <p><b>Left circle:</b> push = walk (edge = run). Flick up = jump, flick down and hold = duck, fast flick sideways = roll.</p>
   <button id="bClose">OK</button>
 </div></div>
@@ -130,6 +132,17 @@ const MOVES = {
   swing: { name: 'BIG SWING',       wind: { f: -0.25, u: 1.6, s: 0.65 },  hit: { f: 0.5, u: 1.25, s: -0.5 },  w: 0.2, st: 0.24, step: 1.8, dmg: 1.3 },
 };
 const AI_MOVES = ['chop', 'rise', 'cutR', 'cutL', 'lowR', 'lowL', 'stab', 'swing'];
+// WEAPONS (Craig 2026-12-07: "improve the sword swings and some different weapons"). len = blade / handle length from the hand (= reach), wm = wind-up time ×, st = strike time ×, dmg ×, cd = rest after a hit, sh = carries a shield
+const WEAPONS = {
+  sword:   { name: 'SWORD',        who: 'SWORDSMAN', ic: '🗡️', len: 0.95, w: 0.022, grip: 0.12, wm: 1,    st: 1,    dmg: 1,   step: 1,    cd: 0.4,  sh: true,  col: [1, 0.95, 0.85], what: 'all-round: good swings and a shield' },
+  spear:   { name: 'SPEAR',        who: 'SPEARMAN',  ic: '🔱', len: 1.6,  w: 0.02,  grip: 0.45, wm: 1.05, st: 1,    dmg: 0.9, step: 1.25, cd: 0.4,  sh: true,  col: [0.7, 0.9, 1],   what: 'long reach: hit them before they reach you. Stabs hit extra hard. Shield too' },
+  axe:     { name: 'BATTLE AXE',   who: 'AXEMAN',    ic: '🪓', len: 0.92, w: 0.022, grip: 0.14, wm: 1.3,  st: 1.1,  dmg: 1.4, step: 1,    cd: 0.45, sh: true,  col: [1, 0.65, 0.4],  what: 'slower, hits hard and smashes shields. Shield too' },
+  hammer:  { name: 'WAR HAMMER',   who: 'BRUTE',     ic: '🔨', len: 1.05, w: 0.026, grip: 0.32, wm: 1.95, st: 1.45, dmg: 2.4, step: 0.9,  cd: 0.7,  sh: false, two: true, col: [1, 0.85, 0.45], what: 'TWO-HANDED: you can NOT block. Very slow, but each hit is huge and knocks them flying; CHOP = ground slam' },
+  daggers: { name: 'TWIN DAGGERS', who: 'ROGUE',     ic: '⚔️', len: 0.46, w: 0.018, grip: 0.08, wm: 0.55, st: 0.7,  dmg: 0.6, step: 1.2,  cd: 0.2,  sh: false, col: [0.75, 1, 0.85], what: 'very fast, small hits, quick combos. Blocks by crossing the blades' },
+};
+const WPN_KEYS = Object.keys(WEAPONS), wpOf = F => WEAPONS[F && F.wp] || WEAPONS.sword;
+const pickWp = (lv = 5) => Math.random() < Math.min(0.75, 0.2 + 0.1 * lv) ? WPN_KEYS[1 + Math.floor(Math.random() * 4)] : 'sword';   // enemy fighters: some carry other weapons (more of them at higher levels)
+const aiMove = F => F.wp === 'spear' && Math.random() < 0.5 ? 'stab' : F.wp === 'hammer' && Math.random() < 0.4 ? 'chop' : AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)];
 
 function newF(x, z, ai, col) { return { x, z, yaw: 0, ai, col, vx: 0, vz: 0, kx: 0, kz: 0, ph: 0, m: 0, y: 0, vy: 0, cr: 0, sh: 0, jl: false, land: 0, bob: 0, mvF: 1, mvS: 0,
   hand: V(GUARD.f, GUARD.u, GUARD.s), hv: V(), bdir: V(0.73, 0.68, 0).normalize(), tipPrev: null, tipSpd: 0, blade: null, trail: [],
@@ -154,6 +167,9 @@ let collect = null;
 function limb(mat, r = 0.045, L0 = 0.3) { const m = new THREE.Mesh(r ? new THREE.CapsuleGeometry(r, L0, 4, 10) : new THREE.CylinderGeometry(1, 1, 1, 8), mat); m.userData.L0 = r ? L0 : 1; m.userData.cap = !!r; m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
 function ball(mat) { const m = new THREE.Mesh(sphGeo, mat); m.castShadow = true; scene.add(m); if (collect) collect.push(m); return m; }
 function setLimb(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); if (m.userData.cap) m.scale.set(1, L / m.userData.L0, 1); else m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
+const axeGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(0, -0.05); sh.lineTo(0.05, -0.07); sh.quadraticCurveTo(0.2, -0.16, 0.22, -0.02); sh.quadraticCurveTo(0.24, 0.12, 0.13, 0.2); sh.lineTo(0.05, 0.08); sh.lineTo(0, 0.06); sh.lineTo(0, -0.05);   // a curved axe blade, flat, in the y–z plane
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }); g.translate(0, 0, -0.011); g.rotateY(-Math.PI / 2); return g; })();
+const hamGeo = new THREE.BoxGeometry(0.13, 0.13, 0.32), spearGeo = new THREE.ConeGeometry(0.05, 0.3, 4).translate(0, 0.15, 0), ironM = new THREE.MeshStandardMaterial({ color: '#7d8590', metalness: 0.6, roughness: 0.45 });
 function makeRig(col, dark) {
   collect = [];
   const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }), matD = new THREE.MeshStandardMaterial({ color: dark, roughness: 0.7 });
@@ -168,6 +184,8 @@ function makeRig(col, dark) {
   const hatM = new THREE.MeshStandardMaterial({ color: '#4b2f92', roughness: 0.7 });   // the mage: hat, staff with a gem, and the spell glowing in his hand
   R.staff = limb(wood, 0); R.gem = ball(new THREE.MeshBasicMaterial({ color: '#c9a8ff' })); R.orb = ball(new THREE.MeshBasicMaterial({ color: '#ffffff' })); R.gem.castShadow = R.orb.castShadow = false;
   R.hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 14).translate(0, 0.21, 0), hatM); R.brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.025, 22), hatM); R.hat.castShadow = R.brim.castShadow = true; scene.add(R.hat, R.brim); collect.push(R.hat, R.brim);
+  R.axe = new THREE.Mesh(axeGeo, steel); R.ham = new THREE.Mesh(hamGeo, ironM); R.spearH = new THREE.Mesh(spearGeo, steel); for (const m of [R.axe, R.ham, R.spearH]) { m.castShadow = true; scene.add(m); collect.push(m); }
+  R.dag2 = limb(steel, 0); R.dgrip2 = limb(wood, 0); R.haft = limb(wood, 0);
   R.mats = [mat, matD, steel, gold, wood, R.shield.material, R.rim.material, bowM, hatM];
   R.shield.castShadow = true; R.rim.castShadow = true; scene.add(R.shield, R.rim); collect.push(R.shield, R.rim); R.all = collect; collect = null; return R;
 }
@@ -179,7 +197,7 @@ let aimZoom = false, curFov = 55;   // YOUR bow pad (each screen has its own)
 const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a84a62'], ['#ff5a5a', '#a83838'], ['#ffb26a', '#b87a3a'], ['#d86aa8', '#98447a']];
 const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a']];   // you blue, player 2 green
 const SET = { n: clamp(+(localStorage.getItem('coop3d_n') || 3), 1, 6), mix: localStorage.getItem('coop3d_mix') || 'random', still: localStorage.getItem('coop3d_still') === '1' };   // the computer men (host chooses)
-let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorage.getItem('coop3d_name') || '';
+let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorage.getItem('coop3d_name') || '', myWp = localStorage.getItem('coop3d_wp') || 'sword';
 // ── QUEST MODE (Stick Quest map, Craig 2026-12-05): the map opens this page in a frame with the fight in the URL (#q=…);
 //    we set up those enemies + your level/gear, count the damage YOU deal (and friendly fire), and send the result back.
 const QUEST = (() => { try { if (!/quest=1/.test(location.search)) return null; const m = location.hash.match(/q=([^&]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { return null; } })();
@@ -193,12 +211,12 @@ function newRound() {   // alone or hosting: everyone back to the start. Your te
   for (const a of arrows) scene.remove(a.mesh); arrows = []; clearMagic(); spell.loaded = null; for (const Z of ZONES) scene.remove(Z.mesh); ZONES = []; ALLIES = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
   const pl = NET.players.length ? NET.players : [{ id: 'host', name: myName || 'P1', cls: myCls }];
   HUMANS = pl.map((q, i) => { const mage = q.cls === 'mage', archer = q.cls === 'archer' || mage, H = newF(i ? 1.6 : -1.6, mage ? -11 : archer ? -13 : -6, false);   // a mage is an archer that throws spells
-    return Object.assign(H, { human: true, team: 'blue', slot: 'h' + i, archer, mage, name: q.name || 'P' + (i + 1), pid: q.id, inp: blankInp(), bw: { drawing: false, draw: 0, el: 0 }, yaw: 0 }); });
+    return Object.assign(H, { human: true, team: 'blue', slot: 'h' + i, archer, mage, wp: QUEST ? (WEAPONS[QUEST.wp] ? QUEST.wp : 'sword') : WEAPONS[q.wp] ? q.wp : (pl.length === 1 ? myWp : 'sword'), name: q.name || 'P' + (i + 1), pid: q.id, inp: blankInp(), bw: { drawing: false, draw: 0, el: 0 }, yaw: 0 }); });
   P = HUMANS.find(H => H.pid === NET.myId) || HUMANS[0];
   FOES = []; const fi = [], ai = [];
   for (let i = 0; i < SET.n; i++) (SET.mix === 'archers' || (SET.mix === 'random' && Math.random() < 0.5) ? ai : fi).push(i);
   const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
-    FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, name: (archer ? 'RED ARCHER' : 'RED FIGHTER') + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
+    FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, wp: archer ? 'sword' : (F.wp = pickWp()), name: (archer ? 'RED ARCHER' : 'RED ' + WEAPONS[F.wp].who) + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
   spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
   if (QUEST) questSetup();
 }
@@ -209,7 +227,7 @@ function questSetup() {   // your level + gear, the enemies the map sent, and yo
     const F = newF((k - (n - 1) / 2) * (archer ? 3 : 2.2), boss ? 10 : archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, true);
     Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, mage: q.c === 'mage', dummy: false, strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5,
       name: boss ? 'THE BOSS' : 'RED ' + q.c.toUpperCase() + ' L' + lv, maxHp: boss ? 420 : Math.round(100 * (1 + 0.18 * (lv - 1))), qd: boss ? 1.5 : 1 + 0.08 * (lv - 1) });
-    if (boss) { F.sc = F.sc0 = 1.35; F.shN = 12; } F.hp = F.maxHp; return F; });
+    if (boss) { F.sc = F.sc0 = 1.35; F.shN = 12; } F.wp = boss ? 'hammer' : archer ? 'sword' : WEAPONS[q.wp] ? q.wp : pickWp(lv); if (!archer && !boss && F.wp !== 'sword') F.name = 'RED ' + WEAPONS[F.wp].who + ' L' + lv; F.hp = F.maxHp; return F; });
   (QUEST.allies || []).slice(0, 2).forEach((q, i) => { const archer = q.c === 'archer' || q.c === 'mage', slot = 'q' + i; if (!rigs[slot]) rigs[slot] = makeRig('#7fe08a', '#4f9a5a');
     const A = newF(i ? 3.2 : -3.2, archer ? -12 : -4.5, true);
     Object.assign(A, { team: 'blue', slot, idx: 30 + i, archer, mage: q.c === 'mage', qAlly: true, name: 'FRIEND (' + q.c + ')', strafe: i ? -1 : 1, stT: 0.5, yaw: 0, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.5, maxHp: 100 });
@@ -254,12 +272,14 @@ function classifySword(pts, startInner) {
   else k = 'cutL';   // left-to-right
   return { k, power };
 }
-function startMove(F, k, power, wm) { F.mv = { d: MOVES[k], k, t: 0, power, wm }; }
+function startMove(F, k, power, wm) { const W0 = wpOf(F); F.mv = { d: MOVES[k], k, t: 0, power, wm: wm * W0.wm, stm: W0.st }; }
 function moveStep(F, dt) {
   const m = F.mv, d = m.d, w = d.w * m.wm; m.t += dt;
   if (m.t < w) return { T: d.wind, k: 1 - Math.exp(-(18 / m.wm) * dt), active: true, phase: 'wind' };
-  if (m.t < w + d.st) return { T: d.hit, k: 1 - Math.exp(-26 * m.power * dt), active: true, phase: 'strike', step: d.step * 1.4 };
-  if (m.t < w + d.st + 0.22) return { T: GUARD, k: 1 - Math.exp(-8 * dt), active: false, phase: 'recover' };
+  const st = d.st * (m.stm || 1);
+  if (F.wp === 'hammer' && m.k === 'chop' && !m.slam && m.t >= w + st * 0.75 && NET.role !== 'guest') { m.slam = true; hammerSlam(F); }
+  if (m.t < w + st) return { T: d.hit, k: 1 - Math.exp(-26 * m.power / Math.sqrt(m.stm || 1) * dt), active: true, phase: 'strike', step: d.step * 1.4 * wpOf(F).step };
+  if (m.t < w + st + 0.22) return { T: GUARD, k: 1 - Math.exp(-8 * dt), active: false, phase: 'recover' };
   F.mv = null; return null;
 }
 const winding = F => F.mv && F.mv.t < F.mv.d.w * F.mv.wm;
@@ -297,10 +317,10 @@ function armStep(F, T, k, active, dt) {
 }
 function bladeFrom(F, dt) {   // the sword in the world, from his hand and the blade's direction (the joined screen uses this too)
   const h = W3(F, toFUS(F.hand)), fv = fwdOf(F), rv = rightOf(F), bw = fv.clone().multiplyScalar(F.bdir.x).add(V(0, F.bdir.y, 0)).add(rv.clone().multiplyScalar(F.bdir.z)).normalize();
-  const tip = h.clone().add(bw.clone().multiplyScalar(BLADE));
+  const tip = h.clone().add(bw.clone().multiplyScalar(wpOf(F).len));
   if (F.tipPrev) F.tipSpd = lerp(F.tipSpd, tip.distanceTo(F.tipPrev) / dt, 0.5); F.tipPrev = tip.clone();
   F.blade = { a: h.clone().add(bw.clone().multiplyScalar(0.1)), b: tip, h, dir: bw };
-  const now = performance.now(); F.trail.push({ h: h.clone().add(bw.clone().multiplyScalar(0.2)), t: tip, at: now, sp: F.tipSpd }); F.trail = F.trail.filter(q => now - q.at < 110);
+  const now = performance.now(); F.trail.push({ h: h.clone().add(bw.clone().multiplyScalar(0.2)), t: tip, at: now, sp: F.tipSpd }); F.trail = F.trail.filter(q => now - q.at < 170);
 }
 const shieldPos = F => { const sk = F.sh; return { f: lerp(0.3, 0.45, sk), u: lerp(1.25, 1.45, sk), s: lerp(-0.22, -0.02, sk) }; };
 
@@ -321,22 +341,26 @@ function shove(G, A, k) { const fv = fwdOf(A); G.kx += fv.x * k; G.kz += fv.z * 
 
 // ── a fast blade hurts; a moving blade or a raised shield stops it
 function checkHit(A, G) {
-  if (A.hitCD > 0 || A.ko || G.ko || !A.blade || A.tipSpd < 4) return;
+  const AW = wpOf(A), GW = wpOf(G), spd = A.tipSpd * Math.sqrt(0.95 / AW.len);   // tip speed partly evened out, so short daggers and long spears still hit fairly
+  if (A.hitCD > 0 || A.ko || G.ko || !A.blade || spd < 4) return;
   const bl = A.blade;
   if (G.blade && G.tipSpd > 2.5 && segSeg(bl.a, bl.b, G.blade.a, G.blade.b) < 0.06) {
-    const at = bl.b.clone().add(G.blade.b).multiplyScalar(0.5); spark(at, '#ffffff', 10); pop('CLASH', at, '#ffe9a8'); A.hitCD = 0.3; G.hitCD = Math.max(G.hitCD, 0.15); shove(A, A, -1.2); bounce(A); freeze = 0.04; return; }
+    const at = bl.b.clone().add(G.blade.b).multiplyScalar(0.5); spark(at, '#ffffff', 10); fx('clashfx', at.x, at.y, at.z); pop('CLASH', at, '#ffe9a8'); A.hitCD = 0.3; G.hitCD = Math.max(G.hitCD, 0.15); shove(A, A, -1.2); bounce(A); freeze = 0.04; return; }
   const sc = W3(G, shieldPos(G));
-  if (G.sh > 0.5 && ptSeg(sc, bl.a, bl.b) < 0.32) { spark(sc, '#ffd27a', 10); pop('BLOCKED', sc, '#ffd27a'); A.hitCD = 0.35; shove(G, A, 1.4); shove(A, A, -0.8); bounce(A); freeze = 0.04; return; }
+  if (G.sh > 0.5 && !GW.two && ptSeg(sc, bl.a, bl.b) < (GW.sh ? 0.32 : 0.27)) { spark(sc, '#ffd27a', 10); fx('blockfx', sc.x, sc.y, sc.z, A.wp === 'hammer' || A.wp === 'axe' ? 1 : 0); A.hitCD = 0.35; shove(G, A, A.wp === 'hammer' ? 4 : A.wp === 'axe' ? 2.4 : 1.4); shove(A, A, -0.8); bounce(A); freeze = A.wp === 'hammer' ? 0.08 : 0.04;
+    if (A.wp === 'axe' && GW.sh && !G.noShield) { G.shHits = (G.shHits || 0) + 2; if (G.shHits >= (G.shN || SHIELD_ARROWS)) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD SMASHED!', sc, '#ff9a5a', 1.3); } else pop('SHIELD CRACKED · ' + ((G.shN || SHIELD_ARROWS) - G.shHits) + ' left', sc, '#ffb07a'); }
+    else pop(GW.sh ? 'BLOCKED' : 'PARRIED', sc, '#ffd27a'); if (A.wp === 'hammer') G.stunT = Math.max(G.stunT || 0, 0.4); return; }
   const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z);
   let part = null;
   if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
   if (!part) return;
-  const dmg = Math.round(clamp(A.tipSpd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1));
+  const dmg = Math.round(clamp(spd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1) * AW.dmg * (A.wp === 'spear' && A.mv && A.mv.k === 'stab' ? 1.35 : 1));
   if (G.bubT > 0) { bubblePop(G); A.hitCD = 0.4; return; }   // the mage's BUBBLE takes the hit
   if (G.sleepT > 0) G.sleepT = 0;
-  qTally(G, dmg, A); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, 2.4); A.hitCD = 0.4; freeze = 0.07;
+  qTally(G, dmg, A); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; shove(G, A, A.wp === 'hammer' ? 6 : A.wp === 'axe' ? 3.4 : 2.4); A.hitCD = AW.cd; freeze = A.wp === 'hammer' ? 0.12 : A.wp === 'daggers' ? 0.035 : 0.07;
+  if (A.wp === 'hammer') { G.vy = Math.max(G.vy, 4.8); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.9); }
   const at = part === 'head' ? head : part === 'body' ? hip.clone().add(neck).multiplyScalar(0.5) : hip.clone().add(foot).multiplyScalar(0.5);
-  spark(at, '#ff6b5a', 12); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
+  spark(at, '#ff6b5a', 12); fx('hitfx', at.x, at.y, at.z, dmg, A.wp || 'sword'); pop((part === 'head' ? 'HEAD! ' : '') + '-' + dmg, at, '#ff8a7a');
   if (G.hp <= 0) koNow(G);
 }
 
@@ -602,7 +626,7 @@ function arrowStep(dt) {
     let done = false;
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
       const sk = G.sc || 1, big = a.pk === 'grow' ? 0.15 : 0, sc = W3(G, shieldPos(G));
-      if (!G.archer && G.sh > 0.4 && !G.noShield && a.pk !== 'pierce' && a.pk !== 'soul' && ptSeg(sc, prev, a.p) < 0.3 * sk + big) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; a.onShield = true; spark(sc, '#ffd27a', 8); G.shHits = (G.shHits || 0) + (a.pk === 'heavy' ? 2 : 1);
+      if (!G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && a.pk !== 'pierce' && a.pk !== 'soul' && ptSeg(sc, prev, a.p) < 0.3 * sk + big) { a.stuck = true; a.t = 1.2; a.host = G; a.off = { ...shieldPos(G), f: shieldPos(G).f + 0.05 }; a.onShield = true; spark(sc, '#ffd27a', 8); G.shHits = (G.shHits || 0) + (a.pk === 'heavy' ? 2 : 1);
         if (G.shHits >= (G.shN || SHIELD_ARROWS)) { G.noShield = true; spark(sc, '#a0703a', 22); pop('SHIELD BROKEN!', sc, '#ff9a5a', 1.3); for (const b of arrows) if (b.host === G && b.onShield) b.t = 0; } else pop('BLOCKED · ' + ((G.shN || SHIELD_ARROWS) - G.shHits) + ' left', sc, '#ffd27a'); G.kx += a.v.x * 0.02; G.kz += a.v.z * 0.02;
         if (LANDERS.includes(a.pk)) landFX(a, sc, false); done = true; break; }
       const hip = W3(G, HIP), neck = W3(G, NECK), head = W3(G, HEAD), foot = V(G.x, G.y + 0.05, G.z); let part = null;
@@ -952,7 +976,7 @@ function orbStep(dt) {   // (host) spells in the air
     if (o.home && !o.home.ko && o.t > 0.1) { const want = chest(o.home).sub(o.p), sp = o.v.length(); if (want.dot(o.v) > 0) o.v.lerp(want.normalize().multiplyScalar(sp), 1 - Math.exp(-6 * dt)).setLength(sp); }
      o.p.addScaledVector(o.v, dt); o.t += dt; let hit = null;
     for (const G of foesOf(o.F)) { if (G.ko) continue;
-      if ((o.k === 'bolt' || o.k === 'darts') && !G.archer && G.sh > 0.4 && !G.noShield && ptSeg(W3(G, shieldPos(G)), prev, o.p) < 0.35) { const sc = W3(G, shieldPos(G)); o.stuck = true; fx('zap', sc.x, sc.y, sc.z, '#ffd27a'); pop('BLOCKED', sc, '#ffd27a'); break; }
+      if ((o.k === 'bolt' || o.k === 'darts') && !G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && ptSeg(W3(G, shieldPos(G)), prev, o.p) < 0.35) { const sc = W3(G, shieldPos(G)); o.stuck = true; fx('zap', sc.x, sc.y, sc.z, '#ffd27a'); pop('BLOCKED', sc, '#ffd27a'); break; }
       if (bodyHit(G, prev, o.p)) { hit = G; break; } }
     if (o.stuck) continue;
     if (hit) landSpell(o, o.p.clone(), hit); else if (o.p.y <= 0.05) { o.p.y = 0.05; landSpell(o, o.p.clone(), null); }
@@ -1388,6 +1412,42 @@ function webStrands(dt) {   // (both screens)
   for (const k in WEBS) if (!seen.has(k)) { for (const q of WEBS[k].s) { puff(q.anc.clone().setY(0.3), '#ffffff', { v: rv3().multiplyScalar(1.5), life: 0.3, size: 0.08 }); scene.remove(q.s1, q.s2); } for (const q of WEBS[k].w) scene.remove(q.mesh); delete WEBS[k]; }
 }
 
+// ══════════ SWINGS + WEAPONS: the glowing swoosh, hit / block / clash effects, the hammer's ground slam (both screens see the effects)
+const TRAILS = {};
+function trailStep() {   // the blade's swoosh: a ribbon through where the blade has just been, brighter the faster it moves, in the weapon's colour
+  const seen = new Set();
+  for (const F of everyone()) { const tr = F.trail; if (!tr || F.archer || F.ko || tr.length < 2) continue; const sp = tr[tr.length - 1].sp * Math.sqrt(0.95 / wpOf(F).len); if (sp < 3) continue;
+    seen.add(F.slot); let T = TRAILS[F.slot];
+    if (!T) { const N = 26, g = new THREE.BufferGeometry(), idx = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 6), 3));
+      for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); T = TRAILS[F.slot] = { m, g, N }; }
+    T.m.visible = true; const W0 = wpOf(F), pos = T.g.attributes.position.array, col = T.g.attributes.color.array, n = Math.min(tr.length, T.N), s0 = tr.length - n, br = clamp((sp - 3) / 8, 0.15, 1) * (F === P ? 0.95 : 0.75);
+    for (let i = 0; i < T.N; i++) { const j = Math.min(i, n - 1), q = tr[s0 + j], f = j / Math.max(1, n - 1), a = f * f * br;
+      pos[i * 6] = q.h.x; pos[i * 6 + 1] = q.h.y; pos[i * 6 + 2] = q.h.z; pos[i * 6 + 3] = q.t.x; pos[i * 6 + 4] = q.t.y; pos[i * 6 + 5] = q.t.z;
+      for (let c = 0; c < 3; c++) { col[i * 6 + c] = W0.col[c] * a * 0.25; col[i * 6 + 3 + c] = W0.col[c] * a; } }
+    T.g.attributes.position.needsUpdate = T.g.attributes.color.needsUpdate = true; }
+  for (const k in TRAILS) if (!seen.has(k)) TRAILS[k].m.visible = false;
+}
+Object.assign(FXN, {
+  hitfx(x, y, z, dmg, wp) {   // a blade lands: a hot flash, sparks and chips flying, the screen jolts (harder for big hits)
+    const at = V(x, y, z), k = clamp(dmg / 22, 0.4, 1.8); flash(at, '#ffd8b0', 30 * k, 0.16, 5); FXN.shake(0.04 + 0.1 * k);
+    mburst(at, '#ffffff', Math.round(10 * k), 5 * k, { to: '#ff7a4a', life: 0.22, size: 0.09, drag: 3 }); mburst(at, '#ffb080', 8, 3.5, { life: 0.4, size: 0.05, grav: 9, drag: 0.5 });
+    shock(at, '#ffe0c0', 0.5 + 0.3 * k, 0.18, y);
+    if (wp === 'hammer') { shock(V(x, 0, z), '#ffd27a', 2, 0.4); mburst(V(x, 0.2, z), '#7a6450', 14, 3, { smoke: true, alpha: 0.6, life: 0.8, size: 0.35, grow: 2 }); } },
+  blockfx(x, y, z, heavy) {   // a blade hits a shield / handle / crossed daggers: bright orange sparks, a clang of light
+    const at = V(x, y, z); flash(at, '#ffc060', heavy ? 40 : 22, 0.15, 5); mburst(at, '#ffe0a0', heavy ? 26 : 16, heavy ? 6 : 4.5, { to: '#ff9a30', life: 0.3, size: 0.06, grav: 6, drag: 1 }); FXN.shake(heavy ? 0.12 : 0.05); },
+  clashfx(x, y, z) {   // two blades meet: a white star of sparks
+    const at = V(x, y, z); flash(at, '#ffffff', 45, 0.14, 6); mburst(at, '#ffffff', 22, 6.5, { to: '#c8d8ff', life: 0.25, size: 0.06, drag: 2 }); shock(at, '#ffffff', 0.7, 0.15, y); FXN.shake(0.07); },
+  slam(x, z) {   // WAR HAMMER chop hits the ground: cracks, rocks and dust, a ring along the ground
+    const g = V(x, 0, z); decal(g, 1.4, crackTex, 3, { add: true, col: '#ffcf80', op: 0.8 }); decal(g, 1.2, scorchTex, 4, { op: 0.5 }); shock(g, '#ffd27a', 2.6, 0.45); shock(g, '#ffffff', 1.5, 0.3);
+    rocks(g.clone().setY(0.1), 7, 4.5, 0.06); mburst(g.clone().setY(0.25), '#7a6450', 22, 3.5, { smoke: true, alpha: 0.65, life: 1, size: 0.45, grow: 2.2, up: 0.4 }); flash(g.clone().setY(0.6), '#ffc070', 50, 0.25, 7); FXN.shake(0.3); },
+});
+function hammerSlam(F) {   // (host) the hammer's chop: everyone of theirs near where it hits the ground is knocked up and dazed
+  const p = W3(F, { f: 0.95, u: 0, s: 0.05 }); fx('slam', p.x, p.z);
+  for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9) continue;
+    hurtBy(G, Math.round(10 * (1 - d / 2.4) * (F.qd || 1)), chest(G), '', 4.5, d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F)); G.vy = Math.max(G.vy, 3.4); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); pop('SLAM!', V(G.x, 2.4, G.z), '#ffd27a', 1); }
+}
+
 function wallStep(dt) {   // (host) shield walls: red men can't walk through, red arrows stop in them
   for (const w of walls) { w.t += dt;
     for (const G of FOES) { if (G.ko || G.y > w.h) continue; const rx = G.x - w.x, rz = G.z - w.z, along = rx * w.tx + rz * w.tz, n = rx * w.nx + rz * w.nz;
@@ -1428,7 +1488,7 @@ function magicVis(dt) {   // (both screens) every frame: specks, rings, lights, 
       if (F.loaded === 'fire') { const dr = F.bw && F.bw.drawing ? F.bw.draw : 0; puff(p, '#ff7a20', { to: '#ff2a0a', v: V(0, 1.2, 0), life: 0.3, size: 0.18 + dr * 0.3, grow: 1.5 }); for (let i = 0; i < 1 + 3 * dr; i++) { const d = rv3(), dist = 0.4 + Math.random() * 0.5; puff(p.clone().addScaledVector(d, dist), '#ffd27a', { to: '#fff0c0', v: d.multiplyScalar(-dist / 0.2), life: 0.2, size: 0.06, drag: 0 }); } } } }
     if (F.mage && F.tracing && rigs[F.slot]) puff(rigs[F.slot].arms[1].position.clone().lerp(rigs[F.slot].orb.position, 0.9), '#e6d4ff', { life: 0.35, size: 0.1, drag: 3 }); }
   if (NET.role === 'guest') for (const o of GO.values()) { o.mesh.position.copy(o.p); orbTrail(o.k, o.p, dt); }
-  spells2Vis(dt); webStrands(dt); partStep(dt);
+  spells2Vis(dt); webStrands(dt); trailStep(); partStep(dt);
 }
 function readSpell(pts) {   // you lifted your finger off the spell pad: what did you draw?
   const c = classify(pts), now = performance.now(), h = castOrigin(P); spell.trEnd = now; spell.last = c; LOG.push('read ' + (c.spell || 'fizzle') + ' | ' + c.why);
@@ -1561,7 +1621,7 @@ function aiStep(F, dt) {
       case 'hover': { const want = (waiting ? 2.7 : 1.8) + Math.sin(performance.now() / 600 + F.idx) * 0.25; fw = clamp((d - want) * 2, -1.2, 1.2); st = F.strafe * (waiting ? 1.1 : 0.9); shield = F.blockT > 0 || F.guardUp || waiting && d < 2.4;
         if (d > 3.4 && !waiting || tgt.archer && d > 3.4) F.st = 'approach';
         else if (F.stT <= 0 && !tgt.attacker && (tgt.restT || 0) <= 0) { tgt.attacker = F; F.st = 'closein'; F.stT = 2.5; } break; }
-      case 'closein': fw = 2.2; st = 0; if (d < 1.85 || F.stT <= 0) { startMove(F, AI_MOVES[Math.floor(Math.random() * AI_MOVES.length)], 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
+      case 'closein': fw = 2.2; st = 0; if (d < 1.85 + (wpOf(F).len - 0.95) * 0.9 || F.stT <= 0) { startMove(F, aiMove(F), 1, 3.4); F.st = 'attack'; } break;   // his turn: step in to striking range first
       case 'attack': { const r = F.mv && moveStep(F, dt);
         if (!r) { F.st = 'recover'; F.stT = 0.45; if (tgt.attacker === F) { tgt.attacker = null; tgt.restT = 0.5 + Math.random() * 0.7; } break; }
         T = r.T; k = r.k; active = r.active; fw = r.step !== undefined ? r.step : r.phase === 'wind' ? clamp((d - 1.3) * 2, -1, 1) * 0.9 : 0; break; }
@@ -1623,7 +1683,7 @@ function humanStep(F, dt) {   // a player: you, or the other player's fingers se
   if (F.rollT > 0) { F.rollT -= dt; fw = 0; st = F.rollDir * 6.5; }   // roll: a quick dive to the side
   const now = performance.now();
   if (F.queue && now - F.queue.at > 600) F.queue = null;
-  if (F.queue && !F.ko && (!F.mv || F.mv.t > F.mv.d.w * F.mv.wm + F.mv.d.st)) { startMove(F, F.queue.k, F.queue.power, 1); F.queue = null; }
+  if (F.queue && !F.ko && (!F.mv || F.mv.t > F.mv.d.w * F.mv.wm + F.mv.d.st * (F.mv.stm || 1))) { startMove(F, F.queue.k, F.queue.power, 1); F.queue = null; }
   const r = !F.archer && F.mv && !F.ko ? moveStep(F, dt) : null; if (r && r.step !== undefined) fw = r.step;
   const jmp = I.jump && !(F.archer && B.drawing); I.jump = false;
   bodyStep(F, fw, st, jmp && !F.ko, (!!u.duck || F.rollT > 0) && !F.ko, !F.archer && !!I.shield && !F.ko, dt);
@@ -1706,11 +1766,12 @@ function poseRig(F, R) {
   setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el)), 0.045); setLimb(R.arms[3], P3(toFUS(el)), P3(sp), 0.04);
   const sc = P3({ f: sp.f + 0.05, u: sp.u, s: sp.s }), sn = fwdOf(F).applyAxisAngle(UPY, lerp(0.5, 0.05, F.sh));   // the shield faces forward (a little to the side at rest)
   R.shield.position.copy(sc); R.shield.quaternion.setFromUnitVectors(UPY, sn); R.rim.position.copy(sc); R.rim.quaternion.setFromUnitVectors(V(0, 0, 1), sn);
+  for (const m of [R.axe, R.ham, R.spearH, R.dag2, R.dgrip2, R.haft]) m.visible = false;
   const isM = !!F.mage && !ko, mine = F === P && aimZoom; for (const m of [R.staff, R.gem, R.hat, R.brim]) m.visible = isM && !mine; R.orb.visible = false;   // zoomed in: your own hat and staff would block the view
   if (isM) { magePose(F, R, P3); return; }
   // archer: bow arm out along the aim, string hand pulled back toward the chin
   const isA = !!F.archer && !ko; R.bow.visible = isA; R.str[0].visible = R.str[1].visible = isA; R.nock.visible = isA && !!F.bw && F.bw.drawing && F.bw.draw > 0.05;
-  for (const m of [R.blade, R.guard, R.grip, R.shield, R.rim]) m.visible = !F.archer; if (F.noShield) R.shield.visible = R.rim.visible = false;
+  for (const m of [R.blade, R.guard, R.grip, R.shield, R.rim]) m.visible = !F.archer; if (F.noShield || !wpOf(F).sh) R.shield.visible = R.rim.visible = false;
   if (isA) {
     const fw0 = fwdOf(F), rt0 = rightOf(F), B = F.bw || {}, dr = B.drawing ? B.draw : 0, aimW = B.drawing ? fw0.clone().multiplyScalar(Math.cos(B.el || 0)).add(V(0, Math.sin(B.el || 0), 0)).normalize() : fw0.clone().multiplyScalar(0.9).add(V(0, -0.45, 0)).normalize();
     const fb = fwdOf(FR), rb = rightOf(FR), aimL = V(aimW.dot(fb), aimW.y, aimW.dot(rb)), up0 = lerp(0, 1, Math.min(1, dr * 4 + (B.drawing ? 0.4 : 0)));
@@ -1733,7 +1794,17 @@ function poseRig(F, R) {
   const H3 = P3(toFUS(F.hand)); setLimb(R.arms[0], P3(SHO_R), P3(toFUS(er)), 0.045); setLimb(R.arms[1], P3(toFUS(er)), H3, 0.04);
   R.joints[2].position.copy(P3(toFUS(er))); R.joints[2].scale.setScalar(0.045); R.joints[3].position.copy(P3(toFUS(el))); R.joints[3].scale.setScalar(0.045);
   const bd = F.blade ? F.blade.dir : fwdOf(F), side = bd.clone().cross(UPY).normalize(); if (side.lengthSq() < 0.01) side.set(1, 0, 0);
-  if (!ko) { setLimb(R.blade, H3.clone().addScaledVector(bd, 0.06), H3.clone().addScaledVector(bd, BLADE), 0.022); setLimb(R.guard, H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, -0.1), H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, 0.1), 0.018); setLimb(R.grip, H3.clone().addScaledVector(bd, -0.12), H3, 0.02); }
+  const W0 = wpOf(F), pole = !!(F.wp === 'axe' || F.wp === 'hammer' || F.wp === 'spear'), edge = side.clone().cross(bd).normalize();
+  if (!ko && pole) {   // axe / hammer / spear: a wooden handle with the head at the end
+    R.blade.visible = R.guard.visible = R.grip.visible = false; R.haft.visible = true; setLimb(R.haft, H3.clone().addScaledVector(bd, -W0.grip), H3.clone().addScaledVector(bd, W0.len - (F.wp === 'spear' ? 0.02 : 0.05)), 0.02);
+    const head = F.wp === 'axe' ? R.axe : F.wp === 'hammer' ? R.ham : R.spearH; head.visible = true; head.position.copy(H3).addScaledVector(bd, F.wp === 'axe' ? W0.len - 0.12 : F.wp === 'spear' ? W0.len - 0.04 : W0.len - 0.05);
+    head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, bd, edge));
+    if (F.wp === 'hammer') {   // two hands on the handle
+      const lh = F.hand.clone().addScaledVector(F.bdir, -0.28), el3 = ik2(L3(SHO_L), lh, UP, FORE, V(0, -1, -0.6)); setLimb(R.arms[2], P3(SHO_L), P3(toFUS(el3)), 0.045); setLimb(R.arms[3], P3(toFUS(el3)), P3(toFUS(lh)), 0.04); R.joints[3].position.copy(P3(toFUS(el3))); }
+  }
+  else if (!ko) { setLimb(R.blade, H3.clone().addScaledVector(bd, 0.06), H3.clone().addScaledVector(bd, W0.len), W0.w); setLimb(R.guard, H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, -0.1), H3.clone().addScaledVector(bd, 0.04).addScaledVector(side, 0.1), 0.018); setLimb(R.grip, H3.clone().addScaledVector(bd, -W0.grip), H3, 0.02);
+    if (F.wp === 'daggers') { const lh = P3(sp), fv = fwdOf(F), rv = rightOf(F), d2 = fv.clone().multiplyScalar(0.75).add(V(0, 0.65 + F.sh * 0.3, 0)).addScaledVector(rv, F.sh * 0.75).normalize();   // the other dagger in the left hand (crossed over when you block)
+      R.dag2.visible = R.dgrip2.visible = true; setLimb(R.dag2, lh.clone().addScaledVector(d2, 0.05), lh.clone().addScaledVector(d2, W0.len), W0.w); setLimb(R.dgrip2, lh.clone().addScaledVector(d2, -0.08), lh, 0.02); } }
   else { const tip = tilt(F.blade ? F.blade.b : H3); setLimb(R.blade, H3, tip, 0.022); }
   tintRig(F, R);
 }
@@ -1762,8 +1833,6 @@ function btn(B, on, col, txt) { hx.fillStyle = on ? `rgba(${col},.75)` : `rgba($
 function drawHUD() {
   hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = 'round'; hx.lineJoin = 'round';
   // sword trails
-  for (const F of [...FOES, ...HUMANS, ...ALLIES]) { const tr = F.trail; if (tr.length > 1 && tr[tr.length - 1].sp > 3 && !F.ko) { hx.fillStyle = 'rgba(255,240,210,.22)'; hx.beginPath(); const a = tr.map(q => scr(q.h)), b = tr.map(q => scr(q.t));
-    hx.moveTo(a[0].x, a[0].y); for (const q of b) hx.lineTo(q.x, q.y); for (let i = a.length - 1; i >= 0; i--) hx.lineTo(a[i].x, a[i].y); hx.fill(); } }
   for (const E of FOES) if (E.wn && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.wn, s.x, s.y + 20); }
   for (const E of FOES) if (E.stat && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.35, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.lineWidth = 4; hx.strokeStyle = 'rgba(10,8,20,.8)'; hx.strokeText(E.stat, s.x, s.y); hx.fillStyle = E.stat === 'FROZEN' ? '#bfefff' : E.stat === 'CAGED' ? '#ffc080' : '#fff27a'; hx.fillText(E.stat, s.x, s.y); }
   for (const s of sparks) { const p = scr(s.p); if (!p.ok) continue; hx.fillStyle = s.col; hx.globalAlpha = clamp(s.life / 0.35, 0, 1); hx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } hx.globalAlpha = 1;
@@ -1921,7 +1990,10 @@ function lobbyView(v) {
   $('bSolo').textContent = started && NET.role === 'solo' ? 'RESTART ALONE' : 'PLAY ALONE';
   show('bResume', started && !guest ? true : started && guest);
 }
-function renderCls() { $('cFighter').classList.toggle('on', myCls === 'fighter'); $('cArcher').classList.toggle('on', myCls === 'archer'); $('cMage').classList.toggle('on', myCls === 'mage'); }
+function renderWp() {   // the fighter's weapon buttons (only shown when you play the fighter)
+  const box = $('wBtns'); if (!box.children.length) for (const k of WPN_KEYS) { const b = document.createElement('button'); b.id = 'w_' + k; b.textContent = WEAPONS[k].ic + ' ' + WEAPONS[k].name; b.onclick = () => { myWp = k; localStorage.setItem('coop3d_wp', k); renderWp(); if (NET.role === 'guest') sendHost({ t: 'wp', wp: k }); else if (NET.role === 'host') { NET.players[0].wp = k; broadcastLobby(); } }; box.appendChild(b); }
+  for (const k of WPN_KEYS) $('w_' + k).classList.toggle('on', myWp === k); $('wRow').hidden = $('wWhat').hidden = myCls !== 'fighter'; $('wWhat').textContent = WEAPONS[myWp] ? WEAPONS[myWp].ic + ' ' + WEAPONS[myWp].what : ''; }
+function renderCls() { renderWp(); $('cFighter').classList.toggle('on', myCls === 'fighter'); $('cArcher').classList.toggle('on', myCls === 'archer'); $('cMage').classList.toggle('on', myCls === 'mage'); }
 function renderSet() { $('nOut').textContent = SET.n; for (const b of document.querySelectorAll('[data-mix]')) b.classList.toggle('on', b.dataset.mix === SET.mix); for (const b of document.querySelectorAll('[data-still]')) b.classList.toggle('on', (b.dataset.still === '1') === SET.still); }
 function renderRoster() {
   const ul = $('roster'); ul.innerHTML = '';
@@ -1943,7 +2015,7 @@ async function hostGame() {
   if (typeof Peer === 'undefined') { status('Could not load the connection library. Check the internet.'); return; }
   status('Setting up…'); await iceP; netClose();
   NET.role = 'host'; NET.myId = 'host'; NET.code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-  NET.players = [{ id: 'host', name: getName(), cls: myCls }];
+  NET.players = [{ id: 'host', name: getName(), cls: myCls, wp: myWp }];
   const peer = new Peer(PEER_PREFIX + NET.code, peerOpts()); NET.peer = peer;
   peer.on('open', () => { $('codeOut').textContent = NET.code; $('codeLbl').textContent = 'Game code: type it on the other iPad (JOIN), or scan:'; renderRoster(); qrInto($('qrBox'), inviteUrl());
     status('Waiting for player 2. You can START now; they can join any time.'); });
@@ -1956,9 +2028,10 @@ function onGuestMsg(c, raw) {
   const m = parse(raw); if (!m || !m.t) return;
   if (m.t === 'hello') {
     if (NET.guest && NET.guest !== c && NET.guest.open) { sendObj(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
-    NET.guest = c; c.pid = 'g1'; NET.players = [NET.players[0], { id: 'g1', name: String(m.name || 'P2').slice(0, 10), cls: ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer' }];
+    NET.guest = c; c.pid = 'g1'; NET.players = [NET.players[0], { id: 'g1', name: String(m.name || 'P2').slice(0, 10), cls: ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer', wp: WEAPONS[m.wp] ? m.wp : 'sword' }];
     sendObj(c, { t: 'welcome', id: 'g1', code: NET.code }); broadcastLobby(); status(NET.players[1].name + ' joined!' + (started ? '' : ' Tap START.'));
     if (started) newRound(); return; }
+  if (m.t === 'wp') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.wp = WEAPONS[m.wp] ? m.wp : 'sword'; broadcastLobby(); } return; }
   if (m.t === 'cls') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.cls = ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer'; broadcastLobby(); } return; }
   const H = HUMANS.find(h => h.pid === c.pid); if (!H) return;
   if (m.t === 'in') { const J = H.inp; J.f = clamp(+m.f || 0, -1, 1); J.s = clamp(+m.s || 0, -1, 1); J.duck = !!m.duck; J.shield = !!m.shield; J.bw = m.bw || J.bw; if (m.jump) J.jump = true; if (m.roll) J.roll = Math.sign(m.roll); J.lk = SPELLS[m.lk] ? m.lk : null; J.tr = !!m.tr; }
@@ -1970,7 +2043,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -1984,7 +2057,7 @@ async function joinGame() {
   const name = getName(); status('Connecting to ' + code + '…'); await iceP; netClose(); NET.role = 'guest'; NET.code = code; NET.myId = null;
   const peer = new Peer(peerOpts()); NET.peer = peer;
   peer.on('open', () => { const c = peer.connect(PEER_PREFIX + code, { reliable: true }); NET.conn = c;
-    c.on('open', () => sendObj(c, { t: 'hello', name, cls: myCls }));
+    c.on('open', () => sendObj(c, { t: 'hello', name, cls: myCls, wp: myWp }));
     c.on('data', d => onHostMsg(d));
     c.on('close', () => { if (NET.conn === c) leave(NET.myId ? 'The host left the game.' : 'Could not join game ' + code + '.'); });
     setTimeout(() => { if (NET.conn === c && !NET.myId) leave('Could not find game ' + code + '. Check the code and try again.'); }, 12000); });
@@ -2003,7 +2076,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
@@ -2063,12 +2136,12 @@ const saveSet = () => { localStorage.setItem('coop3d_n', SET.n); localStorage.se
 $('nDown').onclick = () => { SET.n = Math.max(1, SET.n - 1); saveSet(); }; $('nUp').onclick = () => { SET.n = Math.min(6, SET.n + 1); saveSet(); };
 for (const b of document.querySelectorAll('[data-mix]')) b.onclick = () => { SET.mix = b.dataset.mix; saveSet(); };
 for (const b of document.querySelectorAll('[data-still]')) b.onclick = () => { SET.still = b.dataset.still === '1'; saveSet(); };
-$('bSolo').onclick = () => { netClose(); NET.role = 'solo'; NET.players = [{ id: 'host', name: getName(), cls: myCls }]; newRound(); round = 1; beginPlay(); };
+$('bSolo').onclick = () => { netClose(); NET.role = 'solo'; NET.players = [{ id: 'host', name: getName(), cls: myCls, wp: myWp }]; newRound(); round = 1; beginPlay(); };
 $('bHost').onclick = () => hostGame();
 $('bJoinOpen').onclick = () => { lobbyView('join'); status('Type the 4-letter code from the host\'s screen.'); setTimeout(() => $('codeIn').focus(), 50); };
 $('bJoin').onclick = () => joinGame(); $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
 $('bShare').onclick = () => shareLink();
-$('bStart').onclick = () => { NET.players[0] = { ...NET.players[0], name: getName(), cls: myCls }; newRound(); round = 1; beginPlay(); if (NET.guest) sendObj(NET.guest, { t: 'start' }); broadcastLobby(); };
+$('bStart').onclick = () => { NET.players[0] = { ...NET.players[0], name: getName(), cls: myCls, wp: myWp }; newRound(); round = 1; beginPlay(); if (NET.guest) sendObj(NET.guest, { t: 'start' }); broadcastLobby(); };
 $('bBack').onclick = () => leave();
 $('bResume').onclick = () => { $('lobby').hidden = true; };
 $('bSet').onclick = () => { $('lobby').hidden = false; renderRoster(); lobbyView(NET.role === 'host' || NET.role === 'guest' ? 'room' : 'main'); };
@@ -2079,6 +2152,6 @@ newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
 window.__arm = { QUEST, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
-  get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; } };
+  get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf };
 </script>
 </body></html>

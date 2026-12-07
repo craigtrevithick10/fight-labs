@@ -102,6 +102,10 @@ const GEAR = {
            { id: 'sh3', n: 'Tower shield', lv: 6, need: { iron: 5, leather: 2, wood: 2 }, v: 10 }],
   armour: [{ id: 'ar1', n: 'Leather armour', lv: 2, need: { leather: 3 }, v: 1.15 }, { id: 'ar2', n: 'Chain mail', lv: 4, need: { iron: 5, leather: 1 }, v: 1.3 },
            { id: 'ar3', n: 'Plate armour', lv: 6, need: { iron: 8, leather: 2 }, v: 1.5 }, { id: 'ar4', n: 'Dragon-scale armour', lv: 9, need: { scale: 1, leather: 3 }, v: 1.8 }] };
+// Fighter weapon TYPES (keys match the 3D game's WEAPONS). Make one once, then pick which to carry. The sword metal above still sets the damage for any of them.
+const WEAPON_TYPES = { sword: ['🗡️ Sword', 1, {}, 'all-round, with a shield'], spear: ['🔱 Spear', 2, { wood: 3, iron: 1 }, 'long reach, hard stabs, with a shield'],
+  axe: ['🪓 Battle axe', 3, { iron: 3, wood: 2 }, 'slow, hits hard, smashes shields, with a shield'], daggers: ['⚔️ Twin daggers', 4, { iron: 2, leather: 2 }, 'very fast small hits, no shield'],
+  hammer: ['🔨 War hammer', 6, { iron: 6, stone: 2, wood: 2 }, 'TWO-HANDED: can't block, very slow, huge hits, ground slam'] };
 const GEAR_WORD = { sword: 'damage ×', shield: 'arrows it can stop: ', armour: 'health ×' };
 // Mage: spells (keys match the 3D mage). Learned at camp sites; the big ones need a spell book.
 const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1, 'curve )'], wall: ['SHIELD WALL', 1, 'line down |'], fire: ['FIREBALL', 2, 'circle ○'],
@@ -343,8 +347,11 @@ function openSite(o, tab) {
     rows += '<h4>Forge arrows (5 a time)</h4>';
     for (const [k, [ic, n, lv]] of Object.entries(ARROW_INFO).sort((a, b) => a[1][2] - b[1][2])) { if (lv > L + 2) continue; const need = arrowCost(k);
       rows += row(ic + ' ' + n + (J.arrows[k] ? ' <small>(have ' + J.arrows[k] + ')</small>' : ''), 'level ' + lv, need, lv <= L && has(need), 'a:' + k, lv > L ? '🔒 unlocks at level ' + lv : ''); } }
+  if (J.cls === 'fighter') { J.wpns = J.wpns || ['sword']; rows += '<h4>⚔️ Weapon to carry</h4>';
+    for (const [k, [n, lv, need, what]] of Object.entries(WEAPON_TYPES)) { const own = J.wpns.includes(k), carry = (J.wp || 'sword') === k;
+      rows += `<div class="row"><span>${n}${carry ? ' <small>(carrying)</small>' : ''}<br><small>${lv > L ? '🔒 unlocks at level ' + lv : what + (own ? '' : ' · ' + costTxt(need))}</small></span><button data-id="w:${k}" ${carry || lv > L || (!own && !has(need)) ? 'disabled' : ''}>${lv > L ? '🔒' : own ? 'Carry' : 'Make'}</button></div>`; } }
   if (J.cls === 'fighter') for (const slot of ['sword', 'shield', 'armour']) {
-    rows += '<h4>' + { sword: '⚔️ Weapons', shield: '🛡 Shields', armour: '🦺 Armour' }[slot] + '</h4>';
+    rows += '<h4>' + { sword: '⚒ Blade metal (more damage, any weapon)', shield: '🛡 Shields', armour: '🦺 Armour' }[slot] + '</h4>';
     const curV = J.gear[slot] ? GEAR[slot].find(g => g.id === J.gear[slot]).v : 0;
     for (const g of GEAR[slot]) { const own = J.gear[slot] === g.id, worse = g.v <= curV && !own;
       rows += row(g.n + (own ? ' <small>(wearing)</small>' : ''), 'level ' + g.lv + ' · ' + GEAR_WORD[slot] + g.v, g.need, g.lv <= L && !own && !worse && has(g.need), 'g:' + slot + ':' + g.id, g.lv > L ? '🔒 unlocks at level ' + g.lv : own ? 'you have it' : worse ? 'you have better' : ''); } }
@@ -357,6 +364,7 @@ function openSite(o, tab) {
     if (id[0] === 'a') { pay(arrowCost(id[1])); J.arrows[id[1]] = (J.arrows[id[1]] || 0) + 5; say('Forged 5 ' + ARROW_INFO[id[1]][1] + ' arrows'); }
     if (id[0] === 'g') { const g = GEAR[id[1]].find(q => q.id === id[2]); pay(g.need); J.gear[id[1]] = g.id; say('Forged: ' + g.n); }
     if (id[0] === 's') { pay(spellCost(id[1])); J.spells.push(id[1]); say('You learned ' + SPELL_INFO[id[1]][0] + ' — draw ' + SPELL_INFO[id[1]][2]); }
+    if (id[0] === 'w') { const k = id[1]; J.wpns = J.wpns || ['sword']; if (!J.wpns.includes(k)) { pay(WEAPON_TYPES[k][2]); J.wpns.push(k); } J.wp = k; say('Carrying: ' + WEAPON_TYPES[k][0]); }
     if (id[0] === 'p') { pay(POTION); J.potions++; }
     save(); openSite(o); };
   if ($('sPot')) $('sPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openSite(o); };
@@ -366,7 +374,7 @@ function openBag() {
   const lvList = []; for (let l = J.lv + 1; l <= Math.min(MAX_LV, J.lv + 2); l++) lvList.push('<b>Level ' + l + ':</b> ' + unlocksAt(l));
   const kit = J.cls === 'archer' ? Object.entries(J.arrows).filter(([, v]) => v > 0).map(([k, v]) => ARROW_INFO[k][0] + ' ' + ARROW_INFO[k][1] + ' ×' + v).join(', ') || 'plain arrows only'
     : J.cls === 'mage' ? J.spells.map(k => SPELL_INFO[k][0]).join(', ')
-    : ['sword', 'shield', 'armour'].map(s => J.gear[s] ? GEAR[s].find(g => g.id === J.gear[s]).n : 'no ' + s).join(', ');
+    : [WEAPON_TYPES[J.wp || 'sword'][0], ...['sword', 'shield', 'armour'].map(s => J.gear[s] ? GEAR[s].find(g => g.id === J.gear[s]).n : 'no ' + s)].join(', ');
   card(`<h3>🎒 ${J.cls.toUpperCase()} · level ${J.lv}</h3><div>EXP ${J.xp} / ${J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)}</div>${statusLine()}${matsLine()}
     <h4>${J.cls === 'archer' ? 'Arrows (plain arrows never run out)' : J.cls === 'mage' ? 'Spells you know' : 'Gear'}</h4><div>${kit}</div>
     <h4>Coming up</h4><div>${lvList.join('<br>') || 'You are at the top level.'}</div>
@@ -378,7 +386,7 @@ function openBag() {
 function unlocksAt(l) {
   const a = J.cls === 'archer' ? Object.entries(ARROW_INFO).filter(([, v]) => v[2] === l).map(([, v]) => v[0] + ' ' + v[1] + ' arrows')
     : J.cls === 'mage' ? Object.entries(SPELL_INFO).filter(([, v]) => v[1] === l).map(([, v]) => v[0])
-    : ['sword', 'shield', 'armour'].flatMap(s => GEAR[s].filter(g => g.lv === l).map(g => g.n));
+    : [...Object.values(WEAPON_TYPES).filter(v => v[1] === l).map(v => v[0]), ...['sword', 'shield', 'armour'].flatMap(s => GEAR[s].filter(g => g.lv === l).map(g => g.n))];
   return (a.length ? a.join(', ') : 'more health and damage');
 }
 
@@ -393,7 +401,7 @@ function gearV(slot, dflt) { return J.gear[slot] ? GEAR[slot].find(g => g.id ===
 function startFight(F) {
   if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
   const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
-    hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4),
+    hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
     foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), unaware: !!F.unaware };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
   $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : 'FIGHT!');
