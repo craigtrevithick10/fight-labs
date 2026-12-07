@@ -126,7 +126,7 @@ const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1,
 const JOIN_COST = { mana: 6, herb: 3, book: 1 }, JOIN_LV = 4;
 const MERGE_LIST = { 'fire+web': 'BURNING WEB', 'fire+tornado': 'FIRE TORNADO', 'ice+wave': 'FROST WAVE', 'blizzard+tornado': 'ICE STORM', 'lightning+whip': 'STORM WHIP', 'fire+ice': 'STEAM BLAST',
   'poison+tornado': 'TOXIC TWISTER', 'fire+hole': 'SUN BOMB', 'hole+meteor': 'DOOM STAR', 'fire+meteor': 'INFERNO', 'beam+fire': 'SUN RAY', 'beam+ice': 'FREEZE RAY', 'beam+blizzard': 'FREEZE RAY',
-  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL' };
+  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL', 'poison+vines': 'POISON IVY', 'darts+lightning': 'CHAIN LIGHTNING' };
 const mergeParts = k => k.split('+');
 const mergeLv = k => Math.max(JOIN_LV, ...mergeParts(k).map(s => SPELL_INFO[s][1]));
 const mergeCost = k => ({ mana: 3 + Math.ceil(mergeLv(k) / 2), herb: 2, book: 1 });

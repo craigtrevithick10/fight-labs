@@ -456,7 +456,7 @@ const ARROWS = {
   clone:   { n: 'CLONE', ic: '👥', col: '#4fe3c1', d: 'a copy of him fights for you (15 s)' },
   portal:  { n: 'PORTAL', ic: '🚪', col: '#8f7bff', d: '1st shot = IN, 2nd = OUT · men and arrows go through' },
   thunder: { n: 'STORM', ic: '⛈️', col: '#8fa8ff', d: 'a storm cloud strikes them (6 s)' },
-  raise:   { n: 'RESURRECTION', ic: '🧟', col: '#9dff8a', d: 'lifts a fallen team mate, or a fallen enemy onto your side' },
+  raise:   { n: 'RESURRECTION', ic: '🧟', col: '#9dff8a', d: 'lifts a fallen team mate, or brings a fallen enemy back as a SKELETON on your side' },
   meteor:  { n: 'METEOR SHOWER', ic: '☄️', col: '#ff7b3a', d: '16 rocks rain down', g: 'big' },
   blackhole: { n: 'BLACK HOLE', ic: '🕳️', col: '#b07cff', d: 'sucks everyone in, then blows up', g: 'big' },
   bone:    { n: 'BONE', ic: '🦴', col: '#efe6d2', d: 'breaks into shards that hit others', g: 'undead' },
@@ -476,7 +476,7 @@ const everyone = () => [...HUMANS, ...ALLIES, ...FOES];
 const bySlot = s => everyone().find(F => F.slot === s);
 const isFoe = (G, team, owner) => !G.ko && G.slot !== owner && (team === 'x' || G.team !== team || (QUEST && G.qAlly && P && owner === P.slot));   // team 'x' = a confused man's arrow: hits anyone
 const pkMul = k => ({ heavy: 1.35, fire: 1.2, slowmo: 0.3, grow: 1.3, boom: 0.6, bone: 0.8 })[k] || 1;
-const fxStr = F => (F.frozenT > 0 ? 'f' : '') + (F.webT > 0 ? 'w' : '') + (F.burnT > 0 ? 'b' : '') + (F.heldT > 0 ? 'h' : '') + (F.confT > 0 ? 'x' : '') + (F.curseT > 0 ? 'c' : '') + (F.slowmoT > 0 ? 's' : '') + (F.raised ? 'r' : '') + (F.clone ? 'k' : '');
+const fxStr = F => (F.frozenT > 0 ? 'f' : '') + (F.webT > 0 ? 'w' : '') + (F.burnT > 0 ? 'b' : '') + (F.heldT > 0 ? 'h' : '') + (F.confT > 0 ? 'x' : '') + (F.curseT > 0 ? 'c' : '') + (F.slowmoT > 0 ? 's' : '') + (F.raised && !F.skel ? 'r' : '') + (F.clone ? 'k' : '');
 const FX_IC = { f: '🧊', w: '🕸️', b: '🔥', h: '✋', x: '😵', c: '🔮', s: '🐌', r: '🧟', k: '👥' };
 const FX_TINT = { f: '#2a6aff', w: '#8a94a8', b: '#ff5a10', h: '#6a4a20', x: '#d020b8', c: '#6a2adf', s: '#1a8acc', r: '#22aa44', k: '#14a088' };
 function tintRig(F, R) { let c = '#000000', d = '#000000';
@@ -568,12 +568,16 @@ function makeClone(G, a) { if (a.team !== 'blue') return; const cl = ALLIES.filt
   const r = rightOf(G), C = newF(clamp(G.x + r.x * 1.3, -ARENA + 1, ARENA - 1), clamp(G.z + r.z * 1.3, -ARENA + 1, ARENA - 1), true);
   Object.assign(C, { team: 'blue', slot, idx: 20 + +slot[1], archer: G.archer, name: 'CLONE', clone: true, life: 15, hp: 60, strafe: 1, stT: 0.5, yaw: G.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
   ALLIES.push(C); spark(V(C.x, 1, C.z), '#4fe3c1', 20); pop('CLONE!', V(C.x, 2.3, C.z), '#4fe3c1', 1.2); }
+function raiseSkel(E) {   // a fallen red man gets back up as a SKELETON fighting for your side (Craig 2026-12-07)
+  FOES = FOES.filter(o => o !== E);
+  Object.assign(E, { team: 'blue', raised: true, skel: true, ko: 0, hp: 60, maxHp: 60, st: 'approach', stT: 0.5, mv: null, queue: null, dummy: false, name: 'SKELETON ' + E.name.replace('RED ', ''), focus: null, attacker: null, burnT: 0, frozenT: 0, webT: 0, confT: 0, heldT: 0, sleepT: 0, polyT: 0, polyA: 0, sink: 0 });
+  ALLIES.push(E); for (const H of HUMANS) if (H.lock === E) H.lock = null; spark(V(E.x, 1, E.z), '#d0d0d0', 24); fx('skelUp', E.x, E.z); pop('SKELETON RISES!', V(E.x, 2.3, E.z), '#d0d0d0', 1.4);
+}
 function raiseNear(a, at) { if (a.team !== 'blue') return;
   for (const H of [...HUMANS, ...ALLIES]) if (H.ko && Math.hypot(H.x - at.x, H.z - at.z) < 2.6) { H.ko = 0; H.hp = H.human ? 50 : 60; spark(V(H.x, 1, H.z), '#9dff8a', 20); pop(H.human ? 'BACK UP!' : 'RISEN!', V(H.x, 2.3, H.z), '#9dff8a', 1.3); return; }
   if (ALLIES.filter(x => x.raised).length >= 3) { pop('3 RISEN ALREADY', V(at.x, 2, at.z), '#9dff8a'); return; }
   for (const E of FOES) if (E.ko && Math.hypot(E.x - at.x, E.z - at.z) < 2.6) { FOES = FOES.filter(o => o !== E);
-    Object.assign(E, { team: 'blue', raised: true, ko: 0, hp: 60, st: 'approach', stT: 0.5, mv: null, queue: null, dummy: false, name: 'RISEN ' + E.name.replace('RED ', ''), focus: null, attacker: null, burnT: 0, frozenT: 0, webT: 0, confT: 0, heldT: 0 });
-    ALLIES.push(E); for (const H of HUMANS) if (H.lock === E) H.lock = null; spark(V(E.x, 1, E.z), '#9dff8a', 24); pop('RISEN!', V(E.x, 2.3, E.z), '#9dff8a', 1.4); return; }
+    raiseSkel(E); return; }
   pop('NOBODY FALLEN HERE', V(at.x, 1.6, at.z), '#9dff8a', 0.8); }
 function landFX(a, at, ground) {   // where the arrow stopped (a man or the ground)
   const o = { team: a.team === 'x' ? 'red' : a.team, owner: a.owner }, F = bySlot(a.owner), fl = a.v.clone().setY(0); if (fl.lengthSq() < 1e-4) fl.set(0, 0, 1); fl.normalize();
@@ -989,7 +993,7 @@ function spellPath(F, k, el, draw, yw) {   // where a thrown spell will go (the 
 const FIRE_CHG = 0.6;   // seconds a fireball swells in the hand before it flies
 const MERGE_NAMES = { 'fire+web': 'BURNING WEB', 'fire+tornado': 'FIRE TORNADO', 'ice+wave': 'FROST WAVE', 'blizzard+tornado': 'ICE STORM', 'lightning+whip': 'STORM WHIP', 'fire+ice': 'STEAM BLAST',
   'poison+tornado': 'TOXIC TWISTER', 'fire+hole': 'SUN BOMB', 'hole+meteor': 'DOOM STAR', 'fire+meteor': 'INFERNO', 'beam+fire': 'SUN RAY', 'beam+ice': 'FREEZE RAY', 'beam+blizzard': 'FREEZE RAY',
-  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL' };
+  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL', 'poison+vines': 'POISON IVY', 'darts+lightning': 'CHAIN LIGHTNING' };
 const modName = (k, m = {}) => m.amp ? '⚡ MEGA ' + SPELLS[k].name : m.k2 ? (MERGE_NAMES[[k, m.k2].sort().join('+')] || SPELLS[k].name + ' + ' + SPELLS[m.k2].name) : SPELLS[k].name;
 const groundLogic = (kk, F, fv, range) => kk === 'wave' ? waveLogic(F, fv, range) : kk === 'whip' ? whipLogic(F, fv, range) : kk === 'beam' ? beamLogic(F, fv, range) : quakeLogic(F, fv, range);
 function castSpell(F, k, el, draw, yw, charged, mod = {}) {   // (host) F throws the spell he has loaded. mod.amp = MEGA (drawn twice), mod.k2 = a second spell merged in
@@ -1034,7 +1038,7 @@ function landSpell(o, at, hitF) {   // (host) a thrown spell came down: its own 
   if (o.k2) { const MX = MERGES[MKEY(o.k, o.k2)]; o.stuck = true; o.p.copy(at);
     if (MX) { const d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(o.F)); d.normalize(); MX.land(o.F, at.clone().setY(0), d, hitF); } else bigMerge(o, at, hitF); return; }
   landOne(o, at, hitF);
-  if (!o.amp) return;
+  if (!o.amp || o.k === 'vines') return;
   const F = o.F, d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(F)); d.normalize(); const sd = V(-d.z, 0, d.x); fx('ampRing', at.x, at.z, '#ffd27a');
   if (AMP_ONE[o.k]) { const c = AMP_ONE[o.k] && (o.k === 'blink' || o.k === 'swap') ? V(F.x, 0.05, F.z) : at.clone().setY(0.05); fx('zap', c.x, 1, c.z, '#ffd27a'); splash(F, c, 2.6, 22, 10, 9, 3.5); return; }
   LOGIC.push(timer(0.25, () => { for (const sg of [-1, 1]) { const p = at.clone().addScaledVector(sd, sg * 2.4); p.y = 0.05;
@@ -1058,7 +1062,9 @@ function landOne(o, at, hitF) {   // (host) one spell's effect where it came dow
     case 'bubble': { let B = null, bd = RR('bubble'); for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || G.team !== F.team) continue; const dd = Math.hypot(G.x - at.x, G.z - at.z); if (dd < bd) { bd = dd; B = G; } }
       B = B || F; B.bubT = 10; fx('bubbleOn', B.x, B.z); pop('BUBBLE', V(B.x, 2.5, B.z), SPELLS.bubble.col, 1); break; }
     case 'trap': { const id = ++trapSeq; fx('trap', id, at.x, at.z, 20); LOGIC.push(trapLogic(F, id, at.clone().setY(0), 20)); break; }
-    case 'vines': { const G = hitF || nearestTo(F, at, RR('vines')); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('MISSED', V(at.x, 1.4, at.z), SPELLS.vines.col); break; } fx('vine', G.slot, F.slot, 2.4); LOGIC.push(vineLogic(F, G)); break; }
+    case 'vines': { if (o.amp) { const R = RR('vines') * 2.6, gs = foesOf(F).filter(G => !G.ko && !(G.vineT > 0) && Math.hypot(G.x - at.x, G.z - at.z) < R).slice(0, 8);   // MEGA VINES: vines everywhere, grabbing every man in a big patch
+        fx('vineField', at.x, at.z, R, 3.6, 0); if (!gs.length) pop('MISSED', V(at.x, 1.4, at.z), SPELLS.vines.col); for (const G of gs) { fx('vine', G.slot, 3.6, 0); LOGIC.push(vineLogic(F, G, { dur: 3.6 })); } break; }
+      const G = hitF && !(hitF.vineT > 0) ? hitF : nearestTo(F, at, RR('vines')); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('MISSED', V(at.x, 1.4, at.z), SPELLS.vines.col); break; } fx('vine', G.slot, 3, 0); LOGIC.push(vineLogic(F, G)); break; }
     case 'slowtime': fx('slowdome', at.x, at.z, RR('slowtime'), 6); LOGIC.push(slowLogic(F, at, RR('slowtime'), 6)); pop('SLOW TIME', V(at.x, 2.6, at.z), SPELLS.slowtime.col, 1.2); break;
     case 'heal': fx('heal', at.x, at.z, RR('heal'), 8); LOGIC.push(healLogic(F, at, RR('heal'), 8)); break;
     case 'swap': { const G = hitF || nearestTo(F, at, RR('swap')); if (!G) { fx('fizzle', at.x, 0.4, at.z); pop('NOBODY TO SWAP', V(at.x, 1.4, at.z), SPELLS.swap.col); break; }
@@ -1115,7 +1121,7 @@ const SPELLS2 = {
   trap:     { name: 'FIRE TRAP',     tier: 2, col: '#ff6a2a', shape: 'triangle △',       v: [6, 18],  g: 9.8, cd: 4,  rad: 1.3, what: 'a glowing mark that bursts into flame when a red man steps on it' },
   whip:     { name: 'WATER WHIP',    tier: 2, col: '#4ab8ff', shape: 'S',                cd: 3, what: 'a wave of water that knocks them over and slows them' },
   quake:    { name: 'EARTHQUAKE',    tier: 2, col: '#c09060', shape: 'double peak M',    cd: 5, what: 'the ground cracks in a line and they fall over' },
-  vines:    { name: 'VINE GRAB',     tier: 2, col: '#5fd05a', shape: 'lasso (tail, then a loop)', v: [6, 20], g: 9.8, cd: 4, rad: 2.8, what: 'vines catch a man and drag him to you' },
+  vines:    { name: 'VINE GRAB',     tier: 2, col: '#5fd05a', shape: 'lasso (tail, then a loop)', v: [6, 20], g: 9.8, cd: 4, rad: 2.8, what: 'thorny vines burst out of the ground under a man, hold him and squeeze' },
   slowtime: { name: 'SLOW TIME',     tier: 3, col: '#7ad7ff', shape: 'figure 8',         v: [6, 18],  g: 9.8, cd: 9,  rad: 4,   what: 'a bubble where everything moves slowly, arrows too' },
   heal:     { name: 'HEALING CIRCLE', tier: 3, col: '#9dff8a', shape: 'heart ♡',         v: [5, 16],  g: 9.8, cd: 10, rad: 2.6, what: 'a ring that heals your team while they stand in it' },
   swap:     { name: 'SWAP',          tier: 3, col: '#d58cff', shape: 'hourglass ⧗',      v: [8, 22],  g: 9.8, cd: 5,  rad: 3,   what: 'you swap places with a red man' },
@@ -1146,14 +1152,14 @@ function waterLash(x, z, dx, dz, range, cone, T, o = {}) {   // WATER WHIP look:
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, addMat(col, op)); m.frustumCulled = false; m.visible = false; scene.add(m); return { m, g, pos }; };
   const outer = mk(o.col || '#2a98ff', 0.75), mid = mk('#7ad0ff', 0.6), inner = mk('#eafcff', 0.9), hand = V(x + dx * 0.45 + dz * 0.2, 1.45, z + dz * 0.45 - dx * 0.2), ball = new THREE.Mesh(orbGeo, addMat('#5ac0ff', 0.85));
   ball.position.copy(hand); ball.scale.setScalar(0.01); scene.add(ball); flash(hand, '#4ab8ff', 30, 0.4, 7); let t = 0, done = false; const pts = Array.from({ length: N }, () => V());
-  const lay = (R, wk, dy, phi, L, fade) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), an = th + phi - (o.curl ?? 1.5) * u * u, r = 0.25 + L * u * (1 - 0.18 * u), y = Math.max(0.12, 1.45 - 1.2 * u + 0.45 * Math.sin(Math.PI * u)) + dy;
+  let sw = 1; const lay = (R, wk, dy, phi, L, fade) => { for (let i = 0; i < N; i++) { const u = i / (N - 1), an = th + phi - (o.curl ?? 1.5) * u * u * sw, r = 0.25 + L * u * (1 - 0.18 * u), y = Math.max(0.12, 1.45 - 1.2 * u + 0.45 * Math.sin(Math.PI * u)) + dy;
       const p = pts[i].set(hand.x + Math.sin(an) * r - Math.sin(th) * 0.25, y, hand.z + Math.cos(an) * r - Math.cos(th) * 0.25); if (i === 0) p.copy(hand);
       const wd = W * wk * fade * (0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.05))) * (1 - 0.55 * u), wv = V(Math.cos(an), 0.6, -Math.sin(an)).normalize().multiplyScalar(wd / 2);
       R.pos.set([p.x - wv.x, p.y - wv.y, p.z - wv.z, p.x + wv.x, p.y + wv.y, p.z + wv.z], i * 6); }
     R.g.attributes.position.needsUpdate = true; R.m.visible = fade > 0.01; };
   addVis({ step(dt) { t += dt;
     if (t < G0) { const k = t / G0; ball.scale.setScalar(0.06 + 0.2 * k); for (let i = 0; i < 6; i++) { const d = rv3(), dist = 0.5 + Math.random() * 0.8; puff(hand.clone().addScaledVector(d, dist), '#9adfff', { to: '#ffffff', v: d.multiplyScalar(-dist / 0.15), life: 0.15, size: 0.07, drag: 0 }); } return true; }
-    const k = Math.min(1, (t - G0) / T), e = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), phi = -cr + 2 * cr * e, L = range * (0.25 + 0.75 * Math.min(1, k * 2.4)), fade = k < 0.8 ? 1 : Math.max(0, 1 - (k - 0.8) / 0.2);
+    const k = Math.min(1, (t - G0) / T), e = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), phi = -cr * Math.cos(2 * Math.PI * k), L = range * (0.25 + 0.75 * Math.min(1, k * 2.4)), fade = k < 0.85 ? 1 : Math.max(0, 1 - (k - 0.85) / 0.15); sw = Math.max(-1, Math.min(1, Math.sin(2 * Math.PI * k) * 1.6));
     ball.scale.setScalar(Math.max(0.01, 0.26 * (1 - k * 1.5))); lay(outer, 1, 0, phi, L, fade); lay(mid, 0.6, 0.03, phi, L, fade); lay(inner, 0.25, 0.06, phi, L, fade);
     const tip = pts[N - 1], tan = V(Math.cos(th + phi), 0, -Math.sin(th + phi)).multiplyScalar(-1);
     for (let i = 0; i < 6; i++) puff(tip.clone().add(rv3().multiplyScalar(0.15)), i % 2 ? '#ffffff' : '#9adfff', { v: tan.clone().multiplyScalar(3 + Math.random() * 4).add(rv3().multiplyScalar(1.5)).add(V(0, 1.5, 0)), grav: 9, life: 0.6, size: 0.06 + Math.random() * 0.06, drag: 0.6 });
@@ -1186,7 +1192,7 @@ Object.assign(FXN, {
     addVis({ step(dt) { t += dt; for (let i = 0; i < 12; i++) { const a = Math.random() * 6.28, r = Math.random() * 0.7 * (1 - t); puff(V(x + Math.cos(a) * r, 0.1 + Math.random() * 0.4, z + Math.sin(a) * r), '#fff0a0', { to: '#ff2a08', v: V(0, 7 + Math.random() * 4, 0), life: 0.45, size: 0.45, grow: 1.6, drag: 1.5 }); } return t < 0.6; }, kill() {} });
     decal(g, 1.3, scorchTex, 8, { op: 0.9 }); },
   trapOff(id) { const T = TRAPV[id]; if (T) { T.v.off = true; T.d.m.visible = false; delete TRAPV[id]; } },
-  whip(x, z, dx, dz, range) { waterLash(x, z, dx, dz, range, 42, 0.95); },   // WATER WHIP (Craig 2026-12-07: like his water-bending pictures)
+  whip(x, z, dx, dz, range) { waterLash(x, z, dx, dz, range, 42, 1.5); },   // right to left, then back to right   // WATER WHIP (Craig 2026-12-07: like his water-bending pictures)
   quake(x, z, dx, dz, range) {   // EARTHQUAKE: a crack races along the ground, rocks and dust bursting out of it
     const d = V(dx, 0, dz).normalize(); let t = 0, done = 0.6; FXN.shake(0.25); flash(V(x, 0.5, z), '#c09060', 25, 0.4, 8);
     addVis({ step(dt) { t += dt; const front = Math.min(range, 0.6 + 15 * t); shakeA = Math.max(shakeA, 0.12);
@@ -1195,16 +1201,32 @@ Object.assign(FXN, {
         done += 0.7; }
       return front < range || t < range / 15 + 0.3; }, kill() {} });
   },
-  vine(gs, fs, dur) {   // VINE GRAB: a thorny vine from the mage's hand wraps the man and hauls him in
-    const mat = new THREE.MeshStandardMaterial({ color: '#3f9a3a', emissive: '#103a10', roughness: 0.8 }), N = 14, segs = Array.from({ length: N + 8 }, () => { const m = new THREE.Mesh(cylGeo, mat); scene.add(m); return m; }); let t = 0;
-    const G0 = bySlot(gs); if (G0) { const g = V(G0.x, 0, G0.z); decal(g, 1, runeTex, 1.2, { add: true, col: '#5fd05a', op: 0.8, spin: 3 }); mburst(g.clone().setY(0.3), '#7aff6a', 30, 4, { to: '#2a8a20', life: 0.6, size: 0.12, up: 0.8 }); rocks(g.clone().setY(0.1), 4, 3, 0.06); }
-    addVis({ step(dt) { t += dt; const G = bySlot(gs), F = bySlot(fs); if (!G || !F) return false;
-      const a = V(F.x, 1.3, F.z), b = V(G.x, G.y + 1.0 * (G.sc || 1), G.z), grow = Math.min(1, t / 0.25), pts = [];
-      for (let i = 0; i <= N; i++) { const u = i / N * grow, p = a.clone().lerp(b, u); p.y -= Math.sin(u * Math.PI) * 0.5; p.x += Math.sin(u * 9 + t * 8) * 0.06; p.z += Math.cos(u * 9 + t * 8) * 0.06; pts.push(p); }
-      for (let i = 0; i < N; i++) setLimb(segs[i], pts[i], pts[i + 1], 0.045 * (1 - i / N * 0.4));
-      for (let j = 0; j < 8; j++) { const h0 = j / 8 * 1.5 * grow, h1 = (j + 1) / 8 * 1.5 * grow, an = t * 3 + j * 1.2, r = 0.28 * (G.sc || 1);   // coils round his body
-        setLimb(segs[N + j], V(G.x + Math.cos(an) * r, G.y + h0, G.z + Math.sin(an) * r), V(G.x + Math.cos(an + 1.2) * r, G.y + h1, G.z + Math.sin(an + 1.2) * r), 0.035); }
-      if (Math.random() < 0.5) puff(pts[Math.floor(Math.random() * N)], '#9aff7a', { to: '#2a8a20', v: V(0, -0.5, 0), grav: 3, life: 0.6, size: 0.08 });
+  vine(gs, dur, pz) {   // VINE GRAB (Craig 2026-12-07): thorny vines burst out of the ground under him, coil up his body and squeeze. pz = POISON IVY (purple, dripping poison)
+    const G0 = bySlot(gs); if (!G0) return; const sc = G0.sc || 1, NS = 3, N = 12, a0 = Math.random() * 6.28, g = V(G0.x, 0, G0.z);
+    const mat = new THREE.MeshStandardMaterial({ color: pz ? '#5a7a20' : '#3f9a3a', emissive: pz ? '#3a0a50' : '#103a10', roughness: 0.8 }), thM = new THREE.MeshStandardMaterial({ color: pz ? '#d070ff' : '#d8e890', roughness: 0.6 });
+    const segs = Array.from({ length: NS * N }, () => { const m = new THREE.Mesh(cylGeo, mat); scene.add(m); return m; }), thorns = Array.from({ length: NS * 4 }, () => { const m = new THREE.Mesh(cylGeo, thM); scene.add(m); return m; });
+    decal(g, 1.1 * sc, crackTex, dur + 1, { add: true, col: pz ? '#b060ff' : '#7aff6a', op: 0.6 }); rocks(g.clone().setY(0.1), 5, 3, 0.07, 1.2);
+    mburst(g.clone().setY(0.2), '#7a6450', 24, 3, { to: '#4a3a2a', life: 0.6, size: 0.12, up: 1, grav: 6 }); mburst(g.clone().setY(0.4), pz ? '#d070ff' : '#9aff7a', 20, 3, { life: 0.5, size: 0.1, up: 0.8 }); let t = 0;
+    addVis({ step(dt) { t += dt; const G = bySlot(gs); if (!G) return false;
+      const grow = Math.max(0.03, Math.min(1, t / 0.35) * Math.min(1, Math.max(0, (dur - t) / 0.3))), sq = 1 - 0.2 * Math.max(0, Math.sin(t * 7));   // grows up fast, pulses tight (the squeeze), sinks back at the end
+      for (let s2 = 0; s2 < NS; s2++) { const as = a0 + s2 * 2.09, pts = [];
+        for (let i = 0; i <= N; i++) { const u = i / N * grow, an = as + u * 7 + t * 0.5, r = (0.62 - 0.4 * Math.min(1, u * 3.5)) * sc * (u > 0.25 ? sq : 1);
+          pts.push(V(G.x + Math.cos(an) * r, Math.max(-0.05, G.y + u * 1.75 * sc - 0.05), G.z + Math.sin(an) * r)); }
+        for (let i = 0; i < N; i++) setLimb(segs[s2 * N + i], pts[i], pts[i + 1], 0.06 * sc * (1 - i / N * 0.55));
+        for (let j = 0; j < 4; j++) { const p = pts[3 + j * 2], out = V(p.x - G.x, 0.25, p.z - G.z).normalize(); setLimb(thorns[s2 * 4 + j], p, p.clone().addScaledVector(out, 0.14 * sc * grow), 0.02); } }
+      if (Math.random() < 0.35) puff(V(G.x + (Math.random() - 0.5) * 0.6, G.y + Math.random() * 1.6 * sc, G.z + (Math.random() - 0.5) * 0.6), pz ? '#c060ff' : '#9aff7a', { to: pz ? '#5a8a10' : '#2a8a20', v: V(0, -0.6, 0), grav: 3, life: 0.6, size: 0.08 });
+      if (pz && Math.random() < 0.5) puff(V(G.x + (Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 1.2, G.z + (Math.random() - 0.5) * 0.8), Math.random() < 0.5 ? '#6a2a90' : '#4a8a20', { smoke: true, alpha: 0.35, v: V(0, 0.4, 0), life: 1.1, size: 0.5, grow: 1.6 });
+      return t < dur; }, kill() { for (const m of [...segs, ...thorns]) scene.remove(m); mat.dispose(); thM.dispose(); } });
+  },
+  vineField(x, z, R, dur, pz) {   // MEGA VINES / POISON IVY: the whole patch of ground cracks and vines whip up all over it
+    const g = V(x, 0, z), col = pz ? '#b060ff' : '#7aff6a'; decal(g, R, runeTex, dur, { add: true, col, op: 0.5, spin: 0.4 }); shock(g, col, R, 0.6); flash(g.clone().setY(1), col, 30, 0.4, 9); FXN.shake(0.2);
+    for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; rocks(V(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r), 2, 3, 0.07, 1); }
+    const mat = new THREE.MeshStandardMaterial({ color: pz ? '#5a7a20' : '#3f9a3a', emissive: pz ? '#3a0a50' : '#103a10', roughness: 0.8 }), NT = 9, N = 8, segs = Array.from({ length: NT * N }, () => { const m = new THREE.Mesh(cylGeo, mat); scene.add(m); return m; });
+    const roots = Array.from({ length: NT }, (_, i) => { const a = i / NT * 6.28 + Math.random() * 0.5, r = R * (0.35 + 0.6 * Math.random()); return { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, h: 1 + Math.random() * 0.9, ph: Math.random() * 6.28 }; }); let t = 0;
+    addVis({ step(dt) { t += dt; const grow = Math.max(0.03, Math.min(1, t / 0.4) * Math.min(1, Math.max(0, (dur - t) / 0.4)));
+      roots.forEach((q, k) => { const pts = []; for (let i = 0; i <= N; i++) { const u = i / N, sw = Math.sin(t * 3 + q.ph + u * 3) * 0.35 * u * u; pts.push(V(q.x + sw, u * q.h * grow, q.z + Math.cos(t * 2.5 + q.ph + u * 3) * 0.3 * u * u)); }
+        for (let i = 0; i < N; i++) setLimb(segs[k * N + i], pts[i], pts[i + 1], 0.07 * (1 - i / N * 0.7)); });
+      if (Math.random() < 0.5) { const q = roots[Math.floor(Math.random() * NT)]; puff(V(q.x, 0.1, q.z), '#7a6450', { smoke: true, alpha: 0.4, v: V(0, 0.6, 0), life: 0.8, size: 0.4, grow: 1.5 }); }
       return t < dur; }, kill() { for (const m of segs) scene.remove(m); mat.dispose(); } });
   },
   slowdome(x, z, R, dur) {   // SLOW TIME: a clear blue dome with a turning clock face and dust that hangs in the air
@@ -1266,13 +1288,12 @@ function quakeLogic(F, dir, range) {   // EARTHQUAKE: as the crack passes under 
       got.add(G); hurtBy(G, 16, chest(G), '', 2.5, sd.clone().multiplyScalar(Math.sign(lat) || 1)); G.vy = Math.max(G.vy, 4.5); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 1.8); pop('FELL OVER', V(G.x, 2.3, G.z), '#c09060', 0.9); }
     return front < range; } };
 }
-function vineLogic(F, G) {   // VINE GRAB: hold him, then haul him to just in front of the mage
-  let t = 0; G.mv = null; pop('GRABBED!', V(G.x, 2.4, G.z), '#5fd05a', 1.1);
-  return { step(dt) { t += dt; if (G.ko || F.ko) return false; G.heldT = Math.max(G.heldT || 0, 0.25); G.stunT = Math.max(G.stunT || 0, 0.25); G.vx = G.vz = G.kx = G.kz = 0;
-    if (t < 0.35) return true;
-    const fv = fwdOf(F), tx = F.x + fv.x * 1.6, tz = F.z + fv.z * 1.6, dx = tx - G.x, dz = tz - G.z, d = Math.hypot(dx, dz), sp = 9 * dt;
-    if (d > sp && t < 2.2) { G.x += dx / d * sp; G.z += dz / d * sp; G.y = Math.max(G.y, 0.2 + Math.sin(Math.min(1, t) * Math.PI) * 0.3); return true; }
-    hurtBy(G, 10, chest(G), '', 0, V(-fv.x, 0, -fv.z)); G.stunT = Math.max(G.stunT, 1.2); return false; } };
+function vineLogic(F, G, o = {}) {   // VINE GRAB (Craig 2026-12-07: mages fight from range, so the vines hold him where he stands and squeeze, no dragging him in). o.pz = poison per second (POISON IVY)
+  const dur = o.dur || 3, sqz = o.sqz || 6; let t = 0; G.mv = null; G.vineT = dur; pop(o.pz ? 'POISON IVY!' : 'GRABBED!', V(G.x, 2.4, G.z), o.pz ? '#d070ff' : '#5fd05a', 1.1);
+  return { step(dt) { t += dt; if (G.ko || F.ko || t >= dur) { G.vineT = 0; if (!G.ko && t >= dur) { hurtBy(G, o.last || 8, chest(G), '', 0, V(0, 0, 0)); G.stunT = Math.max(G.stunT || 0, 0.6); } return false; }
+    G.vineT = dur - t; G.heldT = Math.max(G.heldT || 0, 0.25); G.stunT = Math.max(G.stunT || 0, 0.25); G.vx = G.vz = G.kx = G.kz = 0; G.vy = Math.min(G.vy || 0, 0); G.y = Math.max(0, G.y - 4 * dt);
+    if (t > 0.3) { dot(G, (sqz + (o.pz || 0)) * dt); if (Math.floor(t / 0.8) !== Math.floor((t - dt) / 0.8)) pop('SQUEEZE', V(G.x, 2.3, G.z), o.pz ? '#d070ff' : '#7aff6a', 0.6); }
+    return true; } };
 }
 function slowLogic(F, at, R, dur) {   // SLOW TIME: red men inside move at a third of the speed, red arrows crawl
   let t = 0; return { step(dt) { t += dt;
@@ -1360,7 +1381,7 @@ function sandLogic(F, at, R, dur) {   // QUICKSAND: inside it they are slowed an
 
 // ══════════ RESURRECT ↑ · BLIZZARD N · BLACK HOLE ∞ · LASER BEAM L (Craig 2026-12-07: "better and different spells … resurrection would be good")
 const SPELLS4 = {
-  rise:     { name: 'RESURRECT',  tier: 3, col: '#ffe9a0', shape: 'up arrow ↑',   v: [5, 16], g: 9.8, cd: 14, rad: 3.2, what: 'a beam of gold light: knocked-out friends in it get back up (half health). Nobody down = it heals them' },
+  rise:     { name: 'RESURRECT',  tier: 3, col: '#ffe9a0', shape: 'up arrow ↑',   v: [5, 16], g: 9.8, cd: 14, rad: 3.2, what: 'a beam of gold light: knocked-out friends in it get back up (half health), and fallen red men rise as SKELETONS on your side (3 at most). Nobody down = it heals them' },
   blizzard: { name: 'BLIZZARD',   tier: 3, col: '#dff4ff', shape: 'letter N',     v: [6, 20], g: 9.8, cd: 9,  rad: 3.6, what: 'a snow storm: they slow right down and get hurt, then freeze solid (5 s)' },
   hole:     { name: 'BLACK HOLE', tier: 4, col: '#b070ff', shape: 'sideways 8 ∞', v: [6, 20], g: 9.8, cd: 15, rad: 5,   what: 'sucks everyone in and crushes them, then bursts and throws them out' },
   beam:     { name: 'LASER BEAM', tier: 3, col: '#ff5a8a', shape: 'letter L',     cd: 6, what: 'a blazing beam straight out from your staff: burns everyone in the line' },
@@ -1429,6 +1450,7 @@ function riseAt(F, at, R) {   // (host) RESURRECT: every knocked-out friend in t
   for (const G of [...HUMANS, ...ALLIES]) { if (G.team !== F.team || G.gone || G.helper || Math.hypot(G.x - at.x, G.z - at.z) > R) continue;
     if (G.ko) { G.ko = 0; G.hp = Math.round((G.maxHp || 100) * 0.5); G.burnT = G.frozenT = G.webT = 0; G.mv = null; n++; fx('riseOne', G.x, G.z); pop('RESURRECTED!', V(G.x, 2.5, G.z), '#ffe9a0', 1.5); }
     else { const top = G.maxHp || 100; if (G.hp < top) { G.hp = Math.min(top, G.hp + 25); pop('+25', V(G.x, 2.2, G.z), '#ffe9a0', 1); } } }
+  for (const E of [...FOES]) { if (!E.ko || Math.hypot(E.x - at.x, E.z - at.z) > R) continue; if (ALLIES.filter(x => x.raised && !x.ko && !x.gone).length >= 3) { pop('3 SKELETONS ALREADY', V(at.x, 2, at.z), '#d0d0d0'); break; } raiseSkel(E); n++; }
   if (!n) pop('RESURRECT', V(at.x, 2.6, at.z), SPELLS.rise.col, 1);
 }
 function blizzardLogic(F, at, R, dur) {   // BLIZZARD: inside it they crawl and take cold damage; at the end they freeze solid
@@ -1564,7 +1586,20 @@ const MERGES = {
     LOGIC.push(pullLogic(F, g, R, 2.4, { pull: 4, tick: (G, dt) => { G.slowT = Math.max(G.slowT || 0, 0.4); dot(G, 5 * dt); }, end: c => splash(F, c, R, 38, 16, 7, 3, G => freezeG(G, 3.5)) })); } },
 };
 MERGES['beam+blizzard'] = MERGES['beam+ice'];
-Object.assign(MERGES, {
+Object.assign(MERGES, {   // Craig 2026-12-07: vines + poison, and an electric chain from the mage
+  'poison+vines': { what: 'poison ivy: purple thorny vines burst out of the ground under every man nearby, hold them tight and squeeze poison into them', land(F, g) { const R = 4.5, gs = foesOf(F).filter(G => !G.ko && Math.hypot(G.x - g.x, G.z - g.z) < R).slice(0, 7);
+    fx('vineField', g.x, g.z, R, 4.5, 1); fx('poison', g.x, g.z, 4.5); if (!gs.length) pop('MISSED', V(g.x, 1.4, g.z), '#d070ff');
+    for (const G of gs) { fx('vine', G.slot, 4.5, 1); LOGIC.push(vineLogic(F, G, { dur: 4.5, sqz: 6, pz: 4, last: 12 })); } } },
+  'darts+lightning': { ground: true, what: 'chain lightning: a crackling bolt leaps from your hand to the nearest man in front, then jumps man to man to man', cast(F, fv) {
+    const hand = V(F.x + fv.x * 0.5, 1.45 * (F.sc || 1), F.z + fv.z * 0.5), chain = [], used = new Set(); let from = hand, reach = 13; fx('zap', hand.x, hand.y, hand.z, '#fff27a');
+    for (let i = 0; i < 6; i++) { let best = null, bd = reach; for (const G of foesOf(F)) { if (G.ko || used.has(G)) continue; const dx = G.x - from.x, dz = G.z - from.z, d = Math.hypot(dx, dz); if (i === 0 && d > 0.5 && (dx * fv.x + dz * fv.z) / d < 0.3) continue; if (d < bd) { bd = d; best = G; } }
+      if (!best) break; used.add(best); chain.push(best); from = chest(best); reach = 6.5; }
+    if (!chain.length) { const e = hand.clone().addScaledVector(fv, 7).setY(0.1); fx('arc', hand.x, hand.y, hand.z, e.x, e.y, e.z); pop('MISSED', V(e.x, 1.4, e.z), '#fff27a'); return; }
+    let p0 = hand; chain.forEach((G, i) => { const a = p0.clone();
+      LOGIC.push(timer(0.09 * i + 0.01, () => { if (G.ko) return; const b = chest(G), dir = V(b.x - a.x, 0, b.z - a.z); if (dir.lengthSq() < 1e-4) dir.copy(fv); dir.normalize(); fx('arc', a.x, a.y, a.z, b.x, b.y, b.z);
+        hurtBy(G, i === 0 ? 24 : 18, b, '⚡', 2, dir); G.stunT = Math.max(G.stunT || 0, 1.3); pop('ZAPPED', V(G.x, 2.4, G.z), '#fff27a', 0.8); }));
+      LOGIC.push(timer(0.09 * i + 0.3, () => { const b = chest(G); fx('arc', a.x, a.y, a.z, b.x, b.y, b.z); }));   // flickers again so the whole chain hangs in the air
+      p0 = chest(G); }); } },
   'fire+wall': { what: 'a huge wall of fire rises out of the ground and rolls forward: it burns everyone it passes, shoves them along and stops their arrows', land(F, g, d) { const HW = 4.5, dur = 4.5, sp = 2.6, got = new Set(), sd = V(-d.z, 0, d.x); let t = 0;
     fx('mxFireWall', g.x, g.z, d.x, d.z, HW, dur, sp);
     LOGIC.push({ step(dt) { t += dt; const rise = Math.min(1, t / 0.5), m = Math.max(0, t - 0.5) * sp, c = V(g.x + d.x * m, 0, g.z + d.z * m);
@@ -1663,7 +1698,7 @@ Object.assign(FXN, {
   },
   mxStormWhip(x, z, dx, dz, range, cone) {   // STORM WHIP: a huge whip of water lashes across, lightning crackling all along it
     FXN.sky('#c8d8ff', 0.9); flash(V(x + dx * 2, 1.5, z + dz * 2), '#fff6c0', 90, 0.4, 14); FXN.shake(0.25); let nb = 0;
-    waterLash(x, z, dx, dz, range, cone, 1.1, { w: 1.6, curl: 1.8, extra(pts, k, dt) { if ((nb -= dt) > 0) return; nb = 0.05; const i = 4 + Math.floor(Math.random() * (pts.length - 10)), a = pts[i].clone(), b = pts[Math.min(pts.length - 1, i + 5)].clone();
+    waterLash(x, z, dx, dz, range, cone, 1.7, { w: 1.6, curl: 1.8, extra(pts, k, dt) { if ((nb -= dt) > 0) return; nb = 0.05; const i = 4 + Math.floor(Math.random() * (pts.length - 10)), a = pts[i].clone(), b = pts[Math.min(pts.length - 1, i + 5)].clone();
       makeBolt(a.add(V(0, 0.15, 0)), b.add(rv3().multiplyScalar(0.4)), '#fff27a', 0.03, 0.45, 0.18, 1); flash(a, '#fff6c0', 40, 0.1, 8); if (Math.random() < 0.3) makeBolt(pts[pts.length - 1].clone(), pts[pts.length - 1].clone().add(rv3().multiplyScalar(1.5)).setY(0.05), '#fff27a', 0.025, 0.4, 0.15, 0); } });
   },
   mxSteam(x, z, R) {   // STEAM BLAST: a red-hot flash, then a huge white cloud billows out and jets of steam roar up out of the ground
@@ -1893,6 +1928,9 @@ function polymorph(F, G) {   // (host) turn him into a random animal (not the sa
   G.animal = i; G.polyT = 7; G.polyA = i + 1; G.mv = null; G.wanT = 0; fx('poof', G.x, G.z); pop(ANIMALS[i].say + ' ' + ANIMALS[i].n + '!', V(G.x, 2.3, G.z), '#ff9ad8', 1.3);
 }
 Object.assign(FXN, {
+  skelUp(x, z) {   // a skeleton climbs up: green smoke out of the ground, bits of bone and dirt
+    const g = V(x, 0, z); flash(g.clone().setY(1), '#d8dce4', 60, 0.6, 9); shock(g, '#c8ccd4', 1.8, 0.5); decal(g, 1.1, runeTex, 1.6, { add: true, col: '#a0a4ac', op: 0.9, spin: 2 }); rocks(g.clone().setY(0.1), 6, 3, 0.06);
+    for (let i = 0; i < 26; i++) puff(g.clone().add(V((Math.random() - 0.5) * 1.2, 0.1, (Math.random() - 0.5) * 1.2)), i % 3 ? '#3a3a3e' : '#c8ccd4', { smoke: !!(i % 3), alpha: 0.6, v: V(0, 1.5 + Math.random() * 2, 0), life: 1.2, size: 0.45, grow: 2 }); },
   poof(x, z) { const at = V(x, 0.8, z); flash(at, '#ff9ad8', 50, 0.4, 8); for (let i = 0; i < 30; i++) puff(at.clone().add(rv3().multiplyScalar(0.4)), i % 3 ? '#f0e0f8' : '#ff9ad8', { smoke: !!(i % 3), alpha: 0.7, v: rv3().multiplyScalar(2.2), life: 0.8, size: 0.4, grow: 2.2, drag: 3 });
     mburst(at, '#ffd0f0', 24, 4, { to: '#ffffff', life: 0.5, size: 0.08 }); shock(V(x, 0, z), '#ff9ad8', 1.6, 0.4); },
   polyBolt(x, y, z) { mburst(V(x, y, z), '#ff9ad8', 30, 4, { to: '#ffffff', life: 0.4, size: 0.1 }); for (let i = 0; i < 8; i++) puff(V(x, y, z).add(rv3().multiplyScalar(0.5)), ['#ff6a6a', '#ffd84a', '#6aff8a', '#6ab8ff'][i % 4], { v: rv3().multiplyScalar(2), life: 0.5, size: 0.12 }); },
@@ -2319,9 +2357,28 @@ function aimImpact() {
 }
 
 // ── posing the 3D bodies
-function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick)
-  LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1);
+const BONE = new THREE.Color('#b9b6ae'), BONE_D = new THREE.Color('#9c9890'), boneM = new THREE.MeshStandardMaterial({ color: '#b9b6ae', roughness: 0.6 }), sockM = new THREE.MeshBasicMaterial({ color: '#0a0806' }), eyeM = new THREE.MeshBasicMaterial({ color: '#e8eef4' }), ribGeo = new THREE.TorusGeometry(1, 0.16, 6, 18);
+function skelParts(R) {   // (made the first time this body is a skeleton) rib cage, hip bone, eye holes, glowing eyes, jaw
+  const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = mat === boneM; scene.add(m); R.all.push(m); return m; };
+  R.skel = { ribs: [0, 1, 2, 3].map(() => mk(ribGeo, boneM)), pelvis: mk(sphGeo, boneM), sock: [mk(sphGeo, sockM), mk(sphGeo, sockM)], eyes: [mk(sphGeo, eyeM), mk(sphGeo, eyeM)], jaw: mk(boxGeo0, boneM) };
+  R.c0 = R.mat.color.clone(); R.c1 = R.matD.color.clone();
+}
+const boxGeo0 = new THREE.BoxGeometry(1, 1, 1);
+function skelPose(F, R) {   // after the body is posed: bone colour on, the extra bones placed (or all of it off again)
+  if (!F.skel && !R.skel) return; if (!R.skel) skelParts(R); const K = R.skel, on = !!F.skel && !F.polyA;
+  R.mat.color.copy(on ? BONE : R.c0); R.matD.color.copy(on ? BONE_D : R.c1);
+  for (const m of [...K.ribs, K.pelvis, ...K.sock, ...K.eyes, K.jaw]) m.visible = on; if (!on) return;
+  const sc = F.sc || 1, up = V(0, 1, 0).applyQuaternion(R.torso.quaternion), L = R.torso.scale.y * (R.torso.userData.L0 || 0.54), mid = R.torso.position, FY = { yaw: F.yaw + (F.tw || 0) }, fw = fwdOf(FY), rt = rightOf(FY);   // tw = an archer turned side-on
+  K.ribs.forEach((m, i) => { const k = 0.05 + i * 0.13, r = [0.1, 0.12, 0.12, 0.1][i] * sc; m.position.copy(mid).addScaledVector(up, L * k).addScaledVector(fw, 0.02 * sc); m.quaternion.setFromUnitVectors(V(0, 0, 1), up); m.scale.set(r, r * 0.85, r * 0.55); });
+  K.pelvis.position.copy(mid).addScaledVector(up, -L * 0.48); K.pelvis.scale.set(0.12 * sc, 0.06 * sc, 0.08 * sc); K.pelvis.rotation.set(0, FY.yaw, 0);
+  const h = R.head.position, hr = R.head.scale.x; for (const sd of [-1, 1]) { const i = sd < 0 ? 0 : 1, at = h.clone().addScaledVector(fw, hr * 0.78).addScaledVector(rt, sd * hr * 0.38).add(V(0, hr * 0.12, 0));
+    K.sock[i].position.copy(at); K.sock[i].scale.setScalar(hr * 0.3); K.eyes[i].position.copy(at).addScaledVector(fw, hr * 0.12); K.eyes[i].scale.setScalar(hr * 0.12 * (0.8 + 0.2 * Math.sin(performance.now() / 120 + i))); }
+  K.jaw.position.copy(h).addScaledVector(fw, hr * 0.55).add(V(0, -hr * 0.75, 0)); K.jaw.scale.set(hr * 1.1, hr * 0.3, hr * 0.6); K.jaw.rotation.set(0, FY.yaw, 0);
+}
+function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick; a skeleton thin)
+  LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel ? 0.45 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
+  skelPose(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
@@ -2639,7 +2696,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -2672,7 +2729,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
@@ -2747,7 +2804,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { QUEST, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { QUEST, rigs, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
