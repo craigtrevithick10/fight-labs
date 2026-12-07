@@ -1237,6 +1237,21 @@ Object.assign(FXN, {
       if (pz && Math.random() < 0.5) puff(V(G.x + (Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 1.2, G.z + (Math.random() - 0.5) * 0.8), Math.random() < 0.5 ? '#6a2a90' : '#4a8a20', { smoke: true, alpha: 0.35, v: V(0, 0.4, 0), life: 1.1, size: 0.5, grow: 1.6 });
       return t < dur; }, kill() { for (const m of [...segs, ...thorns]) scene.remove(m); mat.dispose(); thM.dispose(); } });
   },
+  chainZap(hx, hy, hz, ss, dx, dz) {   // CHAIN LIGHTNING (Craig 2026-12-07: more dramatic): the hand blazes, a thick forked bolt leaps to the first man then man to man; each lights up as an X-ray skeleton, the ground scorches, and the whole chain cracks again before it fades
+    const hand = V(hx, hy, hz), gs = ss ? ss.split(',').map(bySlot).filter(Boolean) : [];
+    FXN.shake(0.35); flash(hand, '#fff6c0', 70, 0.5, 10); mburst(hand, '#fff27a', 50, 7, { to: '#8ab8ff', life: 0.5, size: 0.12, drag: 2 }); shock(V(hx, 0.05, hz), '#bfe8ff', 2.5, 0.4);
+    if (!gs.length) { const e = V(hx + dx * 8, 0.1, hz + dz * 8); makeBolt(hand, e, '#fff27a', 0.07, 0.9, 0.6, 4); decal(e, 1.2, scorchTex, 5, { op: 0.8 }); return; }
+    const pts = [hand]; let t = 0, i = 0, re = false;
+    addVis({ step(dt) { t += dt;
+      while (i < gs.length && t >= i * 0.09) { const G = gs[i], a = pts[i], b = V(G.x, (G.y || 0) + 1.1 * (G.sc || 1), G.z); pts.push(b);
+        makeBolt(a, b, '#fff27a', 0.08, 0.8, 0.75, 4); makeBolt(a, b, '#8ab8ff', 0.035, 1.2, 0.6, 2);
+        flash(b, '#ffffff', 60, 0.35, 9); mburst(b, '#fff6a0', 46, 8, { to: '#8ab8ff', life: 0.55, size: 0.13, drag: 2.2 }); shock(V(G.x, 0.05, G.z), '#bfe8ff', 2.2, 0.45); decal(V(G.x, 0, G.z), 1.3, scorchTex, 6, { op: 0.85 });
+        for (let k = 0; k < 5; k++) puff(b.clone().add(rv3().multiplyScalar(0.3)), '#3a3a44', { smoke: true, alpha: 0.5, v: V(0, 1.2, 0).add(rv3()), life: 1.1, size: 0.45, grow: 2 });
+        ZAPX[G.slot] = performance.now() + 900; FXN.shake(0.2); i++; }
+      for (const G of gs) if (ZAPX[G.slot] > performance.now() && Math.random() < 0.7) puff(V(G.x + (Math.random() - 0.5) * 0.5, (G.y || 0) + Math.random() * 1.8 * (G.sc || 1), G.z + (Math.random() - 0.5) * 0.5), Math.random() < 0.5 ? '#ffffff' : '#fff27a', { v: rv3().multiplyScalar(2), life: 0.2, size: 0.08 });
+      if (!re && t > 0.45 && i >= gs.length) { re = true; for (let k = 1; k < pts.length; k++) makeBolt(pts[k - 1], pts[k], '#bfe8ff', 0.045, 1, 0.45, 1); }
+      return t < 1.2; }, kill() {} });
+  },
   vineField(x, z, R, dur, pz) {   // MEGA VINES / POISON IVY: the whole patch of ground cracks and vines whip up all over it
     const g = V(x, 0, z), col = pz ? '#b060ff' : '#7aff6a'; decal(g, R, runeTex, dur, { add: true, col, op: 0.5, spin: 0.4 }); shock(g, col, R, 0.6); flash(g.clone().setY(1), col, 30, 0.4, 9); FXN.shake(0.2);
     for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; rocks(V(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r), 2, 3, 0.07, 1); }
@@ -1609,16 +1624,18 @@ Object.assign(MERGES, {   // Craig 2026-12-07: vines + poison, and an electric c
   'poison+vines': { what: 'poison ivy: purple thorny vines burst out of the ground under every man nearby, hold them tight and squeeze poison into them', land(F, g) { const R = 4.5, gs = foesOf(F).filter(G => !G.ko && Math.hypot(G.x - g.x, G.z - g.z) < R).slice(0, 7);
     fx('vineField', g.x, g.z, R, 4.5, 1); fx('poison', g.x, g.z, 4.5); if (!gs.length) pop('MISSED', V(g.x, 1.4, g.z), '#d070ff');
     for (const G of gs) { fx('vine', G.slot, 4.5, 1); LOGIC.push(vineLogic(F, G, { dur: 4.5, sqz: 6, pz: 4, last: 12 })); } } },
-  'darts+lightning': { ground: true, what: 'chain lightning: a crackling bolt leaps from your hand to the nearest man in front, then jumps man to man to man', cast(F, fv) {
-    const hand = V(F.x + fv.x * 0.5, 1.45 * (F.sc || 1), F.z + fv.z * 0.5), chain = [], used = new Set(); let from = hand, reach = 13; fx('zap', hand.x, hand.y, hand.z, '#fff27a');
-    for (let i = 0; i < 6; i++) { let best = null, bd = reach; for (const G of foesOf(F)) { if (G.ko || used.has(G)) continue; const dx = G.x - from.x, dz = G.z - from.z, d = Math.hypot(dx, dz); if (i === 0 && d > 0.5 && (dx * fv.x + dz * fv.z) / d < 0.3) continue; if (d < bd) { bd = d; best = G; } }
-      if (!best) break; used.add(best); chain.push(best); from = chest(best); reach = 6.5; }
-    if (!chain.length) { const e = hand.clone().addScaledVector(fv, 7).setY(0.1); fx('arc', hand.x, hand.y, hand.z, e.x, e.y, e.z); pop('MISSED', V(e.x, 1.4, e.z), '#fff27a'); return; }
-    let p0 = hand; chain.forEach((G, i) => { const a = p0.clone();
-      LOGIC.push(timer(0.09 * i + 0.01, () => { if (G.ko) return; const b = chest(G), dir = V(b.x - a.x, 0, b.z - a.z); if (dir.lengthSq() < 1e-4) dir.copy(fv); dir.normalize(); fx('arc', a.x, a.y, a.z, b.x, b.y, b.z);
-        hurtBy(G, i === 0 ? 24 : 18, b, '⚡', 2, dir); G.stunT = Math.max(G.stunT || 0, 1.3); pop('ZAPPED', V(G.x, 2.4, G.z), '#fff27a', 0.8); }));
-      LOGIC.push(timer(0.09 * i + 0.3, () => { const b = chest(G); fx('arc', a.x, a.y, a.z, b.x, b.y, b.z); }));   // flickers again so the whole chain hangs in the air
-      p0 = chest(G); }); } },
+  'darts+lightning': { ground: true, what: 'chain lightning: a huge crackling bolt leaps from your hand to the man you aim at, then jumps man to man to man, lighting them up', cast(F, fv) {
+    const hand = V(F.x + fv.x * 0.5, 1.45 * (F.sc || 1), F.z + fv.z * 0.5), chain = [], used = new Set();
+    const first = () => { const L = F.lock && !F.lock.ko && F.lock.team !== F.team ? F.lock : null; if (L && Math.hypot(L.x - F.x, L.z - F.z) < 30) return L;   // the man you locked on to
+      let best = null, bs = 1e9; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - F.x, dz = G.z - F.z, d = Math.hypot(dx, dz); if (d > 28) continue; const c = d > 0.5 ? (dx * fv.x + dz * fv.z) / d : 1; if (c < 0.5) continue;
+        const sc = Math.acos(Math.min(1, c)) * 30 + d; if (sc < bs) { bs = sc; best = G; } }   // else the man nearest your aim line
+      return best || (F.focus && !F.focus.ko && F.focus.team !== F.team ? F.focus : null); };
+    let G0 = first(); if (G0) { chain.push(G0); used.add(G0); let from = G0;
+      for (let i = 0; i < 5; i++) { let best = null, bd = 7; for (const G of foesOf(F)) { if (G.ko || used.has(G)) continue; const d = Math.hypot(G.x - from.x, G.z - from.z); if (d < bd) { bd = d; best = G; } } if (!best) break; used.add(best); chain.push(best); from = best; } }
+    fx('chainZap', hand.x, hand.y, hand.z, chain.map(G => G.slot).join(','), fv.x, fv.z);
+    if (!chain.length) { pop('NOBODY THERE', V(hand.x + fv.x * 6, 1.4, hand.z + fv.z * 6), '#fff27a'); return; }
+    chain.forEach((G, i) => LOGIC.push(timer(0.09 * i + 0.01, () => { if (G.ko) return; const b = chest(G), dir = V(G.x - F.x, 0, G.z - F.z); if (dir.lengthSq() < 1e-4) dir.copy(fv); dir.normalize();
+      hurtBy(G, i === 0 ? 26 : 18, b, '⚡', 2.5, dir); G.stunT = Math.max(G.stunT || 0, 1.5); pop('ZAPPED', V(G.x, 2.4, G.z), '#fff27a', 0.8); }))); } },
   'fire+wall': { what: 'a huge wall of fire rises out of the ground and rolls forward: it burns everyone it passes, shoves them along and stops their arrows', land(F, g, d) { const HW = 4.5, dur = 4.5, sp = 2.6, got = new Set(), sd = V(-d.z, 0, d.x); let t = 0;
     fx('mxFireWall', g.x, g.z, d.x, d.z, HW, dur, sp);
     LOGIC.push({ step(dt) { t += dt; const rise = Math.min(1, t / 0.5), m = Math.max(0, t - 0.5) * sp, c = V(g.x + d.x * m, 0, g.z + d.z * m);
@@ -2383,8 +2400,10 @@ function skelParts(R) {   // (made the first time this body is a skeleton) rib c
   R.c0 = R.mat.color.clone(); R.c1 = R.matD.color.clone();
 }
 const boxGeo0 = new THREE.BoxGeometry(1, 1, 1);
+const ZAPX = {};   // slot → time (ms) until which he flickers as an X-ray skeleton (CHAIN LIGHTNING, cartoon style)
+const zapX = F => ZAPX[F.slot] > performance.now() && Math.floor(performance.now() / 70) % 2 === 0;
 function skelPose(F, R) {   // after the body is posed: bone colour on, the extra bones placed (or all of it off again)
-  if (!F.skel && !R.skel) return; if (!R.skel) skelParts(R); const K = R.skel, on = !!F.skel && !F.polyA;
+  const zx = zapX(F); if (!F.skel && !R.skel && !zx) return; if (!R.skel) skelParts(R); const K = R.skel, on = (!!F.skel || zx) && !F.polyA;
   R.mat.color.copy(on ? BONE : R.c0); R.matD.color.copy(on ? BONE_D : R.c1);
   for (const m of [...K.ribs, K.pelvis, ...K.sock, ...K.eyes, K.jaw]) m.visible = on; if (!on) return;
   const sc = F.sc || 1, up = V(0, 1, 0).applyQuaternion(R.torso.quaternion), L = R.torso.scale.y * (R.torso.userData.L0 || 0.54), mid = R.torso.position, FY = { yaw: F.yaw + (F.tw || 0) }, fw = fwdOf(FY), rt = rightOf(FY);   // tw = an archer turned side-on
@@ -2395,7 +2414,7 @@ function skelPose(F, R) {   // after the body is posed: bone colour on, the extr
   K.jaw.position.copy(h).addScaledVector(fw, hr * 0.55).add(V(0, -hr * 0.75, 0)); K.jaw.scale.set(hr * 1.1, hr * 0.3, hr * 0.6); K.jaw.rotation.set(0, FY.yaw, 0);
 }
 function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick; a skeleton thin)
-  LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel ? 0.45 : 1);
+  LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel || zapX(F) ? 0.45 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
   skelPose(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
