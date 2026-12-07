@@ -51,7 +51,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <p><b>Loot boxes</b> 📦 open when you walk over them. <b>Stone circles</b> top up a little mana each time you pass.</p>
   <p><b>Battles:</b> random — patrols that spot you, and ambushes on the road — or planned — enemy camps you choose to attack. Camps marked with a prize (🌠 star metal, 🐉 dragon scale, 📕 spell book) hold something rare.</p>
   <p><b>EXP from each fight:</b> team points for winning + your own points for the damage you dealt − points for friendly fire.</p>
-  <p><b>Levels</b> unlock: archers — new arrows to forge; fighters — new weapons, shields and armour; mages — new spells to learn. Each level also gives more health and damage.</p>
+  <p><b>Levels</b> unlock: archers — new arrows to forge; fighters — new weapons, shields and armour; mages — new spells to learn, then SPELL JOINING (level 4) and new spells made by joining two you know (each needs a 📕 spell book — win them at prize camps). Each level also gives more health and damage.</p>
   <p><b>🛖 Villages:</b> sleep (heal everyone, game saved). <b>⛺ Camp sites:</b> forge, learn spells, brew potions.</p>
   <p><b>Lose a fight</b> and you wake at the last village you slept in, healed — but half your resources are gone.</p>
   <button class="big" id="bHelpX">OK</button>
@@ -119,7 +119,17 @@ const SPELL_INFO = { bolt: ['MAGIC BOLT', 1, 'line —'], wave: ['PUSH WAVE', 1,
   sleep: ['SLEEP', 4, 'letter Z'], sand: ['QUICKSAND', 4, 'loopy squiggle ℓℓℓ'], quake: ['EARTHQUAKE', 5, 'double peak M'], vines: ['VINE GRAB', 5, 'lasso (tail, then a loop)'],
   swap: ['SWAP', 6, 'bow-tie ⋈'], slowtime: ['SLOW TIME', 7, 'figure 8'], shadow: ['SHADOW TWIN', 7, 'moon ☾'], heal: ['HEALING CIRCLE', 8, 'heart ♡'],
   giant: ['STONE GIANT', 10, 'pentagon ⬠'],
-  beam: ['LASER BEAM', 5, 'letter L'], rise: ['RESURRECT', 6, 'up arrow ↑'], blizzard: ['BLIZZARD', 6, 'letter N'], hole: ['BLACK HOLE', 9, 'sideways 8 ∞'] };
+  beam: ['LASER BEAM', 5, 'letter L'], rise: ['RESURRECT', 6, 'up arrow ↑'], blizzard: ['BLIZZARD', 6, 'letter N'], hole: ['BLACK HOLE', 9, 'sideways 8 ∞'],
+  polymorph: ['POLYMORPH', 5, 'question mark ?'] };
+// Joining spells (Craig 2026-12-07: "all these spells and the ability to merge spells need to be unlocked or spell books found or new spells created ie forged")
+// SPELL JOINING (a skill) gives the + ADD button: the same spell twice = MEGA. Each merged spell must then be made at a camp site from two spells you know + a spell book.
+const JOIN_COST = { mana: 6, herb: 3, book: 1 }, JOIN_LV = 4;
+const MERGE_LIST = { 'fire+web': 'BURNING WEB', 'fire+tornado': 'FIRE TORNADO', 'ice+wave': 'FROST WAVE', 'blizzard+tornado': 'ICE STORM', 'lightning+whip': 'STORM WHIP', 'fire+ice': 'STEAM BLAST',
+  'poison+tornado': 'TOXIC TWISTER', 'fire+hole': 'SUN BOMB', 'hole+meteor': 'DOOM STAR', 'fire+meteor': 'INFERNO', 'beam+fire': 'SUN RAY', 'beam+ice': 'FREEZE RAY', 'beam+blizzard': 'FREEZE RAY',
+  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL' };
+const mergeParts = k => k.split('+');
+const mergeLv = k => Math.max(JOIN_LV, ...mergeParts(k).map(s => SPELL_INFO[s][1]));
+const mergeCost = k => ({ mana: 3 + Math.ceil(mergeLv(k) / 2), herb: 2, book: 1 });
 function spellCost(k) { const lv = SPELL_INFO[k][1]; const c = { mana: 1 + lv, herb: Math.ceil(lv / 2) }; if (lv >= 7) c.book = 1; return c; }
 const POTION = { herb: 3 };
 
@@ -194,7 +204,7 @@ function addAnimal(W0) {
 // ── save / load (one journey per class) ──
 const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight']);
 function save() { try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
-function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs && j.fog) return j; } catch (e) {} return null; }
+function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; return j; } } catch (e) {} return null; }
 function say(m, bad) { J.msg = m; J.msgT = now; J.msgBad = !!bad; }
 
 // ── fog ──
@@ -360,12 +370,20 @@ function openSite(o, tab) {
       rows += row(g.n + (own ? ' <small>(wearing)</small>' : ''), 'level ' + g.lv + ' · ' + GEAR_WORD[slot] + g.v, g.need, g.lv <= L && !own && !worse && has(g.need), 'g:' + slot + ':' + g.id, g.lv > L ? '🔒 unlocks at level ' + g.lv : own ? 'you have it' : worse ? 'you have better' : ''); } }
   if (J.cls === 'mage') { rows += '<h4>Learn spells</h4>';
     for (const [k, [n, lv, shape]] of Object.entries(SPELL_INFO)) { const known = J.spells.includes(k), need = spellCost(k);
-      rows += row(n + ' <small>(' + shape + ')</small>' + (known ? ' <small>✓ known</small>' : ''), 'level ' + lv, need, !known && lv <= L && has(need), 's:' + k, known ? 'you know this one' : lv > L ? '🔒 unlocks at level ' + lv : ''); } }
+      rows += row(n + ' <small>(' + shape + ')</small>' + (known ? ' <small>✓ known</small>' : ''), 'level ' + lv, need, !known && lv <= L && has(need), 's:' + k, known ? 'you know this one' : lv > L ? '🔒 unlocks at level ' + lv : ''); }
+    J.merges = J.merges || [];
+    rows += '<h4>✨ Spell joining</h4>' + row('SPELL JOINING' + (J.join ? ' <small>✓ known</small>' : '') + '<br><small>gives you the + ADD button: draw the same spell twice = MEGA (it goes off 3 times)</small>', 'level ' + JOIN_LV, JOIN_COST, !J.join && L >= JOIN_LV && has(JOIN_COST), 'j', J.join ? 'you know this one' : L < JOIN_LV ? '🔒 unlocks at level ' + JOIN_LV : '');
+    rows += '<h4>🔮 Make new spells (join two spells you know + a spell book)</h4>' + (J.join ? '' : '<small>Learn SPELL JOINING first.</small>');
+    if (J.join) for (const [k, n] of Object.entries(MERGE_LIST)) { const [a, b] = mergeParts(k), own = J.merges.includes(k), knowBoth = J.spells.includes(a) && J.spells.includes(b), lv = mergeLv(k), need = mergeCost(k);
+      rows += row(n + ' <small>= ' + SPELL_INFO[a][0] + ' + ' + SPELL_INFO[b][0] + '</small>' + (own ? ' <small>✓ made</small>' : ''), 'level ' + lv, need, !own && knowBoth && lv <= L && has(need), 'm:' + k,
+        own ? 'you have this one: draw ' + SPELL_INFO[a][2] + ', tap + ADD, draw ' + SPELL_INFO[b][2] : !knowBoth ? '🔒 learn ' + [a, b].filter(s => !J.spells.includes(s)).map(s => SPELL_INFO[s][0]).join(' and ') + ' first' : lv > L ? '🔒 unlocks at level ' + lv : ''); } }
   rows += '<h4>Brew</h4>' + row('🧪 Healing potion <small>(have ' + J.potions + ')</small>', 'heals 50% on the map', POTION, has(POTION), 'p');
   card(`<h3>⛺ Camp site</h3>${statusLine()}${matsLine()}${rows}${J.potions && J.hp < 1 ? '<button class="big alt" id="sPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big alt" id="sX">Back to the map 🗺</button>`);
   for (const b of $('menuCard').querySelectorAll('button[data-id]')) b.onclick = () => { const id = b.dataset.id.split(':');
     if (id[0] === 'a') { pay(arrowCost(id[1])); J.arrows[id[1]] = (J.arrows[id[1]] || 0) + 5; say('Forged 5 ' + ARROW_INFO[id[1]][1] + ' arrows'); }
     if (id[0] === 'g') { const g = GEAR[id[1]].find(q => q.id === id[2]); pay(g.need); J.gear[id[1]] = g.id; say('Forged: ' + g.n); }
+    if (id[0] === 'j') { pay(JOIN_COST); J.join = true; say('You learned SPELL JOINING — after drawing a spell, tap + ADD and draw again'); }
+    if (id[0] === 'm') { const k = id[1]; pay(mergeCost(k)); J.merges = J.merges || []; J.merges.push(k); say('You made a new spell: ' + MERGE_LIST[k] + '!'); }
     if (id[0] === 's') { pay(spellCost(id[1])); J.spells.push(id[1]); say('You learned ' + SPELL_INFO[id[1]][0] + ' — draw ' + SPELL_INFO[id[1]][2]); }
     if (id[0] === 'w') { const k = id[1]; J.wpns = J.wpns || ['sword']; if (!J.wpns.includes(k)) { pay(WEAPON_TYPES[k][2]); J.wpns.push(k); } J.wp = k; say('Carrying: ' + WEAPON_TYPES[k][0]); }
     if (id[0] === 'p') { pay(POTION); J.potions++; }
@@ -376,7 +394,7 @@ function openSite(o, tab) {
 function openBag() {
   const lvList = []; for (let l = J.lv + 1; l <= Math.min(MAX_LV, J.lv + 2); l++) lvList.push('<b>Level ' + l + ':</b> ' + unlocksAt(l));
   const kit = J.cls === 'archer' ? Object.entries(J.arrows).filter(([, v]) => v > 0).map(([k, v]) => ARROW_INFO[k][0] + ' ' + ARROW_INFO[k][1] + ' ×' + v).join(', ') || 'plain arrows only'
-    : J.cls === 'mage' ? J.spells.map(k => SPELL_INFO[k][0]).join(', ')
+    : J.cls === 'mage' ? J.spells.map(k => SPELL_INFO[k][0]).join(', ') + (J.join ? '<br>✨ Spell joining (MEGA)' + ((J.merges || []).length ? '<br>🔮 ' + J.merges.map(k => MERGE_LIST[k]).join(', ') : '') : '')
     : [WEAPON_TYPES[J.wp || 'sword'][0], ...['sword', 'shield', 'armour'].map(s => J.gear[s] ? GEAR[s].find(g => g.id === J.gear[s]).n : 'no ' + s)].join(', ');
   card(`<h3>🎒 ${J.cls.toUpperCase()} · level ${J.lv}</h3><div>EXP ${J.xp} / ${J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)}</div>${statusLine()}${matsLine()}
     <h4>${J.cls === 'archer' ? 'Arrows (plain arrows never run out)' : J.cls === 'mage' ? 'Spells you know' : 'Gear'}</h4><div>${kit}</div>
@@ -405,7 +423,7 @@ function startFight(F) {
   if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
   const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
-    foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), unaware: !!F.unaware };
+    foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
   $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : 'FIGHT!');
 }
