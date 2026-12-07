@@ -1010,7 +1010,7 @@ function spellPath(F, k, el, draw, yw) {   // where a thrown spell will go (the 
 const FIRE_CHG = 0.6;   // seconds a fireball swells in the hand before it flies
 const MERGE_NAMES = { 'fire+web': 'BURNING WEB', 'fire+tornado': 'FIRE TORNADO', 'ice+wave': 'FROST WAVE', 'blizzard+tornado': 'ICE STORM', 'lightning+whip': 'STORM WHIP', 'fire+ice': 'STEAM BLAST',
   'poison+tornado': 'TOXIC TWISTER', 'fire+hole': 'SUN BOMB', 'hole+meteor': 'DOOM STAR', 'fire+meteor': 'INFERNO', 'beam+fire': 'SUN RAY', 'beam+ice': 'FREEZE RAY', 'beam+blizzard': 'FREEZE RAY',
-  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL', 'poison+vines': 'POISON IVY', 'darts+lightning': 'CHAIN LIGHTNING' };
+  'heal+rise': 'ANGEL LIGHT', 'lightning+tornado': 'THUNDER TWISTER', 'poison+sleep': 'NIGHTMARE', 'sand+web': 'SPIDER PIT', 'meteor+quake': 'WORLD BREAKER', 'hole+tornado': 'VORTEX', 'blizzard+hole': 'FROZEN STAR', 'fire+wall': 'FIRE WALL', 'poison+vines': 'POISON IVY', 'darts+lightning': 'CHAIN LIGHTNING', 'giant+ice': 'ICE GIANT', 'fire+giant': 'LAVA GIANT', 'giant+lightning': 'STORM GIANT', 'giant+poison': 'SWAMP GIANT', 'giant+vines': 'TREE GIANT' };
 const modName = (k, m = {}) => m.amp ? '⚡ MEGA ' + SPELLS[k].name : m.k2 ? (MERGE_NAMES[[k, m.k2].sort().join('+')] || SPELLS[k].name + ' + ' + SPELLS[m.k2].name) : SPELLS[k].name;
 const groundLogic = (kk, F, fv, range) => kk === 'wave' ? waveLogic(F, fv, range) : kk === 'whip' ? whipLogic(F, fv, range) : kk === 'beam' ? beamLogic(F, fv, range) : quakeLogic(F, fv, range);
 function castSpell(F, k, el, draw, yw, charged, mod = {}) {   // (host) F throws the spell he has loaded. mod.amp = MEGA (drawn twice), mod.k2 = a second spell merged in
@@ -1252,6 +1252,14 @@ Object.assign(FXN, {
       if (!re && t > 0.45 && i >= gs.length) { re = true; for (let k = 1; k < pts.length; k++) makeBolt(pts[k - 1], pts[k], '#bfe8ff', 0.045, 1, 0.45, 1); }
       return t < 1.2; }, kill() {} });
   },
+  gelBurst(x, z, R, kind) {   // an element giant's club hits the ground
+    const g = V(x, 0.05, z), E = { ice: ['#ffffff', '#7ab8ff'], lava: ['#ffb040', '#ff3a10'], storm: ['#fff27a', '#8ab8ff'], swamp: ['#b8ff70', '#3f7a20'], tree: ['#7aff6a', '#6a4a2a'] }[kind] || ['#ffffff', '#aaaaaa'];
+    shock(g, E[0], R, 0.45); flash(g.clone().setY(0.8), E[0], 40, 0.35, 8); mburst(g.clone().setY(0.4), E[0], 44, 7, { to: E[1], life: 0.7, size: 0.14, up: 1, grav: 6 });
+    if (kind === 'ice') { decal(g, R * 0.9, glowTex, 3, { add: true, col: '#bfe8ff', op: 0.6 }); for (let i = 0; i < 24; i++) puff(g.clone().setY(0.2), '#ffffff', { v: V((Math.random() - 0.5) * 8, 3 + Math.random() * 4, (Math.random() - 0.5) * 8), grav: 12, life: 0.8, size: 0.09 }); }
+    else if (kind === 'lava') { decal(g, R * 0.8, scorchTex, 6, { op: 0.9 }); decal(g, R * 0.7, glowTex, 2.5, { add: true, col: '#ff5a10', op: 0.8 }); for (let i = 0; i < 30; i++) puff(g.clone().setY(0.2), Math.random() < 0.5 ? '#ffd060' : '#ff4a10', { to: '#401000', v: V((Math.random() - 0.5) * 7, 4 + Math.random() * 5, (Math.random() - 0.5) * 7), grav: 12, life: 0.9, size: 0.13 }); }
+    else if (kind === 'swamp') { decal(g, R * 0.8, glowTex, 4, { add: true, col: '#4a9a20', op: 0.6 }); for (let i = 0; i < 24; i++) puff(g.clone().setY(0.2), '#8fe060', { to: '#2a5a10', v: V((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6), grav: 10, life: 0.8, size: 0.12 }); }
+    else if (kind === 'tree') { rocks(g.clone().setY(0.1), 8, 4, 0.08, 1.2); for (let i = 0; i < 24; i++) puff(g.clone().setY(0.5), Math.random() < 0.6 ? '#7aff6a' : '#3f9a3a', { v: V((Math.random() - 0.5) * 5, 2 + Math.random() * 3, (Math.random() - 0.5) * 5), grav: 3, drag: 1.5, life: 1.4, size: 0.1 }); }
+  },
   vineField(x, z, R, dur, pz) {   // MEGA VINES / POISON IVY: the whole patch of ground cracks and vines whip up all over it
     const g = V(x, 0, z), col = pz ? '#b060ff' : '#7aff6a'; decal(g, R, runeTex, dur, { add: true, col, op: 0.5, spin: 0.4 }); shock(g, col, R, 0.6); flash(g.clone().setY(1), col, 30, 0.4, 9); FXN.shake(0.2);
     for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R; rocks(V(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r), 2, 3, 0.07, 1); }
@@ -1340,15 +1348,23 @@ function healLogic(F, at, R, dur) {   // HEALING CIRCLE: your team (and helpers)
     if (tick <= 0) { tick = 0.5; for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || G.team !== F.team || Math.hypot(G.x - at.x, G.z - at.z) > R) continue; const top = G.maxHp || 100; if (G.hp >= top) continue; G.hp = Math.min(top, G.hp + 4); pop('+4', V(G.x, 2.1, G.z), '#9dff8a', 0.7); } }
     return t < dur; } };
 }
+const GEL = {   // element giants (Craig 2026-12-07: stone giant + ice = ICE GIANT, + fireball = LAVA GIANT, and so on). c/d = body colours, e = glow, p = sparkle colours
+  ice:   { n: 'ICE GIANT',   c: '#cfeeff', d: '#8ac4ee', e: '#3a7ab8', p: ['#ffffff', '#bfe8ff'] },
+  lava:  { n: 'LAVA GIANT',  c: '#3a2a24', d: '#241814', e: '#ff4a10', p: ['#ffb040', '#ff3a10'] },
+  storm: { n: 'STORM GIANT', c: '#3a4a7a', d: '#232c52', e: '#4a6aff', p: ['#fff27a', '#bfe8ff'] },
+  swamp: { n: 'SWAMP GIANT', c: '#4a7a30', d: '#2a4a1a', e: '#2a6a08', p: ['#b8ff70', '#5aa030'] },
+  tree:  { n: 'TREE GIANT',  c: '#6a4a2a', d: '#4a3018', e: '#1a3a08', p: ['#7aff6a', '#3f9a3a'] } };
 const HELP = { shadow: { slot: 's0', name: 'SHADOW TWIN', hp: 60, life: 7, sc: 1, dummy: true }, giant: { slot: 'g0', name: 'STONE GIANT', hp: 280, life: 12, sc: 2.7, wp: 'club' } };
-function spawnHelper(F, kind, at, mega) {   // SHADOW TWIN (stands there and soaks up their attention) / STONE GIANT (a big, hard-hitting fighter on your side)
-  const D = mega ? { ...HELP[kind], sc: HELP[kind].sc * 1.75, hp: Math.round(HELP[kind].hp * 2), life: HELP[kind].life * 1.4 } : HELP[kind]; for (const A of ALLIES) if (A.slot === D.slot) A.gone = true;   // only one of each
+function spawnHelper(F, kind, at, mega, gel) {   // SHADOW TWIN (stands there and soaks up their attention) / STONE GIANT (a big, hard-hitting fighter on your side)
+  let D = mega ? { ...HELP[kind], sc: HELP[kind].sc * 1.75, hp: Math.round(HELP[kind].hp * 2), life: HELP[kind].life * 1.4 } : HELP[kind]; if (gel) D = { ...D, name: GEL[gel].n, sc: D.sc * 1.2, hp: Math.round(D.hp * 1.4) }; for (const A of ALLIES) if (A.slot === D.slot) A.gone = true;   // only one of each
   const r = Math.hypot(at.x, at.z), m = r > ARENA - 1.5 ? (ARENA - 1.5) / r : 1, C = newF(at.x * m, at.z * m, true);
-  Object.assign(C, { team: F.team, slot: D.slot, idx: kind === 'giant' ? 30 : 31, archer: false, name: D.name, helper: kind, life: D.life, hp: D.hp, maxHp: D.hp, sc: D.sc, sc0: D.sc, wp: D.wp || 'sword', dummy: !!D.dummy, strafe: 1, st: 'approach', stT: 0.5, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
-  ALLIES.push(C); fx(kind === 'giant' ? 'giantUp' : 'shadowIn', C.x, C.z); pop(kind === 'giant' ? (mega ? 'MEGA GIANT!' : 'STONE GIANT!') : 'SHADOW TWIN!', V(C.x, 2.4 * D.sc, C.z), SPELLS[kind].col, 1.3);
+  Object.assign(C, { team: F.team, slot: D.slot, idx: kind === 'giant' ? 30 : 31, archer: false, name: D.name, helper: kind, life: D.life, hp: D.hp, maxHp: D.hp, sc: D.sc, sc0: D.sc, wp: D.wp || 'sword', dummy: !!D.dummy, gel: gel || null, strafe: 1, st: 'approach', stT: 0.5, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1 });
+  ALLIES.push(C); fx(kind === 'giant' ? 'giantUp' : 'shadowIn', C.x, C.z); pop(kind === 'giant' ? (gel ? GEL[gel].n + '!' : mega ? 'MEGA GIANT!' : 'STONE GIANT!') : 'SHADOW TWIN!', V(C.x, 2.4 * D.sc, C.z), gel ? GEL[gel].p[0] : SPELLS[kind].col, 1.3);
 }
 function spells2Step(dt) {   // (host) bubbles wear off, helpers crumble / fade away
   for (const G of everyone()) if (G.bubT > 0) G.bubT = Math.max(0, G.bubT - dt);
+  for (const A of ALLIES) { if (A.slot !== 'g0' || !A.gel || A.gone || A.ko) continue; const R = 0.8 * (A.sc || 1);   // standing next to an element giant: burnt, chilled or poisoned
+    for (const G of foesOf(A)) { if (G.ko || Math.hypot(G.x - A.x, G.z - A.z) > R) continue; if (A.gel === 'lava') G.burnT = Math.max(G.burnT || 0, 1); else if (A.gel === 'ice') G.slowT = Math.max(G.slowT || 0, 0.5); else if (A.gel === 'swamp') dot(G, 3 * dt); } }
   for (const A of ALLIES) if (A.helper && !A.gone && ((A.life -= dt) <= 0 || A.ko > 1.2)) { A.gone = true; if (A.helper === 'giant') fx('crumble', A.x, A.z); else fx('shadowOut', A.x, A.z); }
 }
 const BUBM = {};
@@ -1620,6 +1636,13 @@ const MERGES = {
     LOGIC.push(pullLogic(F, g, R, 2.4, { pull: 4, tick: (G, dt) => { G.slowT = Math.max(G.slowT || 0, 0.4); dot(G, 5 * dt); }, end: c => splash(F, c, R, 38, 16, 7, 3, G => freezeG(G, 3.5)) })); } },
 };
 MERGES['beam+blizzard'] = MERGES['beam+ice'];
+const gelMerge = (gel, what) => ({ what, land(F, g) { fx('giantRise', g.x, g.z); LOGIC.push(timer(0.7, () => spawnHelper(F, 'giant', g, false, gel))); } });
+Object.assign(MERGES, {   // element giants (Craig 2026-12-07)
+  'giant+ice': gelMerge('ice', 'an ICE GIANT made of frost: his club freezes them solid, and men next to him slow down in the cold'),
+  'fire+giant': gelMerge('lava', 'a LAVA GIANT of glowing rock: his club splashes lava that sets them on fire, and he burns anyone who stands next to him'),
+  'giant+lightning': gelMerge('storm', 'a STORM GIANT crackling with lightning: every smash of his club sends chain lightning jumping through them'),
+  'giant+poison': gelMerge('swamp', 'a SWAMP GIANT dripping slime: his club leaves a poison cloud, and men next to him are poisoned'),
+  'giant+vines': gelMerge('tree', 'a TREE GIANT of bark and leaves: his club makes vines grab and squeeze the men he hits') });
 Object.assign(MERGES, {   // Craig 2026-12-07: vines + poison, and an electric chain from the mage
   'poison+vines': { what: 'poison ivy: purple thorny vines burst out of the ground under every man nearby, hold them tight and squeeze poison into them', land(F, g) { const R = 4.5, gs = foesOf(F).filter(G => !G.ko && Math.hypot(G.x - g.x, G.z - g.z) < R).slice(0, 7);
     fx('vineField', g.x, g.z, R, 4.5, 1); fx('poison', g.x, g.z, 4.5); if (!gs.length) pop('MISSED', V(g.x, 1.4, g.z), '#d070ff');
@@ -1941,6 +1964,65 @@ function makeAnimal(i) {   // build one animal out of simple shapes
   scene.add(g); return g;
 }
 const ANIMS = {};   // slot -> { i, g }
+const icoGeo = new THREE.IcosahedronGeometry(1, 0), dodGeo = new THREE.DodecahedronGeometry(1, 0), spikeGeo = new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
+const GLOOK = {   // what a giant is covered in (Craig 2026-12-07: make the giant look better): rock chunks, spikes/crystals/branches, glowing eyes, leaves or moss
+  stone: { rock: '#857868', re: '#000000', sp: null, eye: '#ffd27a' },
+  ice:   { rock: '#e6f8ff', re: '#1a4a7a', sp: '#bfefff', se: '#3a98ff', eye: '#d8f4ff', op: 0.82 },
+  lava:  { rock: '#2a1c18', re: '#4a1004', sp: '#ff8a30', se: '#ff4a10', eye: '#ffea80' },
+  storm: { rock: '#2a3460', re: '#0a1440', sp: '#fff27a', se: '#c0a810', eye: '#fff27a' },
+  swamp: { rock: '#3a5a22', re: '#0a2004', sp: null, eye: '#c0ff60', leaf: '#4a7a1a' },
+  tree:  { rock: '#5a3a1e', re: '#000000', sp: '#4a3018', se: '#000000', eye: '#9aff6a', leaf: '#3faa3a', thin: true } };
+function giantParts(R) {   // (made once, for the giant's body) the extra pieces
+  const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; scene.add(m); R.all.push(m); return m; };
+  const rockM = new THREE.MeshStandardMaterial({ color: '#857868', roughness: 0.95, flatShading: true, transparent: true }), spM = new THREE.MeshStandardMaterial({ color: '#bfefff', roughness: 0.4, flatShading: true, transparent: true }),
+    eyeG = new THREE.MeshBasicMaterial({ color: '#ffd27a' }), leafM = new THREE.MeshStandardMaterial({ color: '#3faa3a', roughness: 0.8, flatShading: true });
+  R.gp = { rockM, spM, eyeG, leafM, look: null, rocks: Array.from({ length: 9 }, (_, i) => { const m = mk(i % 2 ? dodGeo : icoGeo, rockM); m.userData.rot = [i * 1.3, i * 2.1, i * 0.7]; return m; }),
+    spikes: Array.from({ length: 9 }, () => mk(spikeGeo, spM)), eyes: [mk(sphGeo, eyeG), mk(sphGeo, eyeG)], leaves: Array.from({ length: 6 }, (_, i) => { const m = mk(icoGeo, leafM); m.userData.rot = [i * 0.9, i * 1.7, i * 0.4]; return m; }) };
+}
+function giantPose(F, R) {   // (both screens) place the rocks, spikes, eyes and leaves on the posed giant
+  if (!R.gp) giantParts(R); const Q = R.gp, kind = F.gel || 'stone', L = GLOOK[kind];
+  if (Q.look !== kind) { Q.look = kind; Q.rockM.color.set(L.rock); Q.rockM.emissive.set(L.re); Q.rockM.opacity = L.op || 1; if (L.sp) { Q.spM.color.set(L.sp); Q.spM.emissive.set(L.se); Q.spM.opacity = L.op || 1; } Q.eyeG.color.set(L.eye); if (L.leaf) Q.leafM.color.set(L.leaf); }
+  const sc = F.sc || 1, FY = { yaw: F.yaw }, fw = fwdOf(FY), rt = rightOf(FY);
+  const ends = m => { const up = V(0, 1, 0).applyQuaternion(m.quaternion), h = m.scale.y * (m.userData.cap ? m.userData.L0 : 1) / 2; return [m.position.clone().addScaledVector(up, -h), m.position.clone().addScaledVector(up, h), up]; };
+  const [, neck, tu] = ends(R.torso), [shR] = ends(R.arms[0]), [shL] = ends(R.arms[2]), [e1, w1] = ends(R.arms[1]), [e2, w2] = ends(R.arms[3]), [, knR] = ends(R.legs[0]), [, knL] = ends(R.legs[2]), h = R.head.position, hr = R.head.scale.x;
+  const rock = (i, at, r) => { const m = Q.rocks[i], q = m.userData.rot; m.position.copy(at); m.scale.set(r, r * 0.8, r); m.rotation.set(q[0], q[1] + F.yaw, q[2]); };
+  const up = V(0, 1, 0), out = (a, sd) => a.clone().addScaledVector(rt, sd * 0.03 * sc).addScaledVector(up, 0.02 * sc);
+  rock(0, out(shR, 1), 0.13 * sc); rock(1, out(shL, -1), 0.13 * sc);   // big boulders on the shoulders
+  const back = neck.clone().addScaledVector(tu, -0.12 * sc).addScaledVector(fw, -0.09 * sc); rock(2, back.clone().addScaledVector(rt, 0.06 * sc), 0.11 * sc); rock(3, back.clone().addScaledVector(rt, -0.06 * sc).addScaledVector(tu, -0.12 * sc), 0.1 * sc);
+  rock(4, neck.clone().addScaledVector(tu, -0.16 * sc).addScaledVector(fw, 0.08 * sc), 0.075 * sc);   // chest
+  rock(5, e1.clone().lerp(w1, 0.45), 0.075 * sc); rock(6, e2.clone().lerp(w2, 0.45), 0.075 * sc); rock(7, knR.clone().addScaledVector(fw, 0.03 * sc), 0.065 * sc); rock(8, knL.clone().addScaledVector(fw, 0.03 * sc), 0.065 * sc);
+  const spike = (i, at, dir, len, w) => { const m = Q.spikes[i]; m.visible = !!L.sp; if (!L.sp) return; m.position.copy(at); m.quaternion.setFromUnitVectors(UPY, dir.clone().normalize()); m.scale.set(w, len, w); };
+  const sw = L.thin ? 0.35 : 1;   // tree branches are thinner
+  spike(0, Q.rocks[0].position, up.clone().addScaledVector(rt, 0.6), 0.2 * sc, 0.045 * sc * sw); spike(1, Q.rocks[1].position, up.clone().addScaledVector(rt, -0.6), 0.2 * sc, 0.045 * sc * sw);
+  spike(2, Q.rocks[2].position, up.clone().addScaledVector(fw, -0.8).addScaledVector(rt, 0.3), 0.18 * sc, 0.04 * sc * sw); spike(3, Q.rocks[3].position, up.clone().addScaledVector(fw, -1).addScaledVector(rt, -0.3), 0.16 * sc, 0.035 * sc * sw);
+  spike(4, h.clone().addScaledVector(rt, hr * 0.5).add(V(0, hr * 0.6, 0)), up.clone().addScaledVector(rt, 0.5), 0.12 * sc, 0.03 * sc * sw); spike(5, h.clone().addScaledVector(rt, -hr * 0.5).add(V(0, hr * 0.6, 0)), up.clone().addScaledVector(rt, -0.5), 0.12 * sc, 0.03 * sc * sw);
+  spike(6, Q.rocks[5].position, w1.clone().sub(e1).cross(up).normalize().addScaledVector(up, 0.4), 0.11 * sc, 0.03 * sc * sw); spike(7, Q.rocks[6].position, w2.clone().sub(e2).cross(up).normalize().negate().addScaledVector(up, 0.4), 0.11 * sc, 0.03 * sc * sw);
+  spike(8, Q.rocks[4].position, fw.clone().addScaledVector(up, 0.3), 0.08 * sc, 0.03 * sc * sw);
+  for (const sd of [-1, 1]) { const m = Q.eyes[sd < 0 ? 0 : 1]; m.position.copy(h).addScaledVector(fw, hr * 0.82).addScaledVector(rt, sd * hr * 0.36).add(V(0, hr * 0.08, 0)); m.scale.setScalar(hr * 0.15 * (0.85 + 0.15 * Math.sin(performance.now() / 150))); }
+  Q.leaves.forEach((m, i) => { m.visible = !!L.leaf; if (!L.leaf) return; const q = m.userData.rot, sw2 = kind === 'swamp' ? 0.55 : 1;   // tree: a leafy crown and leaves on the shoulders; swamp: lumps of moss
+    const at = i < 3 ? h.clone().add(V(0, hr * (0.75 + 0.2 * (i === 1)), 0)).addScaledVector(rt, (i - 1) * hr * 0.6) : i < 5 ? Q.rocks[i - 3].position.clone().add(V(0, 0.08 * sc, 0)) : Q.rocks[2].position.clone().add(V(0, 0.1 * sc, 0));
+    const r = (i < 3 ? hr * 0.62 : 0.11 * sc) * sw2; m.position.copy(at); m.scale.set(r, r * 0.75, r); m.rotation.set(q[0], q[1] + F.yaw, q[2]); });
+}
+function giantLook(F, R) {   // (both screens) an element giant's colours, and a slow glow
+  const E = GEL[F.gel]; if ((R.gel || '') !== (F.gel || '')) { R.gel = F.gel || ''; R.mat.color.set(E ? E.c : '#9a8e80'); R.matD.color.set(E ? E.d : '#6a5e52'); }
+  if (E && R.mat.emissive.getHex() === 0) { const k = ({ lava: 0.3, ice: 0.3, tree: 0.2 }[F.gel] || 0.14) * (1 + 0.6 * Math.sin(performance.now() / 180)); R.mat.emissive.set(E.e).multiplyScalar(k); R.matD.emissive.set(E.e).multiplyScalar(k * 0.8); }
+  giantPose(F, R);
+}
+function giantAura() {   // (both screens) element giants drip, sparkle, smoke and crackle
+  for (const A of ALLIES) { if (A.slot !== 'g0' || !A.gel || A.gone || A.ko) continue; const E = GEL[A.gel], sc = A.sc || 1, rnd = (k = 1) => (Math.random() - 0.5) * k * sc;
+    for (let i = 0; i < 2; i++) { const at = V(A.x + rnd(0.7), (A.y || 0) + Math.random() * 1.9 * sc, A.z + rnd(0.7)), c = E.p[i];
+      if (A.gel === 'lava') puff(at, c, { to: '#401000', v: V(0, 1.2, 0), life: 0.6, size: 0.12 });
+      else if (A.gel === 'ice') puff(at, c, { v: V(0, -0.4, 0), life: 0.9, size: 0.08 });
+      else if (A.gel === 'storm') puff(at, c, { v: rv3().multiplyScalar(1.5), life: 0.15, size: 0.1 });
+      else if (A.gel === 'swamp') puff(at, c, { to: '#2a5a10', v: V(0, -1, 0), grav: 4, life: 0.6, size: 0.09 });
+      else puff(at, c, { to: '#2a6a20', v: V(rnd(0.3), -0.5, rnd(0.3)), grav: 1, life: 1.2, size: 0.1 }); }
+    if (Math.random() < 0.3) { const g = V(A.x + rnd(1), 0.25, A.z + rnd(1));
+      if (A.gel === 'lava') puff(V(A.x, 2 * sc, A.z), '#2a2020', { smoke: true, alpha: 0.4, v: V(0, 1, 0), life: 1.4, size: 0.6, grow: 2 });
+      else if (A.gel === 'swamp') puff(g, '#5aa030', { smoke: true, alpha: 0.3, v: V(0, 0.3, 0), life: 1.5, size: 0.8, grow: 1.6 });
+      else if (A.gel === 'ice') puff(g, '#e8f6ff', { smoke: true, alpha: 0.35, v: V(0, 0.2, 0), life: 1.5, size: 0.7, grow: 1.6 }); }
+    if (A.gel === 'storm' && Math.random() < 0.08) { const a = V(A.x, (A.y || 0) + (1.2 + Math.random()) * sc, A.z); makeBolt(a, a.clone().add(rv3().multiplyScalar(0.9 * sc)), '#fff27a', 0.025, 0.3, 0.15, 0); }
+  }
+}
 function animalStep(dt) {   // (both screens) draw every polymorphed man as his animal, bobbing about the way that animal moves
   const seen = new Set(), now = performance.now() / 1000;
   for (const F of everyone()) { if (!F.polyA || F.ko || F.gone) continue; const R = rigs[F.slot]; if (!R) continue; seen.add(F.slot);
@@ -2091,10 +2173,22 @@ Object.assign(FXN, { thrust(x, y, z, dx, dz, len, col) {   // THRUST: a quick st
   mburst(V(x + dx * len * 0.8, y, z + dz * len * 0.8), col, 8, 3, { life: 0.2, size: 0.06, drag: 3 });
   addVis({ step(dt) { t += dt; const k = Math.min(1, t / T), L = len * (0.4 + 0.6 * easeOut(Math.min(1, k * 2))); m.scale.set(1 - k * 0.5, L, 1 - k * 0.5); m.position.set(x + dx * L / 2, y, z + dz * L / 2); m.material.opacity = 0.85 * (1 - k); return t < T; }, kill() { scene.remove(m); } }); } });
 
+function gelSlam(F, p, hits) {   // (host) what an element giant's club does when it hits the ground
+  const R = 1.9 * (F.sc || 1), o = { team: F.team, owner: F.slot }, g = V(p.x, 0.05, p.z), away = G => { const d = V(G.x - p.x, 0, G.z - p.z); return d.lengthSq() > 1e-4 ? d.normalize() : fwdOf(F); };
+  switch (F.gel) {
+    case 'ice': fx('gelBurst', p.x, p.z, R, 'ice'); for (const G of hits) { G.frozenT = Math.max(G.frozenT || 0, 1.6); pop('FROZEN', V(G.x, 2.7, G.z), '#bfe8ff', 0.9); } break;
+    case 'lava': fx('gelBurst', p.x, p.z, R, 'lava'); addZone('flames', g, 3, o); for (const G of hits) { G.burnT = Math.max(G.burnT || 0, 3); pop('BURNING', V(G.x, 2.7, G.z), '#ff9a45', 0.9); } break;
+    case 'storm': { const more = foesOf(F).filter(G => !G.ko && !hits.includes(G) && Math.hypot(G.x - p.x, G.z - p.z) < R * 2.2).slice(0, 3), all = [...hits.slice(0, 4), ...more]; if (!all.length) { fx('gelBurst', p.x, p.z, R, 'storm'); break; }
+      fx('chainZap', p.x, 0.6, p.z, all.map(G => G.slot).join(','), 0, 1); all.forEach((G, i) => LOGIC.push(timer(0.09 * i + 0.01, () => { if (G.ko) return; hurtBy(G, 10, chest(G), '⚡', 1.5, away(G)); G.stunT = Math.max(G.stunT || 0, 1.2); }))); break; }
+    case 'swamp': fx('gelBurst', p.x, p.z, R, 'swamp'); fx('poison', p.x, p.z, 3); addZone('plague', g, 3, { ...o, r: R * 0.8 }); break;
+    case 'tree': fx('gelBurst', p.x, p.z, R, 'tree'); for (const G of hits) if (!(G.vineT > 0)) { fx('vine', G.slot, 2, 0); LOGIC.push(vineLogic(F, G, { dur: 2, sqz: 5 })); } break;
+  }
+}
 function hammerSlam(F) {   // (host) the hammer's chop: everyone of theirs near where it hits the ground is knocked up and dazed
   const p = W3(F, { f: 0.95 + Math.max(0, wpOf(F).len - 1.05) * 0.8, u: 0, s: 0.05 }); fx('slam', p.x, p.z);
-  const k = F.sc || 1; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9 * k) continue;
+  const k = F.sc || 1, hits = []; for (const G of foesOf(F)) { if (G.ko) continue; const dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); if (d > 1.9 * k) continue; hits.push(G);
     hurtBy(G, Math.round(10 * (1 + (k - 1) * 0.8) * (1 - 0.5 * d / (1.9 * k)) * (F.qd || 1)), chest(G), '', 4.5, d > 0.05 ? V(dx / d, 0, dz / d) : fwdOf(F)); G.vy = Math.max(G.vy, 3.4); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); pop('SLAM!', V(G.x, 2.4, G.z), '#ffd27a', 1); }
+  if (F.gel) gelSlam(F, p, hits);
 }
 
 function wallStep(dt) {   // (host) shield walls: red men can't walk through, red arrows stop in them
@@ -2416,7 +2510,7 @@ function skelPose(F, R) {   // after the body is posed: bone colour on, the extr
 function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick; a skeleton thin)
   LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel || zapX(F) ? 0.45 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
-  skelPose(F, R);
+  skelPose(F, R); if (F.slot === 'g0') giantLook(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
@@ -2616,7 +2710,7 @@ function frame(ms) { requestAnimationFrame(frame);
       for (const F of everyone()) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
         const op = F === P ? (aimZoom ? 0.12 : 1) : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
       for (const k in rigs) if (!used.has(k)) for (const m of rigs[k].all) m.visible = false;
-      animalStep(dt);   // polymorphed men: hide the body, show the animal
+      animalStep(dt); giantAura();   // polymorphed men: hide the body, show the animal
       poseArrows(); for (const Z of (NET.role === 'guest' ? [...GZ.values()] : ZONES)) poseZone(Z); fx3Step(dt);
       const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
     }
@@ -2734,7 +2828,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -2767,7 +2861,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, gel: q.ge || null, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
