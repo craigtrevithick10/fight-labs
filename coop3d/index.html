@@ -637,7 +637,7 @@ const SPELLS = {   // v = throw speed at 0% / 100% pull, g = how fast it drops, 
   bolt:      { name: 'MAGIC BOLT',  tier: 1, col: '#c9a8ff', shape: 'line —',     v: [10, 30], g: 3,   cd: 0,  rad: 0.5, what: 'a fast bolt: hits the first man it touches' },
   wave:      { name: 'PUSH WAVE',   tier: 1, col: '#d6b8ff', shape: 'curve )',    cd: 1.5, what: 'a wave along the ground: shoves them back and turns their arrows round' },
   wall:      { name: 'SHIELD WALL', tier: 1, col: '#a98bff', shape: 'line down |', v: [5, 16], g: 9.8, cd: 4, rad: 1.6, what: 'a magic wall where it lands: stops red men and their arrows (your team walks through)' },
-  fire:      { name: 'FIREBALL',    tier: 2, col: '#ff8a3d', shape: 'circle ○',   v: [6, 20], g: 9.8, cd: 1,  rad: 3.4, what: 'explodes: knocks them up and sets them on fire' },
+  fire:      { name: 'FIREBALL',    tier: 2, col: '#ff8a3d', shape: 'circle ○',   v: [6, 20], g: 9.8, cd: 1,  rad: 4.4, what: 'explodes: knocks them up and sets them on fire' },
   blink:     { name: 'BLINK',       tier: 2, col: '#7ad7ff', shape: 'tick ✓',     v: [6, 18], g: 9.8, cd: 2,  rad: 1.4, what: 'you vanish and appear where it lands' },
   ice:       { name: 'ICE SPIKES',  tier: 2, col: '#bfefff', shape: 'peak Λ',     v: [6, 20], g: 9.8, cd: 2,  rad: 1.9, what: 'spikes burst out of the ground and freeze them' },
   lightning: { name: 'LIGHTNING',   tier: 3, col: '#fff27a', shape: 'zig-zag ⚡',  v: [6, 22], g: 9.8, cd: 4,  rad: 1.6, what: 'a storm cloud, then a strike from the sky that jumps to the next man' },
@@ -776,11 +776,11 @@ function makeBolt(a, b, col, w = 0.05, jag = 0.6, dur = 0.35, branches = 2) {   
 }
 // a spell flying through the air: a bright core with a glow and a trail that suits it
 const orbGeo = new THREE.SphereGeometry(1, 14, 10);
-function orbMesh(k) { const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(SPELLS[k].col).lerp(new THREE.Color('#ffffff'), 0.6) })); m.scale.setScalar(k === 'meteor' ? 0.17 : 0.11); scene.add(m); return m; }
+function orbMesh(k) { const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(SPELLS[k].col).lerp(new THREE.Color('#ffffff'), 0.6) })); m.scale.setScalar(k === 'meteor' ? 0.17 : k === 'fire' ? 0.2 : 0.11); scene.add(m); return m; }
 function orbTrail(k, p, dt) {
   const S = SPELLS[k], j = s => p.clone().add(rv3().multiplyScalar(s));
   puff(p, S.col, { life: 0.05, size: k === 'meteor' ? 1.1 : 0.75 });
-  if (k === 'fire' || k === 'meteor') { const b = k === 'meteor' ? 1.6 : 1; for (let i = 0; i < 4; i++) puff(j(0.08 * b), '#ffe08a', { to: '#ff3a10', life: 0.35, size: 0.28 * b, grow: 1.8, v: V(0, 0.6, 0), drag: 2 }); puff(j(0.1), '#2a2220', { smoke: true, alpha: 0.5, life: 0.9, size: 0.3 * b, grow: 3, v: V(0, 0.7, 0) }); }
+  if (k === 'fire' || k === 'meteor') { const b = k === 'meteor' ? 1.6 : 1.5; for (let i = 0; i < (k === 'fire' ? 7 : 4); i++) puff(j(0.08 * b), '#ffe08a', { to: '#ff3a10', life: 0.35, size: 0.28 * b, grow: 1.8, v: V(0, 0.6, 0), drag: 2 }); puff(j(0.1), '#2a2220', { smoke: true, alpha: 0.5, life: 0.9, size: 0.3 * b, grow: 3, v: V(0, 0.7, 0) }); }
   else if (k === 'ice') { for (let i = 0; i < 3; i++) puff(j(0.08), '#f0fdff', { to: '#5ac8ff', life: 0.45, size: 0.14, grav: 3, v: rv3().multiplyScalar(0.6) }); }
   else if (k === 'lightning') { for (let i = 0; i < 3; i++) puff(j(0.22), Math.random() < 0.5 ? '#fff27a' : '#ffffff', { life: 0.12, size: 0.1 }); }
   else if (k === 'tornado') { const a = performance.now() / 60; for (let i = 0; i < 3; i++) puff(p.clone().add(V(Math.cos(a + i * 2.1) * 0.22, Math.sin(a * 0.7 + i) * 0.1, Math.sin(a + i * 2.1) * 0.22)), '#dff8f0', { life: 0.4, size: 0.16, drag: 3 }); }
@@ -796,13 +796,28 @@ const FXN = {
   fizzle(x, y, z) { const at = V(x, y, z); for (let i = 0; i < 10; i++) puff(at, '#6a6470', { smoke: true, alpha: 0.6, v: rv3().multiplyScalar(0.8).add(V(0, 0.6, 0)), life: 0.8, size: 0.15, grow: 2.5 }); },
   cast(x, y, z, col) { const at = V(x, y, z); flash(at, col, 18, 0.25, 5); mburst(at, col, 16, 3.5, { life: 0.35, size: 0.16, drag: 3 }); },
   zap(x, y, z, col) { const at = V(x, y, z); flash(at, col, 30, 0.3, 6); mburst(at, col, 34, 6, { life: 0.45, size: 0.16, drag: 3 }); mburst(at, '#ffffff', 8, 2, { life: 0.2, size: 0.45 }); shock(at, col, 1.4, 0.35, Math.max(0.06, y - 0.9)); },
-  boom(x, y, z) {   // FIREBALL
-    const at = V(x, y, z), g = V(x, 0, z); flash(at, '#ff9a40', 110, 0.55, 18); FXN.shake(0.28);
-    mburst(at, '#fff0b0', 80, 10, { to: '#ff3a10', life: 0.6, size: 0.55, grow: 2.4, drag: 3.5, up: 0.3 });
-    mburst(at, '#ffd27a', 50, 9, { to: '#ff5020', life: 1.1, size: 0.07, grav: 9, drag: 0.6, up: 0.6 });
-    for (let i = 0; i < 26; i++) puff(at.clone().add(rv3().multiplyScalar(0.6)), '#2c2422', { smoke: true, alpha: 0.65, v: V((Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.8, (Math.random() - 0.5) * 2), life: 1.8, size: 0.6, grow: 3.2, drag: 1.2 });
-    shock(g, '#ff8a3d', 4.3, 0.5); shock(g, '#fff0c0', 2.6, 0.35); decal(g, 2.5, scorchTex, 9, { op: 0.9 }); decal(g, 1.9, crackTex, 2.5, { add: true, col: '#ff6a20', op: 0.9 }); rocks(g.clone().setY(0.1), 5, 4, 0.07);
-    let t = 0; addVis({ step(dt) { t += dt; if (Math.random() < 0.5) puff(g.clone().add(V((Math.random() - 0.5) * 1.6, 0.05, (Math.random() - 0.5) * 1.6)), '#ffb040', { to: '#ff2a0a', v: V(0, 1.4, 0), life: 0.5, size: 0.22 }); return t < 1.6; }, kill() {} });
+  fcharge(slot, T) {   // FIREBALL build-up: a ball of fire grows in the mage's raised hand, flames pulled into it, the air glowing brighter
+    const m = new THREE.Mesh(orbGeo, fxMat('#ffb050', 0.95)), c = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: '#fff6d8' })); scene.add(m, c); let t = 0, nl = 0;
+    addVis({ step(dt) { t += dt; const F = everyone().find(G => G.slot === slot); if (!F || F.ko) return false; const k = Math.min(1, t / T), R = rigs[slot];
+      const p = R && R.orb ? R.orb.position.clone().add(V(0, 0.12 + 0.2 * k, 0)) : castOrigin(F).add(V(0, 0.3, 0)), r = 0.06 + 0.3 * k * k + 0.02 * Math.sin(t * 40);
+      m.position.copy(p); c.position.copy(p); m.scale.setScalar(r); c.scale.setScalar(r * 0.55); m.material.opacity = 0.75 + 0.2 * Math.sin(t * 30);
+      for (let i = 0; i < 3 + 5 * k; i++) { const d = rv3(), dist = 0.6 + Math.random() * 0.9; puff(p.clone().addScaledVector(d, dist), Math.random() < 0.5 ? '#ffd27a' : '#ff6a20', { to: '#fff0c0', v: d.multiplyScalar(-dist / 0.22), life: 0.22, size: 0.08 + 0.08 * k, drag: 0 }); }
+      puff(p, '#ff7a20', { to: '#ff2a0a', v: V(0, 1.4, 0), life: 0.35, size: r * 2, grow: 1.6 });
+      if (t >= nl) { nl = t + 0.08; flash(p, '#ff8a3d', 20 + 70 * k, 0.12, 6 + 6 * k); }
+      if (k > 0.6) FXN.shake(0.06 * k);
+      return t < T; }, kill() { scene.remove(m, c); m.material.dispose(); c.material.dispose(); } });
+  },
+  boom(x, y, z) {   // FIREBALL: a big blast — white-hot core, a rolling fire cloud, a column of flame and smoke, two shock rings, a scorched crater
+    const at = V(x, y, z), g = V(x, 0, z); flash(at, '#ff9a40', 220, 0.8, 30); FXN.sky('#ff8a40', 1.1); FXN.shake(0.5);
+    mburst(at, '#ffffff', 14, 3, { life: 0.25, size: 1.4, grow: 2.2, drag: 4 });
+    mburst(at, '#fff0b0', 140, 15, { to: '#ff3a10', life: 0.8, size: 0.8, grow: 2.6, drag: 3.2, up: 0.35 });
+    mburst(at, '#ffd27a', 90, 13, { to: '#ff5020', life: 1.3, size: 0.09, grav: 9, drag: 0.5, up: 0.7 });
+    for (let i = 0; i < 40; i++) puff(at.clone().add(rv3().multiplyScalar(1)), '#2c2422', { smoke: true, alpha: 0.7, v: V((Math.random() - 0.5) * 3, 1.6 + Math.random() * 2.6, (Math.random() - 0.5) * 3), life: 2.4, size: 0.9, grow: 3.4, drag: 1.1 });
+    shock(g, '#ff8a3d', 6.6, 0.6); shock(g, '#fff0c0', 4, 0.4); decal(g, 3.6, scorchTex, 10, { op: 0.9 }); decal(g, 2.8, crackTex, 3, { add: true, col: '#ff6a20', op: 0.9 }); rocks(g.clone().setY(0.1), 10, 5.5, 0.08);
+    let t = 0; addVis({ step(dt) { t += dt;
+      if (t < 0.7) for (let i = 0; i < 4; i++) puff(g.clone().add(V((Math.random() - 0.5) * 0.9, 0.3 + t * 5 + Math.random() * 0.6, (Math.random() - 0.5) * 0.9)), '#ffd070', { to: '#ff2a0a', v: V((Math.random() - 0.5) * 1.5, 3 + Math.random() * 2, (Math.random() - 0.5) * 1.5), life: 0.7, size: 0.7, grow: 2 });   // the flame column
+      if (Math.random() < 0.8) puff(g.clone().add(V((Math.random() - 0.5) * 3.2, 0.05, (Math.random() - 0.5) * 3.2)), '#ffb040', { to: '#ff2a0a', v: V(0, 1.6, 0), life: 0.6, size: 0.3 });   // fires left burning
+      return t < 2.4; }, kill() {} });
   },
   wave(x, z, dx, dz, range) {   // PUSH WAVE: two bright bands sweeping out along the ground
     const th = Math.atan2(dx, dz), bands = [[1.3, 0.65, 0.55], [0.45, 0.23, 0.9]].map(([h, y, op]) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 40, 1, true, th - 0.95, 1.9), addMat('#d6b8ff', op)); m.position.set(x, y, z); scene.add(m); return m; });
@@ -912,7 +927,10 @@ function spellPath(F, k, el, draw, yw) {   // where a thrown spell will go (the 
     if (i % 2 === 0) pts.push(p.clone()); if (hitF || p.y <= 0.05 || Math.hypot(p.x, p.z) > ARENA + 6) { p.y = Math.max(p.y, 0.05); pts.push(p.clone()); break; } }
   return { pts, end: p, hitF };
 }
-function castSpell(F, k, el, draw, yw) {   // (host) F throws the spell he has loaded
+const FIRE_CHG = 0.6;   // seconds a fireball swells in the hand before it flies
+function castSpell(F, k, el, draw, yw, charged) {   // (host) F throws the spell he has loaded
+  if (k === 'fire' && !charged) { fx('fcharge', F.slot, FIRE_CHG); let t = 0; F.chgT = FIRE_CHG;
+    LOGIC.push({ step(dt) { t += dt; F.chgT = Math.max(0, FIRE_CHG - t); if (F.ko) { F.chgT = 0; return false; } if (t >= FIRE_CHG) { castSpell(F, k, el, draw, yw, true); return false; } return true; } }); return; }
   F.throwT = 0.3; LOG.push('cast ' + k + ' ' + Math.round(draw * 100)); const S = SPELLS[k], o = castOrigin(F); fx('cast', o.x, o.y, o.z, S.col);
   if (GROUND[k]) { const fv = fwdOf(F).applyAxisAngle(UPY, yw), range = GROUND[k].r(draw); fx(k, F.x, F.z, fv.x, fv.z, range); LOGIC.push(k === 'wave' ? waveLogic(F, fv, range) : k === 'whip' ? whipLogic(F, fv, range) : quakeLogic(F, fv, range)); return; }
   const fv = fwdOf(F).applyAxisAngle(UPY, yw), d = fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize();
@@ -1264,7 +1282,7 @@ function magicStep(dt) {   // (host, every frame of the fight)
   orbStep(dt); LOGIC = LOGIC.filter(L => L.step(dt)); wallStep(dt); spells2Step(dt);
   for (const F of [...HUMANS, ...ALLIES, ...FOES]) { F.throwT = Math.max(0, (F.throwT || 0) - dt); }   // (burning + frozen count down in statusStep)
 }
-function clearMagic() { for (const o of orbs) scene.remove(o.mesh); orbs = []; LOGIC = []; walls = []; for (const v of VIS) v.kill(); VIS = []; for (const r of ROCKS) scene.remove(r.m); ROCKS = []; for (const q of PS) q.life = 0; }
+function clearMagic() { for (const o of orbs) scene.remove(o.mesh); orbs = []; LOGIC = []; for (const F of everyone()) F.chgT = 0; walls = []; for (const v of VIS) v.kill(); VIS = []; for (const r of ROCKS) scene.remove(r.m); ROCKS = []; for (const q of PS) q.life = 0; }
 function magicVis(dt) {   // (both screens) every frame: specks, rings, lights, rocks, and the look of burning / frozen / stunned men
   VIS = VIS.filter(v => { const go = v.step(dt); if (!go) v.kill(); return go; });
   for (const q of LIGHTS) { q.t += dt; q.l.intensity = q.t < q.d ? q.I * Math.pow(1 - q.t / q.d, 2) : 0; }
@@ -1275,7 +1293,8 @@ function magicVis(dt) {   // (both screens) every frame: specks, rings, lights, 
     if (F.burnT > 0) for (let i = 0; i < 2; i++) puff(V(F.x + (Math.random() - 0.5) * 0.35, F.y + 0.3 + Math.random() * 1.4, F.z + (Math.random() - 0.5) * 0.35), '#ffc050', { to: '#ff2a0a', v: V(0, 1.6, 0), life: 0.45, size: 0.22, grow: 1.4 });
     if (F.frozenT > 0 && Math.random() < 0.4) puff(V(F.x + (Math.random() - 0.5) * 0.5, F.y + Math.random() * 1.8, F.z + (Math.random() - 0.5) * 0.5), '#e8fbff', { life: 0.5, size: 0.1, v: V(0, -0.3, 0) });
     if (F.stat === 'STUNNED') for (let i = 0; i < 3; i++) { const a = now * 6 + i * 2.09; puff(V(F.x + Math.cos(a) * 0.3, F.y + 2.05 + F.bob, F.z + Math.sin(a) * 0.3), '#fff27a', { life: 0.06, size: 0.14 }); }
-    if (F.mage && F.loaded && rigs[F.slot] && !(F === P && aimZoom)) { const p = rigs[F.slot].orb.position, S = SPELLS[F.loaded]; if (S) { puff(p, S.col, { life: 0.05, size: (F === P ? 0.22 : 0.4) + (F.bw && F.bw.drawing ? F.bw.draw * 0.15 : 0) }); if (Math.random() < 0.5) puff(p.clone().add(rv3().multiplyScalar(0.12)), S.col, { to: '#ffffff', v: V(0, 0.5, 0), life: 0.35, size: 0.07 }); } }
+    if (F.mage && F.loaded && rigs[F.slot] && !(F === P && aimZoom)) { const p = rigs[F.slot].orb.position, S = SPELLS[F.loaded]; if (S) { puff(p, S.col, { life: 0.05, size: (F === P ? 0.22 : 0.4) + (F.bw && F.bw.drawing ? F.bw.draw * 0.15 : 0) }); if (Math.random() < 0.5) puff(p.clone().add(rv3().multiplyScalar(0.12)), S.col, { to: '#ffffff', v: V(0, 0.5, 0), life: 0.35, size: 0.07 });
+      if (F.loaded === 'fire') { const dr = F.bw && F.bw.drawing ? F.bw.draw : 0; puff(p, '#ff7a20', { to: '#ff2a0a', v: V(0, 1.2, 0), life: 0.3, size: 0.18 + dr * 0.3, grow: 1.5 }); for (let i = 0; i < 1 + 3 * dr; i++) { const d = rv3(), dist = 0.4 + Math.random() * 0.5; puff(p.clone().addScaledVector(d, dist), '#ffd27a', { to: '#fff0c0', v: d.multiplyScalar(-dist / 0.2), life: 0.2, size: 0.06, drag: 0 }); } } } }
     if (F.mage && F.tracing && rigs[F.slot]) puff(rigs[F.slot].arms[1].position.clone().lerp(rigs[F.slot].orb.position, 0.9), '#e6d4ff', { life: 0.35, size: 0.1, drag: 3 }); }
   if (NET.role === 'guest') for (const o of GO.values()) { o.mesh.position.copy(o.p); orbTrail(o.k, o.p, dt); }
   spells2Vis(dt); partStep(dt);
@@ -1367,6 +1386,7 @@ function magePose(F, R, P3) {   // staff in the left hand; the right hand traces
   setLimb(R.staff, sb, stp, 0.025); R.gem.position.copy(stp).add(V(0, 0.06, 0)); R.gem.scale.setScalar(0.075 + 0.01 * Math.sin(now * 5)); R.gem.material.color.set(F.loaded && SPELLS[F.loaded] ? SPELLS[F.loaded].col : '#c9a8ff');
   let hand;
   if (F.throwT > 0) { const k = F.throwT / 0.3; hand = L3(SHO_R).add(V(0.58 - k * 0.2, 0.12, -0.08)); }   // just thrown: arm out
+  else if (F.chgT > 0) hand = L3(SHO_R).add(V(-0.34, 0.36 + Math.sin(now * 30) * 0.015, 0.14));   // fireball swelling: arm cocked high by the ear
   else if (B.drawing) hand = L3(SHO_R).add(V(-0.1 - dr * 0.24, 0.22 + dr * 0.1 + el0 * 0.08, 0.14));   // pulled back by the ear
   else if (F.tracing) hand = V(0.48, 1.42 + Math.sin(now * 11) * 0.14, 0.06 + Math.cos(now * 11) * 0.14);   // drawing the pattern in the air
   else if (F.loaded) hand = V(0.36, 1.22 + Math.sin(now * 3) * 0.02, 0.1);   // holding the spell in front
@@ -1375,7 +1395,7 @@ function magePose(F, R, P3) {   // staff in the left hand; the right hand traces
   setLimb(R.arms[0], P3(SHO_R), P3(toFUS(er)), 0.045); setLimb(R.arms[1], P3(toFUS(er)), H3, 0.04);
   R.joints[2].position.copy(P3(toFUS(er))); R.joints[2].scale.setScalar(0.045); R.joints[3].position.copy(P3(toFUS(el2))); R.joints[3].scale.setScalar(0.045);
   R.orb.position.copy(H3).add(V(0, 0.09, 0)); R.orb.visible = !!(F.loaded && SPELLS[F.loaded]) && !(F === P && aimZoom);
-  if (R.orb.visible) { R.orb.scale.setScalar(0.065 + dr * 0.05 + 0.008 * Math.sin(now * 14)); R.orb.material.color.set(SPELLS[F.loaded].col).lerp(new THREE.Color('#ffffff'), 0.5); }
+  if (R.orb.visible) { R.orb.scale.setScalar(F.loaded === 'fire' ? 0.08 + dr * 0.12 + 0.012 * Math.sin(now * 20) : 0.065 + dr * 0.05 + 0.008 * Math.sin(now * 14)); R.orb.material.color.set(SPELLS[F.loaded].col).lerp(new THREE.Color('#ffffff'), 0.5); }
   const fw0 = fwdOf(F); R.hat.position.copy(P3({ f: HEAD.f - 0.01, u: HEAD.u + 0.08, s: 0 })); R.hat.quaternion.setFromUnitVectors(UPY, V(0, 1, 0).addScaledVector(fw0, -0.28).normalize()); R.brim.position.copy(R.hat.position); R.brim.quaternion.copy(R.hat.quaternion);
   const c = F.flash > 0 ? '#ffffff' : null; R.mat.emissive.set(c || '#000000'); R.matD.emissive.set(c ? '#664444' : '#000000');
 }
@@ -1805,7 +1825,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
@@ -1838,7 +1858,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
