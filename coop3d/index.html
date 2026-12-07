@@ -1744,8 +1744,9 @@ function tapTarget(x, y) {   // tap a red man = aim at him; tap the ground = aim
   for (const o of FOES) { if (o.ko) continue; const a = scr(V(o.x, 0.1, o.z)), b = scr(W3(o, HEAD)); if (!a.ok || !b.ok) continue;
     const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
     const reach = Math.max(45, Math.hypot(vx, vy) * 0.6); if (d < reach && d < bd) { bd = d; best = o; } }
-  if (!best) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot
+  if (!best && P.archer) { const ray = new THREE.Raycaster(); ray.setFromCamera   // (archers / mages only: a fighter never turns to face an empty bit of ground)(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);   // tapped the ground: aim along the line to that spot
     const g = ray.ray.intersectPlane(new THREE.Plane(UPY, 0), V(0, 0, 0)); if (g && Math.hypot(g.x - P.x, g.z - P.z) > 1.5 && Math.hypot(g.x - P.x, g.z - P.z) < 60) pt = g; }
+  if (!best && !P.archer) return;   // fighter: a tap that isn't on a red man changes nothing
   P.lock = best; P.aimPt = pt;
   if (best) pop('TARGET', W3(best, { f: 0, u: 2.2, s: 0 }), '#ff6a5a', 0.9, false); else if (!pt) lastMove = { txt: 'AUTO (nearest)', at: performance.now() };
   LOG.push(best ? 'lock ' + best.name : pt ? 'aim line' : 'lock auto');
@@ -1873,7 +1874,7 @@ hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(
   if (P.archer && !P.ko && near(e, tbtn())) { e.preventDefault(); quickTarget(); return; }
   if (P.archer && !P.mage && !bow.drawing && near(e, qbtn())) { e.preventDefault(); openRack(); return; }
   if (P.archer && acam.id === null && near(e, cbtn())) { cap(); acam.id = e.pointerId; acam.downAt = performance.now(); acam.held = true; }
-  else if (!stouch && !P.archer && near(e, sbtn())) { cap(); stouch = { id: e.pointerId }; }
+  else if (!stouch && !P.archer && near(e, sbtn(), 1.7) && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) > M.R * 1.05) { cap(); stouch = { id: e.pointerId }; }   // SHIELD: a big touch area, so a near miss still blocks (Craig: missing it turned him away from the enemy)
   else if (!touch && P.mage && canAdd() && near(e, addBtn(), 1.3)) { cap(); spell.adding = true; spell.tr = null; spell.msg = { txt: 'draw a 2nd spell: the SAME = MEGA, a DIFFERENT one = MERGE', ok: true, at: performance.now() }; }
   else if (!touch && P.mage && spell.loaded && near(e, dropBtn(), 1.3)) { cap(); spell.loaded = null; spell.amp = false; spell.k2 = null; spell.adding = false; spell.msg = { txt: 'spell dropped', ok: false, at: performance.now() }; }
   else if (!touch && P.mage && (!spell.loaded || spell.adding) && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, draw: true, pts: [[e.clientX, e.clientY]] }; spell.tr = touch.pts; }   // spell pad: draw
