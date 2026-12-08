@@ -130,7 +130,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 <div id="menu" class="ov" hidden><div class="card" id="menuCard"></div></div>
 <div id="help" class="ov" hidden><div class="card">
   <h3>How it works</h3>
-  <p><b>The aim:</b> beat the boss in the fort at the far end of the map (top right). You start at your home village (bottom left).</p>
+  <p><b>The aim:</b> beat the boss in the stone fort in the burnt land (marked ☠ on the little map). You start in the walled town in the west. Paths are the quick way; forests and mountains are slow, but in the trees enemies see you less.</p>
   <p><b>Move:</b> touch the left side of the screen and slide any way (or W A S D). The fog clears as you explore.</p>
   <p><b>The action button</b> (bottom right) changes with where you are: 🪓 chop wood in a forest, ⛏ mine iron at a mine, 💎 gather mana at crystals, 🌿 pick herbs, 🏹 hunt deer and boar for leather, ⚔ attack an enemy camp.</p>
   <p><b>Loot boxes</b> 📦 open when you walk over them. <b>Stone circles</b> top up a little mana each time you pass.</p>
@@ -152,10 +152,10 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 // STICK QUEST (Craig 2026-12-05): a top-down map. Harvest resources, find loot, forge weapons / arrows, learn spells, level up,
 // and beat the boss at the far end. Battles = random encounters (patrols, ambushes) or planned (camps, some holding something rare).
 // Fights run in the 3D co-op game (../coop3d/) inside a frame, in "quest mode"; it sends the result back with postMessage.
-const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id), cv = $('cv'); let ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 4 (co-op journey)';
+const BUILD = 'quest 5 (painted map)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -275,12 +275,64 @@ const WEAK = { drunk: 'half of them are drunk (slower in a fight)', leader: 'the
 const roll = n => 1 + Math.floor(Math.random() * n);
 
 // ── THE MAP ──
-const MAP_W = 260, MAP_H = 180, FOG = 4, FW = Math.ceil(MAP_W / FOG), FH = Math.ceil(MAP_H / FOG), SX0 = 12, SY0 = MAP_H - 12, BX = MAP_W - 16, BY = 16;
-const blockedIn = (lakes, rocks, x, y, pad) => lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + pad) || rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + pad);
-const progAt = (x, y) => clamp(1 - Math.hypot(x - BX, y - BY) / Math.hypot(BX - SX0, BY - SY0), 0, 1);   // 0 at home … 1 at the boss
-const tierAt = (x, y) => clamp(1 + Math.floor(progAt(x, y) * 5.2), 1, 5);
+// ── THE PAINTED MAP (Craig 2026-12-08): region 1 = one ChatGPT painting (art/region1/map.jpg, 3344×941). 1 map unit = 6 picture pixels.
+//    ter.png = what the land is at each unit (read from the painting's colours): 0 grass 1 forest 2 water 3 path 4 rock 5 snow 6 sand 7 burnt.
+//    canopy.webp = just the tree tops (cut out of the painting) — drawn OVER everything that moves, so the party goes UNDER the trees.
+const PXU = 6, TER_SPD = [1, 0.42, 0, 1.6, 0.55, 0.45, 0.85, 0.9], BASE_SP = 2.2, WSPD = BASE_SP / 6.6;   // slow walk: a region takes ~5 min to cross (Craig)
+let TER = null, TGW = 0, TGH = 0, FID = null, FORESTS = [];
+const MAPIMG = new Image(), CANIMG = new Image(); MAPIMG.src = 'art/region1/map.jpg'; CANIMG.src = 'art/region1/canopy.webp';
+const terP = new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = TGW = im.width; c.height = TGH = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, TGW, TGH).data; TER = new Uint8Array(TGW * TGH); for (let i = 0; i < TER.length; i++) TER[i] = d[i * 4]; findForests(); res(); }; im.onerror = () => res(); im.src = 'art/region1/ter.png'; });
+const terAt = (x, y) => { if (!TER) return 0; x |= 0; y |= 0; return x < 0 || y < 0 || x >= TGW || y >= TGH ? 2 : TER[y * TGW + x]; };
+const terSpd = (x, y) => TER_SPD[terAt(x, y)] || 0.3;
+const forestFrac = (x, y, r) => { let n = 0, f = 0; for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) { if (dx * dx + dy * dy > r * r) continue; n++; if (terAt(x + dx, y + dy) === 1) f++; } return n ? f / n : 0; };
+const nearTer = (x, y, r, k) => { for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) if (dx * dx + dy * dy <= r * r && terAt(x + dx, y + dy) === k) return true; return false; };
+const FB = 8;   // woods for chopping: 8×8-unit blocks that are mostly forest, joined into separate woods (same every time, so saves match)
+function findForests() {
+  const bw = Math.ceil(TGW / FB), bh = Math.ceil(TGH / FB), isF = new Uint8Array(bw * bh); FID = new Int16Array(bw * bh).fill(-1); FORESTS = [];
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { let n = 0, f = 0; for (let y = by * FB; y < Math.min(TGH, by * FB + FB); y++) for (let x = bx * FB; x < Math.min(TGW, bx * FB + FB); x++) { n++; if (TER[y * TGW + x] === 1) f++; } isF[by * bw + bx] = f / n > 0.35 ? 1 : 0; }
+  for (let i = 0; i < isF.length; i++) { if (!isF[i] || FID[i] >= 0) continue; const id = FORESTS.length, st = [i]; FID[i] = id; let sx = 0, sy = 0, n = 0;
+    while (st.length) { const j = st.pop(), bx = j % bw, by = (j / bw) | 0; sx += bx; sy += by; n++; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = bx + dx, Y = by + dy, k = Y * bw + X; if (X >= 0 && Y >= 0 && X < bw && Y < bh && isF[k] && FID[k] < 0) { FID[k] = id; st.push(k); } } }
+    FORESTS.push({ x: (sx / n + 0.5) * FB, y: (sy / n + 0.5) * FB, stock: Math.min(16, 4 + n), max: Math.min(16, 4 + n), regen: 0 }); }
+  FID.bw = bw;
+}
+const fidAt = (x, y) => { if (!FID) return -1; const bx = (x / FB) | 0, by = (y / FB) | 0; for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const X = bx + dx, Y = by + dy; if (X < 0 || Y < 0 || X >= FID.bw) continue; const v = FID[Y * FID.bw + X]; if (v >= 0) return v; } return -1; };
+const MAP_W = 557, MAP_H = 156, FOG = 4, FW = Math.ceil(MAP_W / FOG), FH = Math.ceil(MAP_H / FOG), SX0 = 85, SY0 = 66, BX = 305, BY = 115;   // home = the walled town (west) · the MEGA BOSS = the stone fort in the burnt land
+const blockedIn = (lakes, rocks, x, y, pad) => terAt(x, y) === 2 || terAt(x + pad, y) === 2 || terAt(x - pad, y) === 2 || terAt(x, y + pad) === 2 || terAt(x, y - pad) === 2 || lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + pad) || rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + pad);
+const progAt = (x, y) => clamp(Math.hypot(x - SX0, (y - SY0) * 1.3) / 440, 0, 1);   // 0 at home … 1 at the far east coast
+const tierAt = (x, y) => clamp(1 + Math.floor(progAt(x, y) * 5.2) + (terAt(x, y) === 7 ? 2 : 0), 1, 5);   // the burnt land round the fort is dangerous
 let J = null, now = 0;
-function newWorld(cls) {
+const VILLAGES = [['Millbrook', 207, 57], ['Ashford', 342, 35], ['Stonegate', 378, 70], ['Fernhollow', 455, 40], ['Last Light', 502, 75], ['Brookside', 428, 107]];   // the villages in the painting
+function newWorld(cls) {   // the painted region: the places come from the picture, the rest is placed on the right kind of land
+  const objs = [], ok = (x, y) => x > 3 && y > 3 && x < MAP_W - 3 && y < MAP_H - 3 && terAt(x, y) !== 2 && terAt(x + 1, y) !== 2 && terAt(x - 1, y) !== 2 && terAt(x, y + 1) !== 2 && terAt(x, y - 1) !== 2;
+  const free = (x, y, gap) => ok(x, y) && objs.every(o => Math.hypot(o.x - x, o.y - y) > (o.t === 'camp' || o.t === 'boss' || o.t === 'village' ? 12 : gap));
+  const place = (o, rule, gap = 5) => { for (let t = 0; t < 3000; t++) { const x = 4 + Math.random() * (MAP_W - 8), y = 4 + Math.random() * (MAP_H - 8); if (free(x, y, gap) && (!rule || rule(x, y))) { const q = { ...o, x, y }; objs.push(q); return q; } } return null; };
+  const open = (x, y) => { const k = terAt(x, y); return k === 0 || k === 3 || k === 7 || k === 6; };
+  const farTown = (x, y) => Math.hypot((x - SX0) / 36, (y - 60) / 26) > 1 && VILLAGES.every(([, vx, vy]) => Math.hypot(vx - x, vy - y) > 12);
+  objs.push({ t: 'village', x: SX0, y: SY0, name: 'Home' }, { t: 'boss', x: BX, y: BY, tier: 6 });
+  for (const [name, x, y] of VILLAGES) objs.push({ t: 'village', x, y, name });
+  place({ t: 'site' }, (x, y) => open(x, y) && Math.hypot(x - SX0, y - SY0) > 12 && Math.hypot(x - SX0, y - SY0) < 26 && Math.hypot(x - 82.5, y - 87) > 8);   // one camp site near home
+  for (let i = 0; i < 9; i++) place({ t: 'site' }, (x, y) => open(x, y) && terAt(x, y) !== 7 && Math.abs(progAt(x, y) - (i + 0.8) / 10) < 0.05);
+  const prizes = ['star', 'scale', 'book', 'book', 'star'];
+  for (let tier = 1; tier <= 5; tier++) for (let i = 0; i < 6; i++) { const c = place({ t: 'camp', tier }, (x, y) => open(x, y) && tierAt(x, y) === tier && Math.hypot(x - SX0, y - SY0) > 24); if (c && i === 0 && tier >= 2) c.prize = prizes.pop(); }
+  for (const p of prizes) { const c = objs.find(o => o.t === 'camp' && !o.prize && o.tier >= 3); if (c) c.prize = p; }
+  for (const c of objs) if (c.t === 'camp') rollCamp(c);
+  for (let i = 0; i < 18; i++) place({ t: 'mine', stock: 6, max: 6, regen: 0 }, (x, y) => open(x, y) && terAt(x, y - 1.5) === 4 && farTown(x, y), 6);   // at the foot of the rocks
+  for (let i = 0; i < 11; i++) place({ t: 'crystal', stock: 4, max: 4, regen: 0, ruin: i % 2 }, (x, y) => open(x, y) && progAt(x, y) > 0.12 && (nearTer(x, y, 3, 4) || nearTer(x, y, 3, 5)) && farTown(x, y), 6);
+  for (let i = 0; i < 6; i++) place({ t: 'circle', last: -999 }, (x, y) => terAt(x, y) === 0 && Math.abs(progAt(x, y) - (0.1 + i * 0.15)) < 0.06);
+  for (let i = 0; i < 30; i++) place({ t: 'herbs', stock: 3, max: 3, regen: 0 }, (x, y) => terAt(x, y) !== 7 && (nearTer(x, y, 6, 2) || i > 20), 4);
+  for (let i = 0; i < 70; i++) place({ t: 'chest' }, null, 4);
+  for (let i = 0; i < 24; i++) { const c = objs.filter(o => o.t === 'chest')[i * 2]; if (c) c.lock = 1; }
+  const others = ['fighter', 'archer', 'mage'].filter(k => k !== cls);
+  others.forEach((c, i) => place({ t: 'friend', cls: c }, (x, y) => open(x, y) && Math.abs(progAt(x, y) - (0.12 + i * 0.22)) < 0.06));
+  const W0 = { cls, lv: 1, xp: 0, x: 82.5, y: 87, dir: -0.6, hp: 1, t: 0, party: [], mats: { wood: 2, iron: 1, mana: 0, feather: 2, leather: 0, herb: 2, stone: 0, star: 0, scale: 0, book: 0, food: 3 }, clock: 15, hunger: 0, rep: 0, mobs: [],
+    arrows: { triple: 5 }, gear: { sword: null, shield: null, armour: null }, spells: ['bolt', 'wave', 'wall'], potions: 1,
+    lakes: [], rocks: [], trees: [], forests: JSON.parse(JSON.stringify(FORESTS)), roads: [], objs, animals: [], patrols: [], fog: new Array(FW * FH).fill(0), home: { x: 82.5, y: 87, name: 'Home' }, wins: 0, losses: 0, log: [], v: 3 };
+  for (const D of DROPS) W0.mats[D] = 0;
+  addPatrols(W0, 20, W0.x, W0.y); for (let i = 0; i < 24; i++) addAnimal(W0);
+  return W0;
+}
+function newWorldOld(cls) {
   const lakes = [], rocks = [], trees = [], forests = [], objs = [];
   const nearEnds = (x, y, r) => Math.hypot(x - SX0, y - SY0) < r || Math.hypot(x - BX, y - BY) < r;
   for (let i = 0; i < 20; i++) { const x = 18 + Math.random() * (MAP_W - 36), y = 14 + Math.random() * (MAP_H - 28), r = 4 + Math.random() * 7; if (!nearEnds(x, y, r + 14) && !lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + r + 6)) lakes.push({ x, y, r }); }
@@ -335,7 +387,7 @@ const okAt = (W0, x, y) => x > 2 && y > 2 && x < MAP_W - 2 && y < MAP_H - 2 && !
 const nearSafe = (W0, x, y, r) => W0.objs.some(o => (o.t === 'village' || o.t === 'site') && Math.hypot(o.x - x, o.y - y) < r);
 function addPatrols(W0, n, awayX, awayY) {
   for (let k = 0, made = 0; k < 500 && made < n; k++) { const x = 6 + Math.random() * (MAP_W - 12), y = 6 + Math.random() * (MAP_H - 12);
-    if (!okAt(W0, x, y) || nearSafe(W0, x, y, 12) || Math.hypot(x - awayX, y - awayY) < 30 || Math.hypot(x - SX0, y - SY0) < 24) continue;
+    if (!okAt(W0, x, y) || terAt(x, y) === 1 || nearSafe(W0, x, y, 12) || Math.hypot(x - awayX, y - awayY) < 30 || Math.hypot(x - SX0, y - SY0) < 24) continue;
     W0.patrols.push({ x, y, tx: x, ty: y, tier: tierAt(x, y), alert: 0, f: 1, wait: Math.random() * 3, phase: 0, run: 0 }); made++; }
 }
 function addAnimal(W0) {
@@ -367,7 +419,7 @@ const campName = c => c.known || c.met ? CAMP_KINDS[c.kind].n : 'A CAMP';
 
 // ── night: creatures roam (they fade at dawn) ──
 function nightGroup(x, y) {
-  const tier = tierAt(x, y), forest = J.trees.filter(t => Math.hypot(t.x - x, t.y - y) < 5).length >= 4, ruin = J.objs.some(o => o.t === 'crystal' && Math.hypot(o.x - x, o.y - y) < 12);
+  const tier = tierAt(x, y), forest = forestFrac(x, y, 4) > 0.4, ruin = J.objs.some(o => o.t === 'crystal' && Math.hypot(o.x - x, o.y - y) < 12);
   let opts = NIGHT_GROUPS[tier];
   if (forest && Math.random() < 0.35) opts = tier < 3 ? [['spider', 'spider']] : [['werewolf'], ['spider', 'spider', 'spider']];
   else if (ruin && Math.random() < 0.6) opts = tier < 3 ? [['ghost', 'zombie']] : [['ghost', 'ghost', 'skeleton']];
@@ -384,7 +436,7 @@ function walker(p, tx, ty, sp, dt, chase) {   // move a group toward (tx, ty), s
   const ex = tx - p.x, ey = ty - p.y, el = Math.hypot(ex, ey); p.run = 0;
   if ((el > 0.5 && p.wait < 0) || chase) { let ux = ex / (el || 1), uy = ey / (el || 1);
     if (!walkable(p.x + ux * 1.2, p.y + uy * 1.2)) { const a = Math.atan2(uy, ux); for (const off of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (walkable(p.x + Math.cos(a + off) * 1.2, p.y + Math.sin(a + off) * 1.2)) { ux = Math.cos(a + off); uy = Math.sin(a + off); break; } }
-    const nx = p.x + ux * sp * dt, ny = p.y + uy * sp * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = sp; } else { p.tx = p.x; p.ty = p.y; }
+    const ks = sp * WSPD * terSpd(p.x, p.y), nx = p.x + ux * ks * dt, ny = p.y + uy * ks * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = ks; } else { p.tx = p.x; p.ty = p.y; }
     if (Math.abs(ux) > 0.2) p.f = Math.sign(ux); }
   p.phase += p.run * dt * 2.4;
 }
@@ -416,8 +468,8 @@ const mobFoes = m => m.g.map(c => ({ c, lv: m.tier + (c === 'vampire' || c === '
 // ── save / load (one journey per class) ──
 const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight', 'mini', 'hunt', 'wisps', 'mobs', 'wasNight', 'atCamp']);
 function save() { if (QN.wasGuest) return qSaveGuest(); try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
-function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs) { const n = newWorld(j.cls); for (const k of ['lv', 'xp', 'party', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep']) if (j[k] !== undefined) n[k] = j[k]; n.mats = { ...n.mats, ...j.mats }; upgrade(n); n.msg = 'The world got bigger! Your hero kept their level and bag.'; n.msgT = 0; return n; }
-  if (j && j.v === 2 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; upgrade(j); return j; } } catch (e) {} return null; }
+function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && (j.v === 1 || j.v === 2) && j.objs && TER) { const n = newWorld(j.cls); for (const k of ['lv', 'xp', 'party', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep', 'hp']) if (j[k] !== undefined) n[k] = j[k]; n.mats = { ...n.mats, ...j.mats }; n.merges = n.merges || []; n.join = !!n.join; upgrade(n); n.msg = 'A new painted land! Your hero kept their level and bag.'; n.msgT = 0; return n; }
+  if (j && j.v === 3 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; if (!j.forests || j.forests.length !== FORESTS.length) j.forests = JSON.parse(JSON.stringify(FORESTS)); upgrade(j); return j; } } catch (e) {} return null; }
 function upgrade(j) {   // older saves: add the night / food / camp things
   j.clock = j.clock ?? 15; j.hunger = j.hunger ?? 0; j.rep = j.rep ?? 0; j.mobs = []; j.mats.food = j.mats.food ?? 3;
   for (const k of DROPS) j.mats[k] = j.mats[k] || 0;
@@ -431,7 +483,7 @@ function reveal() { const R = darkAt(J.clock) > 0.5 ? 5.5 : 17, c0 = Math.floor(
     if (!J.fog[r * FW + c] && Math.hypot((c + 0.5) * FOG - J.x, (r + 0.5) * FOG - J.y) < R) { J.fog[r * FW + c] = 1; J.fogDirty = true; } }
 const seen = (x, y) => { const c = Math.floor(x / FOG), r = Math.floor(y / FOG); return c >= 0 && r >= 0 && c < FW && r < FH && J.fog[r * FW + c] === 1; };
 const walkable = (x, y) => x > 1 && y > 1 && x < MAP_W - 1 && y < MAP_H - 1 && !blockedIn(J.lakes, J.rocks, x, y, 0.45);
-const treeAt = (x, y) => J.trees.find(t => Math.hypot(t.x - x, t.y - y) < t.r + 0.4);
+const treeAt = (x, y) => { if (terAt(x, y) !== 1) return null; const f = fidAt(x, y); return { x, y, r: 0.5, f: f >= 0 ? f : 0 }; };   // in the painted forest = hidden + slow
 
 // ── input: slide on the left half to move; the action button bottom right ──
 const touches = new Map(), keys = {};
@@ -457,8 +509,8 @@ function context() {
     if (o.t === 'mine' && d < 2.4) return { k: 'mine', o, txt: o.stock > 0 ? '⛏ MINE IRON' : 'MINE EMPTY (refills slowly)', ic: '⛏', empty: o.stock <= 0 };
     if (o.t === 'crystal' && d < 2.2) return { k: 'crystal', o, txt: o.stock > 0 ? '💎 GATHER MANA' : 'CRYSTALS USED UP (they regrow)', ic: '💎', empty: o.stock <= 0 };
     if (o.t === 'herbs' && d < 1.8) return { k: 'herbs', o, txt: o.stock > 0 ? '🌿 PICK HERBS' : 'NO HERBS LEFT (they regrow)', ic: '🌿', empty: o.stock <= 0 }; }
-  const t = treeAt(J.x, J.y) || J.trees.find(t => Math.hypot(t.x - J.x, t.y - J.y) < t.r + 1.2);
-  if (t) { const fo = J.forests[t.f]; return { k: 'wood', o: fo, txt: fo.stock > 0 ? '🪓 CHOP WOOD' : 'CHOPPED OUT (it regrows)', ic: '🪓', empty: fo.stock <= 0 }; }
+  const t = treeAt(J.x, J.y) || treeAt(J.x + 1.2, J.y) || treeAt(J.x - 1.2, J.y) || treeAt(J.x, J.y - 1.2) || treeAt(J.x, J.y + 1.2);
+  if (t && J.forests[t.f]) { const fo = J.forests[t.f]; return { k: 'wood', o: fo, txt: fo.stock > 0 ? '🪓 CHOP WOOD' : 'CHOPPED OUT (it regrows)', ic: '🪓', empty: fo.stock <= 0 }; }
   for (const a of J.animals) if (Math.hypot(a.x - J.x, a.y - J.y) < 6.5 && seen(a.x, a.y)) return canHunt() ? { k: 'hunt', o: a, txt: '🏹 HUNT THE ' + a.kind.toUpperCase(), ic: '🦌' } : { k: 'hunt', o: a, txt: 'Only an archer (or a fighter with a hunting bow) can hunt', ic: '🦌', empty: true };
   return null;
 }
@@ -497,7 +549,7 @@ function update(dt) {
   if (J.autoWalk) [wx, wy] = J.autoWalk;
   let m = Math.hypot(wx, wy); if (m < 0.15) { wx = wy = 0; m = 0; } else if (m > 1) { wx /= m; wy /= m; m = 1; }
   if (J.gather) { if (m) { J.gather = null; say('Stopped.'); } else { J.gather.t += dt; if (J.gather.t >= J.gather.T) { const g = J.gather; J.gather = null; finishGather(g); } } }
-  const sp = 6.6 * (J.hp < 0.3 ? 0.6 : 1) * (treeAt(J.x, J.y) ? 0.7 : 1) * hungerSlow() * (J.mini || J.hunt ? 0 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
+  const sp = BASE_SP * terSpd(J.x, J.y) * (J.hp < 0.3 ? 0.6 : 1) * hungerSlow() * (J.mini || J.hunt ? 0 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
   if (walkable(J.x + dx, J.y + dy)) { J.x += dx; J.y += dy; } else if (walkable(J.x + dx, J.y)) J.x += dx; else if (walkable(J.x, J.y + dy)) J.y += dy;
   if (m) J.dir = Math.atan2(wy, wx); J.run = m * sp; J.phase = (J.phase || 0) + m * sp * dt * 2.4; if (Math.abs(wx) > 0.15) J.face = Math.sign(wx);
   (J.trail = J.trail || []).unshift({ x: J.x, y: J.y }); if (J.trail.length > 60) J.trail.pop();
@@ -520,12 +572,12 @@ function update(dt) {
   if (updPatrols(dt)) return;
 }
 function updAnimals(dt) {   // deer and boar wander; they run off if you come close (creep up through the trees)
-  for (const a of J.animals) { const dx = a.x - J.x, dy = a.y - J.y, d = Math.hypot(dx, dy), scared = d < (treeAt(J.x, J.y) ? 2.5 : 5) && J.run > 2.6;
+  for (const a of J.animals) { const dx = a.x - J.x, dy = a.y - J.y, d = Math.hypot(dx, dy), scared = d < (treeAt(J.x, J.y) ? 2.5 : 5) && J.run > BASE_SP * 0.8;
     let tx = a.tx, ty = a.ty, sp = 1;
     if (scared) { tx = a.x + dx / d * 6; ty = a.y + dy / d * 6; sp = 3.6; a.wait = -1; }
     else { a.wait -= dt; if (a.wait < 0 && Math.hypot(a.tx - a.x, a.ty - a.y) < 0.6) { const nx = a.x + (Math.random() - 0.5) * 16, ny = a.y + (Math.random() - 0.5) * 16; if (okAt(J, nx, ny)) { a.tx = nx; a.ty = ny; } a.wait = 2 + Math.random() * 6; } }
     const ex = tx - a.x, ey = ty - a.y, el = Math.hypot(ex, ey); a.run = 0;
-    if (el > 0.4 && (a.wait < 0 || scared)) { const nx = a.x + ex / el * sp * dt, ny = a.y + ey / el * sp * dt; if (walkable(nx, ny)) { a.x = nx; a.y = ny; a.run = sp; } else { a.tx = a.x; a.ty = a.y; } if (Math.abs(ex) > 0.1) a.f = Math.sign(ex); }
+    if (el > 0.4 && (a.wait < 0 || scared)) { const ks = sp * WSPD * Math.max(0.6, terSpd(a.x, a.y)), nx = a.x + ex / el * ks * dt, ny = a.y + ey / el * ks * dt; if (walkable(nx, ny)) { a.x = nx; a.y = ny; a.run = ks; } else { a.tx = a.x; a.ty = a.y; } if (Math.abs(ex) > 0.1) a.f = Math.sign(ex); }
     a.phase += a.run * dt * 3; }
 }
 const PATROL = { 1: [['fighter', 1], ['fighter', 1]], 2: [['fighter', 2], ['fighter', 1]], 3: [['fighter', 3], ['fighter', 2], ['archer', 2]],
@@ -549,7 +601,7 @@ function updPatrols(dt) {   // returns true if a fight started
     const ex = tx - p.x, ey = ty - p.y, el = Math.hypot(ex, ey); p.run = 0;
     if ((el > 0.5 && p.wait < 0) || p.alert) { let ux = ex / (el || 1), uy = ey / (el || 1);
       if (!walkable(p.x + ux * 1.2, p.y + uy * 1.2)) { const a = Math.atan2(uy, ux); for (const off of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) if (walkable(p.x + Math.cos(a + off) * 1.2, p.y + Math.sin(a + off) * 1.2)) { ux = Math.cos(a + off); uy = Math.sin(a + off); break; } }
-      const nx = p.x + ux * sp * dt, ny = p.y + uy * sp * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = sp; } else { p.tx = p.x; p.ty = p.y; }
+      const ks = sp * WSPD * terSpd(p.x, p.y), nx = p.x + ux * ks * dt, ny = p.y + uy * ks * dt; if (walkable(nx, ny)) { p.x = nx; p.y = ny; p.run = ks; } else { p.tx = p.x; p.ty = p.y; }
       if (Math.abs(ux) > 0.2) p.f = Math.sign(ux); }
     if (!p.alert && p.run === 0 && Math.random() < dt * 0.22) p.f = -p.f;
     p.phase += p.run * dt * 2.4;
@@ -1149,12 +1201,12 @@ function groupFor(F) {
 }
 function gearV(slot, dflt) { return J.gear[slot] ? GEAR[slot].find(g => g.id === J.gear[slot]).v : dflt; }
 function landAt(x, y, kind) {   // Craig 2026-12-08: the 3D fight looks like the place where it started
-  if (kind === 'boss' || progAt(x, y) > 0.62) return 'scorched';
-  if (treeAt(x, y) || J.trees.filter(t => Math.hypot(t.x - x, t.y - y) < 4).length >= 3) return 'forest';
-  if (y < MAP_H * 0.12) return 'snow';
+  if (kind === 'boss' || terAt(x, y) === 7 || nearTer(x, y, 2, 7)) return 'scorched';
+  if (forestFrac(x, y, 3) > 0.3) return 'forest';
+  if (terAt(x, y) === 5 || y < 22) return 'snow';
   if (J.objs.some(o => o.t === 'village' && !o.gone && Math.hypot(o.x - x, o.y - y) < 8)) return 'village';
-  if (J.lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + 3)) return 'coast';
-  if (J.rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + 3)) return 'rock';
+  if (terAt(x, y) === 6 || nearTer(x, y, 3, 2)) return 'coast';
+  if (nearTer(x, y, 3, 4)) return 'rock';
   return 'grass';
 }
 function fightQ(F, noFoes) {   // what the 3D fight needs to know about you
@@ -1294,26 +1346,15 @@ function draw() {
   if (!J) return;
   document.querySelector('.bar').style.display = J.hunt ? 'none' : '';
   if (J.hunt) return drawHunt();
-  const z = Math.min(W, H) / 32;
+  const z = Math.min(W, H) / 48;   // painted map: players smaller, the land bigger (Craig)
   J.cx = J.cx == null ? J.x : lerp(J.cx, J.x, 0.12); J.cy = J.cy == null ? J.y : lerp(J.cy, J.y, 0.12);
   const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 4, vh = H / z / 2 + 5;
   const vis = (x, y, m = 0) => Math.abs(x - J.cx) < vw + m && Math.abs(y - J.cy) < vh + m;
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.save(); const ox = -((J.cx * z) % 256), oy = -((J.cy * z) % 256); ctx.translate(ox, oy); ctx.fillStyle = grassPattern(); ctx.fillRect(-ox - 256, -oy - 256, W + 512, H + 512); ctx.restore();
-  const t0x = Math.floor((J.cx - vw) / 7), t1x = Math.ceil((J.cx + vw) / 7), t0y = Math.floor((J.cy - vh) / 7), t1y = Math.ceil((J.cy + vh) / 7);
-  for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) { const r = hash(tx * 7.3 + ty * 13.1), r2 = hash(tx * 3.7 + ty * 5.9), cx = tx * 7 + r2 * 7, cy = ty * 7 + r * 7, u = progAt(cx, cy);
-    ctx.fillStyle = r < 0.18 ? 'rgba(140,116,72,.28)' : r < 0.5 ? 'rgba(34,56,22,.22)' : 'rgba(110,150,60,.12)'; ctx.beginPath(); ctx.ellipse(X(cx), Y(cy), (3 + r2 * 3.5) * z, (2 + r * 2.5) * z, r * 3, 0, 7); ctx.fill();
-    if (u > 0.55) { ctx.fillStyle = `rgba(40,20,20,${Math.min(0.24, (u - 0.55) * 0.5)})`; ctx.fillRect(X(tx * 7), Y(ty * 7), 7 * z + 1, 7 * z + 1); } }
+  { const x0 = Math.max(0, J.cx - vw), y0 = Math.max(0, J.cy - vh), x1 = Math.min(MAP_W, J.cx + vw), y1 = Math.min(MAP_H, J.cy + vh);   // the painting (only the part on screen)
+    if (MAPIMG.complete && MAPIMG.naturalWidth && x1 > x0 && y1 > y0) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(MAPIMG, x0 * PXU, y0 * PXU, (x1 - x0) * PXU, (y1 - y0) * PXU, X(x0), Y(y0), (x1 - x0) * z, (y1 - y0) * z); }
+    VIEW = { x0, y0, x1, y1, X, Y, z }; }
   ctx.fillStyle = '#0b0a14'; if (X(0) > 0) ctx.fillRect(0, 0, X(0), H); if (X(MAP_W) < W) ctx.fillRect(X(MAP_W), 0, W, H); if (Y(0) > 0) ctx.fillRect(0, 0, W, Y(0)); if (Y(MAP_H) < H) ctx.fillRect(0, Y(MAP_H), W, H);
-  for (const L of J.lakes) { if (!vis(L.x, L.y, L.r + 2)) continue; const lx = X(L.x), ly = Y(L.y);
-    ctx.fillStyle = '#c2ab72'; ctx.beginPath(); ctx.arc(lx, ly, (L.r + 1.3) * z, 0, 7); ctx.fill(); ctx.fillStyle = '#9e8a58'; ctx.beginPath(); ctx.arc(lx, ly, (L.r + 0.45) * z, 0, 7); ctx.fill();
-    const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, L.r * z); g.addColorStop(0, '#1d4a74'); g.addColorStop(0.75, '#2b6594'); g.addColorStop(1, '#3f7fae'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, L.r * z, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(225,242,255,.55)'; ctx.lineWidth = 0.13 * z; ctx.beginPath(); ctx.arc(lx, ly, (L.r - 0.1 - 0.06 * Math.sin(now * 2)) * z, 0, 7); ctx.stroke(); }
-  for (const R of J.roads) { if (!R.some(p => vis(p.x, p.y, 4))) continue;
-    for (const [w, col] of [[1.9, '#6d5d3c'], [1.45, '#9c8a5c'], [0.5, 'rgba(180,160,110,.5)']]) { ctx.strokeStyle = col; ctx.lineWidth = w * z; ctx.beginPath(); R.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.stroke(); }
-    for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i], m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (!J.lakes.some(L => Math.hypot(L.x - m.x, L.y - m.y) < L.r + 0.3)) continue;
-      const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L; ctx.strokeStyle = '#7a5532'; ctx.lineWidth = 0.22 * z;
-      for (let k = 0; k <= 6; k++) { const px = lerp(a.x, b.x, k / 6), py = lerp(a.y, b.y, k / 6); ctx.beginPath(); ctx.moveTo(X(px + nx * 0.9), Y(py + ny * 0.9)); ctx.lineTo(X(px - nx * 0.9), Y(py - ny * 0.9)); ctx.stroke(); } } }
   // ground things
   for (const o of J.objs) { if (o.gone || !vis(o.x, o.y, 4) || !seen(o.x, o.y)) continue; const x = X(o.x), y = Y(o.y);
     if (o.t === 'circle') { for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283; ctx.fillStyle = '#8f897f'; ctx.fillRect(x + Math.cos(a) * 1.6 * z - 0.18 * z, y + Math.sin(a) * 1.2 * z - 0.7 * z, 0.36 * z, 0.7 * z); }
@@ -1321,9 +1362,9 @@ function draw() {
     if (o.t === 'herbs') { for (let k = 0; k < 5; k++) { const a = k * 1.3 + o.x; ctx.fillStyle = o.stock ? (k % 2 ? '#7fcf5a' : '#5aa83e') : '#5a6a3a'; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 0.5 * z, y + Math.sin(a) * 0.3 * z, 0.3 * z, 0.16 * z, a, 0, 7); ctx.fill(); }
       if (o.stock) { ctx.fillStyle = '#f4f0a0'; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(x + (k - 1) * 0.35 * z, y - 0.1 * z, 0.08 * z, 0, 7); ctx.fill(); } } }
     if (o.t === 'village' || o.t === 'site' || o.t === 'camp' || o.t === 'boss') { const g = ctx.createRadialGradient(x, y, 0, x, y, 4 * z); g.addColorStop(0, o.done ? 'rgba(255,140,60,.08)' : 'rgba(255,150,70,.26)'); g.addColorStop(1, 'rgba(255,150,70,0)'); ctx.fillStyle = g; ctx.fillRect(x - 4 * z, y - 4 * z, 8 * z, 8 * z);
-      if (o.t !== 'site') { ctx.fillStyle = o.t === 'village' ? 'rgba(150,128,88,.6)' : 'rgba(120,96,60,.55)'; ctx.beginPath(); ctx.ellipse(x, y, (o.t === 'boss' ? 5.4 : o.t === 'village' ? 4 : 3.6) * z, (o.t === 'boss' ? 5.4 : o.t === 'village' ? 3.2 : 3.6) * z, 0, 0, 7); ctx.fill(); } } }
+      if (o.t === 'camp') { ctx.fillStyle = 'rgba(120,96,60,.55)'; ctx.beginPath(); ctx.ellipse(x, y, (o.t === 'boss' ? 5.4 : o.t === 'village' ? 4 : 3.6) * z, (o.t === 'boss' ? 5.4 : o.t === 'village' ? 3.2 : 3.6) * z, 0, 0, 7); ctx.fill(); } } }
   // things with height, front-to-back
-  const D = [], push = (yy, f) => D.push({ y: yy, f });
+  const D = [], push = (yy, f, xx) => D.push({ y: yy, f, x: xx });
   const label = (t, x, y, c, lift = 0) => D.push({ y: 1e9, f: () => { ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; const w = ctx.measureText(t).width; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X(x) - w / 2 - 5, Y(y) - lift - 13, w + 10, 17); ctx.fillStyle = c; ctx.fillText(t, X(x), Y(y) - lift); } });
   for (const t of J.trees) if (vis(t.x, t.y, 3)) push(t.y, () => {
     const x = X(t.x), y = Y(t.y), r = t.r * z, pine = hash(t.x * 9.1 + t.y) < 0.4, bare = J.forests[t.f] && J.forests[t.f].stock <= 0 && hash(t.x + t.y * 3.3) < 0.5;
@@ -1357,35 +1398,35 @@ function draw() {
         for (let k = 0; k < Math.max(1, o.stock); k++) { const cx = x + (k - 1.5) * 0.35 * z, hgt = (0.5 + 0.25 * (k % 2)) * z; ctx.fillStyle = o.stock ? (k % 2 ? '#c9a8ff' : '#9f7aff') : '#5a5070'; ctx.beginPath(); ctx.moveTo(cx - 0.13 * z, y); ctx.lineTo(cx, y - hgt); ctx.lineTo(cx + 0.13 * z, y); ctx.fill(); } ctx.restore(); });
       label(o.ruin ? '💎 RUINS · mana' : '💎 CAVE · mana', o.x, o.y, '#c9a8ff', 1.9 * z); }
     if (o.t === 'circle') label('STONE CIRCLE', o.x, o.y, '#c9a8ff', 1.4 * z);
-    if (o.t === 'friend') { push(o.y, () => stick(X(o.x), Y(o.y), 1.5 * z, CLS_COL[o.cls], o.cls, 0, 0, Math.sin(now + o.x) > 0 ? 1 : -1)); label('? a wandering ' + o.cls, o.x, o.y, '#7ad7ff', 1.8 * z); }
-    if (o.t === 'village') { for (const [dx, dy] of [[-1.8, -1.2], [1.6, -1.4], [-0.6, 1.4], [2, 1]]) push(o.y + dy, () => hut(o.x + dx, o.y + dy)); push(o.y, () => flame(o.x, o.y, false)); label('🛖 ' + o.name + ' — sleep here', o.x, o.y, '#ffd27a', 2.6 * z); }
+    if (o.t === 'friend') { push(o.y, () => stick(X(o.x), Y(o.y), 1.5 * z, CLS_COL[o.cls], o.cls, 0, 0, Math.sin(now + o.x) > 0 ? 1 : -1), o.x); label('? a wandering ' + o.cls, o.x, o.y, '#7ad7ff', 1.8 * z); }
+    if (o.t === 'village') { push(o.y, () => flame(o.x, o.y, false)); label('🛖 ' + o.name + ' — sleep here', o.x, o.y, '#ffd27a', 2.6 * z); }
     if (o.t === 'site') { push(o.y - 0.8, () => { ctx.fillStyle = '#6a4a2a'; ctx.beginPath(); ctx.moveTo(X(o.x - 1.6), Y(o.y - 0.6)); ctx.lineTo(X(o.x - 0.2), Y(o.y - 0.6) - 1.4 * z); ctx.lineTo(X(o.x + 1.4), Y(o.y - 0.6)); ctx.fill(); });
       push(o.y + 0.5, () => { const x = X(o.x + 1.2), y = Y(o.y + 0.5); ctx.fillStyle = '#3a3a40'; ctx.fillRect(x - 0.35 * z, y - 0.4 * z, 0.7 * z, 0.25 * z); ctx.fillRect(x - 0.12 * z, y - 0.2 * z, 0.24 * z, 0.2 * z); });   // an anvil
       push(o.y, () => flame(o.x, o.y, false)); label('⛺ CAMP SITE — forge & learn', o.x, o.y, 'rgba(255,210,122,.95)', 2.2 * z); }
     if (o.t === 'camp' || o.t === 'boss') { const boss = o.t === 'boss', R = boss ? 5 : 3.4, dim = o.done;
-      if (boss) { for (let k = -5; k <= 5; k += 0.8) { const kk = k; push(o.y - R, () => stake(o.x + kk, o.y - R)); push(o.y + R, () => { if (Math.abs(kk) > 1.2) stake(o.x + kk, o.y + R); }); push(o.y + kk, () => { stake(o.x - R, o.y + kk); stake(o.x + R, o.y + kk); }); }
+      if (boss) {} else if (false) { for (let k = -5; k <= 5; k += 0.8) { const kk = k; push(o.y - R, () => stake(o.x + kk, o.y - R)); push(o.y + R, () => { if (Math.abs(kk) > 1.2) stake(o.x + kk, o.y + R); }); push(o.y + kk, () => { stake(o.x - R, o.y + kk); stake(o.x + R, o.y + kk); }); }
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) push(o.y + sy * R + 0.01, () => { const x = X(o.x + sx * R), y = Y(o.y + sy * R); ctx.fillStyle = '#5a3f26'; ctx.fillRect(x - 0.6 * z, y - 3 * z, 1.2 * z, 3 * z); ctx.fillStyle = '#7a5532'; ctx.fillRect(x - 0.8 * z, y - 3.4 * z, 1.6 * z, 0.5 * z); ctx.fillStyle = dim ? '#777' : '#c0392b'; ctx.beginPath(); ctx.moveTo(x, y - 3.4 * z); ctx.lineTo(x, y - 4.6 * z); ctx.lineTo(x + 0.8 * z, y - 4.3 * z); ctx.lineTo(x, y - 4.0 * z); ctx.fill(); }); }
       else for (let a = 0; a < 6.28; a += 0.3) { if (Math.abs(a - 2.36) < 0.35) continue; const sx = o.x + Math.cos(a) * R, sy = o.y + Math.sin(a) * R * 0.8; push(sy, () => stake(sx, sy)); }
       const K = !boss && CAMP_KINDS[o.kind], kn = !boss && (o.known || o.met), tc = boss || (kn && o.kind === 'bandits') ? ['#9a4034', '#6e2a22'] : kn && K.good === true ? ['#4a7a4a', '#2e5030'] : ['#8a7458', '#5e4c38'];
-      for (let k = 0; k < (boss ? 4 : 3); k++) { const a = k * 2.1 + 0.9, tx = o.x + Math.cos(a) * (boss ? 3 : 1.9), ty = o.y + Math.sin(a) * (boss ? 2.6 : 1.5); push(ty, () => tent(tx, ty, dim ? '#6a6a6a' : tc[0], dim ? '#4a4a4a' : tc[1])); }
-      push(o.y, () => flame(o.x, o.y, dim));
-      if (!dim) { const g = boss ? CAMP[6] : campGroup(o).map(q => [q.c]), col = c => boss ? CLS_COL[c] : kn ? (K.good === true || o.friend ? '#9dd88a' : K.good === false ? CLS_COL[c] : '#e0c080') : '#cfc3a8';
+      for (let k = 0; k < (boss ? 0 : 3); k++) { const a = k * 2.1 + 0.9, tx = o.x + Math.cos(a) * (boss ? 3 : 1.9), ty = o.y + Math.sin(a) * (boss ? 2.6 : 1.5); push(ty, () => tent(tx, ty, dim ? '#6a6a6a' : tc[0], dim ? '#4a4a4a' : tc[1])); }
+      if (!boss) push(o.y, () => flame(o.x, o.y, dim));
+      if (!dim && !boss) { const g = boss ? CAMP[6] : campGroup(o).map(q => [q.c]), col = c => boss ? CLS_COL[c] : kn ? (K.good === true || o.friend ? '#9dd88a' : K.good === false ? CLS_COL[c] : '#e0c080') : '#cfc3a8';
         const sleepy = !boss && isNight(); g.forEach(([c], i) => { const a = i / g.length * 6.283 + 0.4, ex = o.x + Math.cos(a) * 1.2, ey = o.y + Math.sin(a) * 0.9; push(ey, () => { if (sleepy && i) { ctx.fillStyle = col(c); ctx.fillRect(X(ex) - 0.6 * z, Y(ey) - 0.18 * z, 1.2 * z, 0.18 * z); } else stick(X(ex), Y(ey), (c === 'boss' ? 2 : 1.4) * z, col(c), c, 0, 0, Math.sign(o.x - ex) || 1); }); }); }
       if (o.prize && !dim) push(o.y - 0.5, () => { ctx.font = (0.9 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.save(); ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 14; ctx.fillText(MATS[o.prize], X(o.x), Y(o.y) - (1.6 + 0.12 * Math.sin(now * 3)) * z); ctx.restore(); });
       label(dim ? 'BEATEN' : boss ? '☠ THE MEGA BOSS — the fort' : (o.friend ? '☮ ' : '') + (kn ? K.n : 'CAMP — who?') + ' ' + '★'.repeat(o.tier) + (o.prize ? ' · ' + MATS[o.prize] + ' ' + MAT_NAME[o.prize] : ''), o.x, o.y - R, dim ? '#a79fbd' : o.prize ? '#ffd27a' : kn ? K.col : '#e8dcc0', (boss ? 4.8 : 1.4) * z); }
     if (o.hint && !o.gone && !o.done) label('❗', o.x, o.y, '#ffd27a', 2.6 * z); }
-  for (const a of J.animals) if (vis(a.x, a.y, 2) && seen(a.x, a.y)) push(a.y, () => animal(X(a.x), Y(a.y), 1.1 * z, a));
-  for (const m of J.mobs || []) { if (!vis(m.x, m.y, 2)) continue; m.g.forEach((c, i) => { const ux = m.x + (i - (m.g.length - 1) / 2) * 0.6 * -m.f, uy = m.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => creature(X(ux), Y(uy), 1.4 * z, c, m.phase + i, m.run, m.f)); }); }
+  for (const a of J.animals) if (vis(a.x, a.y, 2) && seen(a.x, a.y)) push(a.y, () => animal(X(a.x), Y(a.y), 1.1 * z, a), a.x);
+  for (const m of J.mobs || []) { if (!vis(m.x, m.y, 2)) continue; m.g.forEach((c, i) => { const ux = m.x + (i - (m.g.length - 1) / 2) * 0.6 * -m.f, uy = m.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => creature(X(ux), Y(uy), 1.4 * z, c, m.phase + i, m.run, m.f), ux); }); }
   for (const p of J.patrols) { const d = Math.hypot(p.x - J.x, p.y - J.y); if (d > 14 || !vis(p.x, p.y, 2) || isNight()) continue;
     if (!p.alert) { const R = (treeAt(J.x, J.y) ? 3.5 : 7.5) * z; ctx.fillStyle = 'rgba(255,90,70,.10)'; ctx.strokeStyle = 'rgba(255,90,70,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(p.x), Y(p.y)); ctx.ellipse(X(p.x), Y(p.y), R, R * 0.8, 0, p.f > 0 ? -1.4 : Math.PI - 1.4, p.f > 0 ? 1.4 : Math.PI + 1.4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    PATROL[p.tier].forEach(([c], i, arr) => { const ux = p.x + (i - (arr.length - 1) / 2) * 0.5 * -p.f, uy = p.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => stick(X(ux), Y(uy), 1.4 * z, '#ff6b5a', c, p.phase + i, p.run, p.f)); });
+    PATROL[p.tier].forEach(([c], i, arr) => { const ux = p.x + (i - (arr.length - 1) / 2) * 0.5 * -p.f, uy = p.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => stick(X(ux), Y(uy), 1.4 * z, '#ff6b5a', c, p.phase + i, p.run, p.f), ux); });
     if (p.alert) label('‼', p.x, p.y, '#ff3b2f', 1.8 * z); }
-  J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 12)] || { x: J.x - 1 - i, y: J.y }; push(q.y, () => stick(X(q.x), Y(q.y), 1.4 * z, CLS_COL[p.cls], p.cls, J.phase + i * 1.7, J.run, J.face || 1)); });
+  J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 12)] || { x: J.x - 1 - i, y: J.y }; push(q.y, () => stick(X(q.x), Y(q.y), 1.4 * z, CLS_COL[p.cls], p.cls, J.phase + i * 1.7, J.run, J.face || 1), q.x); });
   for (const o of Object.values(QN.others)) { if (!vis(o.x, o.y, 2) || o.inFight) continue; push(o.y, () => { ctx.strokeStyle = 'rgba(157,255,138,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(o.x), Y(o.y), 0.55 * z, 0.2 * z, 0, 0, 7); ctx.stroke();
-    stick(X(o.x), Y(o.y), 1.6 * z, CLS_COL[o.cls] || '#fff', o.cls, o.phase || 0, o.run || 0, o.face || 1); ctx.textAlign = 'center'; ctx.font = '800 12px system-ui'; ctx.fillStyle = '#9dff8a'; ctx.fillText((o.name || o.cls) + ' L' + (o.lv || 1), X(o.x), Y(o.y) - 2.2 * z); }); }   // your friends
+    stick(X(o.x), Y(o.y), 1.6 * z, CLS_COL[o.cls] || '#fff', o.cls, o.phase || 0, o.run || 0, o.face || 1); }, o.x); label((o.name || o.cls) + ' L' + (o.lv || 1), o.x, o.y, '#9dff8a', 2.2 * z); }   // your friends
   push(J.y, () => { ctx.strokeStyle = 'rgba(255,210,122,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(J.x), Y(J.y), 0.55 * z, 0.2 * z, 0, 0, 7); ctx.stroke(); stick(X(J.x), Y(J.y), 1.6 * z, CLS_COL[J.cls], J.cls, J.phase || 0, J.run || 0, J.face || 1);
-    if (J.gather) { const k = J.gather.t / J.gather.T; ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(J.x), Y(J.y) - 2.3 * z, 0.4 * z, -Math.PI / 2, -Math.PI / 2 + k * 6.283); ctx.stroke(); } });
-  D.sort((a, b) => a.y - b.y); for (const d of D) d.f();
+    if (J.gather) { const k = J.gather.t / J.gather.T; ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(J.x), Y(J.y) - 2.3 * z, 0.4 * z, -Math.PI / 2, -Math.PI / 2 + k * 6.283); ctx.stroke(); } }, J.x);
+  D.sort((a, b) => a.y - b.y); drawLayers(D);
   { const hx = X(J.x), hy = Y(J.y), g = ctx.createRadialGradient(hx, hy, 10 * z, hx, hy, 14 * z); g.addColorStop(0, 'rgba(10,10,28,0)'); g.addColorStop(1, 'rgba(10,10,28,.42)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
   const dk = darkAt(J.clock); if (dk > 0.01) drawDark(dk, X, Y, z);
   const fc = fogCanvas(); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; if (dk > 0.01) ctx.globalAlpha = 1 - dk * 0.6; ctx.drawImage(fc, X(-FOG), Y(-FOG), (FW + 2) * FOG * z, (FH + 2) * FOG * z); ctx.restore();
@@ -1393,6 +1434,24 @@ function draw() {
   if (J.mini) drawMini();
   if (J.ambushIn > 0) { ctx.fillStyle = `rgba(180,20,20,${0.25 + 0.2 * Math.sin(now * 30)})`; ctx.fillRect(0, 0, W, H); }
   drawHUD(fc);
+}
+let VIEW = null, LA = null, LS = null;
+const layer = c => { c = c || document.createElement('canvas'); if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; } const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H); return c; };
+const underAt = (x, y) => terAt(x, y) === 1 || terAt(x, y - 0.6) === 1;   // feet (or just behind them) in the forest = walking under the trees
+function drawCanopy(g) { const V = VIEW; if (!V || !CANIMG.complete || !CANIMG.naturalWidth || V.x1 <= V.x0) return; g.imageSmoothingEnabled = true; g.drawImage(CANIMG, V.x0 * PXU, V.y0 * PXU, (V.x1 - V.x0) * PXU, (V.y1 - V.y0) * PXU, V.X(V.x0), V.Y(V.y0), (V.x1 - V.x0) * V.z, (V.y1 - V.y0) * V.z); }
+function drawLayers(D) {   // Craig 2026-12-08: everything that moves goes UNDER the tree tops — a see-through silhouette where the trees cover it, real at the edge
+  const under = [], top = [], labels = [];
+  for (const d of D) (d.y === 1e9 ? labels : d.x != null && underAt(d.x, d.y) ? under : top).push(d);
+  if (!under.length) { drawCanopy(ctx); for (const d of top) d.f(); for (const d of labels) d.f(); return; }
+  const main = ctx;
+  for (const d of under) d.f();   // 1. the things under the trees, drawn normally …
+  LA = layer(LA); ctx = LA.getContext('2d'); for (const d of under) d.f(); ctx = main;   // (and again on their own, for the silhouette)
+  drawCanopy(main);   // 2. … the tree tops over them …
+  LS = layer(LS); const g = LS.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LA, 0, 0);   // 3. … and their shape again on top, dark and see-through, only where the trees cover them
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(225,240,255,.45)'; g.fillRect(0, 0, LS.width, LS.height);   // a pale ghost in their own colours, seen through the leaves
+  g.globalCompositeOperation = 'destination-in'; g.setTransform(DPR, 0, 0, DPR, 0, 0); drawCanopy(g); g.globalCompositeOperation = 'source-over';
+  main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = 0.6; main.drawImage(LS, 0, 0); main.restore();
+  for (const d of top) d.f(); for (const d of labels) d.f();
 }
 let DK = null;
 function drawDark(dk, X, Y, z) {   // night (Craig): black except the torch light and the glow of the party; towns stand out; camps glow softly
@@ -1442,11 +1501,9 @@ function drawHUD(fc) {
     const bf = $('bFood'); bf.textContent = '🍖' + (J.mats.food || 0); bf.classList.toggle('hungry', hl > 0); }
   if (J.msg && now - J.msgT < 4.5) { ctx.font = '800 19px system-ui'; ctx.textAlign = 'center'; const tw = ctx.measureText(J.msg).width; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W / 2 - tw / 2 - 12, H * 0.24 - 24, tw + 24, 34); ctx.fillStyle = J.msgBad ? '#ff6b5a' : '#ffd27a'; ctx.fillText(J.msg, W / 2, H * 0.24); }
   // little map (top right, under the buttons)
-  const mw = Math.min(200, W * 0.24), mh = mw * MAP_H / MAP_W, mx = W - mw - 12, my = 64, k = mw / MAP_W;
+  const mw = Math.min(300, W * 0.3), mh = mw * MAP_H / MAP_W, mx = W - mw - 12, my = 64, k = mw / MAP_W;
   ctx.fillStyle = 'rgba(8,8,16,.85)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8); ctx.fillStyle = '#4b6b2f'; ctx.fillRect(mx, my, mw, mh);
-  for (const L of J.lakes) { ctx.fillStyle = '#2b6594'; ctx.beginPath(); ctx.arc(mx + L.x * k, my + L.y * k, L.r * k, 0, 7); ctx.fill(); }
-  for (const R of J.rocks) { ctx.fillStyle = '#7a756c'; ctx.beginPath(); ctx.arc(mx + R.x * k, my + R.y * k, R.r * k, 0, 7); ctx.fill(); }
-  ctx.strokeStyle = '#9c8a5c'; ctx.lineWidth = 1.2; for (const R of J.roads) { ctx.beginPath(); R.forEach((p, i) => i ? ctx.lineTo(mx + p.x * k, my + p.y * k) : ctx.moveTo(mx + p.x * k, my + p.y * k)); ctx.stroke(); }
+  if (MAPIMG.complete && MAPIMG.naturalWidth) ctx.drawImage(MAPIMG, mx, my, mw, mh);
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(fc, mx - FOG * k, my - FOG * k, (FW + 2) * FOG * k, (FH + 2) * FOG * k); ctx.restore();
   const MC = { camp: '#ff6b5a', boss: '#ff3b2f', village: '#ffd27a', site: '#ff8a3d', mine: '#c8d2dc', crystal: '#c9a8ff', friend: '#7ad7ff' };
   for (const o of J.objs) { if (o.gone || !MC[o.t] || !seen(o.x, o.y)) continue; const s = o.t === 'boss' ? 7 : o.t === 'village' ? 5 : 4; ctx.fillStyle = o.done ? '#777' : o.prize ? '#ffd27a' : MC[o.t]; ctx.fillRect(mx + o.x * k - s / 2, my + o.y * k - s / 2, s, s); }
@@ -1520,7 +1577,7 @@ function qFromGuest(c, raw) {
 async function qJoin(code) {
   code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (code.length !== 4) { $('coopLbl').textContent = 'Type the 4-letter code from the host.'; return; }
   if (typeof Peer === 'undefined') { $('coopLbl').textContent = 'Could not load the co-op connection — check the internet.'; return; }
-  $('coopLbl').textContent = 'Connecting to ' + code + '…'; await qIceP; qClose(); QN.role = 'guest'; QN.code = code; QN.myId = null;
+  $('coopLbl').textContent = 'Connecting to ' + code + '…'; await qIceP; await terP; qClose(); QN.role = 'guest'; QN.code = code; QN.myId = null;
   const peer = new Peer(qOpts()); QN.peer = peer;
   peer.on('open', () => { const c = peer.connect(QPREFIX + code, { reliable: true }); QN.conn = c;
     c.on('open', () => qSend(c, { t: 'hello', name: QN.name, cls: pickCls, lv: (load(pickCls) || {}).lv || 1 }));
@@ -1564,12 +1621,13 @@ let pickCls = localStorage.getItem('quest_cls') || 'fighter';
 function renderStart() { for (const b of document.querySelectorAll('.cls button')) b.classList.toggle('on', b.dataset.c === pickCls);
   const s = load(pickCls); $('saveLbl').textContent = s ? 'Saved ' + pickCls + ': level ' + s.lv + ' · ' + s.wins + ' fights won' : 'New ' + pickCls + ' journey'; }
 for (const b of document.querySelectorAll('.cls button')) b.onclick = () => { pickCls = b.dataset.c; localStorage.setItem('quest_cls', pickCls); renderStart(); };
-renderStart();
-$('bGo').onclick = () => { J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; say(J.wins ? 'Welcome back.' : 'The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
-$('bNew').onclick = () => { if (load(pickCls) && !confirm('Start a NEW ' + pickCls + ' journey? The saved one is lost.')) return; J = newWorld(pickCls); save(); $('start').hidden = true; say('The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
+renderStart(); terP.then(renderStart);
+const mapReady = () => { if (TER) return true; $('saveLbl').textContent = 'Loading the map… one moment'; return false; };
+$('bGo').onclick = () => { if (!mapReady()) return; J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; say(J.msg && now - J.msgT < 1 ? J.msg : J.wins ? 'Welcome back.' : 'The boss waits in the stone fort in the burnt land. Get stronger on the way.'); };
+$('bNew').onclick = () => { if (!mapReady()) return; if (load(pickCls) && !confirm('Start a NEW ' + pickCls + ' journey? The saved one is lost.')) return; J = newWorld(pickCls); save(); $('start').hidden = true; say('The boss waits in the stone fort in the burnt land. Get stronger on the way.'); };
 QN.name = (localStorage.getItem('quest_name') || '').slice(0, 10); $('qName').value = QN.name;
 $('qName').oninput = () => { QN.name = $('qName').value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10); localStorage.setItem('quest_name', QN.name); };
-$('bHostC').onclick = () => { if (QN.role === 'host' && J) { $('start').hidden = true; return; } J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; qHost(); };
+$('bHostC').onclick = () => { if (!mapReady()) return; if (QN.role === 'host' && J) { $('start').hidden = true; return; } J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; qHost(); };
 $('bJoinC').onclick = () => qJoin($('jCode').value);
 { const jc = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (jc.length === 4) { $('jCode').value = jc; $('coopLbl').textContent = 'Pick your class, then tap JOIN.'; } }
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('bHelpX').onclick = () => { $('help').hidden = true; };
