@@ -146,7 +146,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 3d (fight lands)';
+const BUILD = 'quest 3e (random collect games)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -428,11 +428,11 @@ const touches = new Map(), keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space' || e.code === 'KeyE') doAction(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const actBtn = () => { const r = Math.min(W, H) * 0.1; return { x: W - r - 26, y: H - r - 26, r }; };
-cv.addEventListener('pointerdown', e => { if (!J || overlayOpen()) return; if (J.hunt) return huntDown(e.clientX, e.clientY); if (J.mini) return miniTap(e.clientX, e.clientY); const A = actBtn();
+cv.addEventListener('pointerdown', e => { if (!J || overlayOpen()) return; if (J.hunt) return huntDown(e.clientX, e.clientY); if (J.mini) return miniDown(e.clientX, e.clientY, e.pointerId); const A = actBtn();
   if (Math.hypot(e.clientX - A.x, e.clientY - A.y) < A.r + 12) { doAction(); return; }
   if (e.clientX < W * 0.62) touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }); });
 cv.addEventListener('pointermove', e => { if (J && J.hunt) huntMove(e.clientX, e.clientY); const T = touches.get(e.pointerId); if (T) { T.x = e.clientX; T.y = e.clientY; } });
-const endT = e => { touches.delete(e.pointerId); if (J && J.hunt) huntUp(); }; cv.addEventListener('pointerup', endT); cv.addEventListener('pointercancel', endT);
+const endT = e => { touches.delete(e.pointerId); if (J && J.hunt) huntUp(); if (J && J.mini) miniUp(e.clientX, e.clientY, e.pointerId); }; cv.addEventListener('pointerup', endT); cv.addEventListener('pointercancel', endT);
 const overlayOpen = () => !$('menu').hidden || !$('start').hidden || !$('help').hidden || !$('fight').hidden || !!document.querySelector('.dice') || !!document.querySelector('.lootFx');
 
 // ── what the action button does here ──
@@ -870,8 +870,10 @@ function openLock(o) {
 }
 
 // ── COLLECTING (Craig 2026-12-08): fun but risky. Do the pattern right to collect; all collect = fast but exposed, guards = slower but ready ──
-const MINI = { wood: { type: 'follow', n: 5, T: 1.05, pic: 'tree', what: 'Tap each glowing chop mark before it fades' }, herbs: { type: 'follow', n: 4, T: 1.2, pic: 'herb', what: 'Pick each glowing leaf before it fades' },
-  mine: { type: 'memory', n: 4, pic: 'rock', what: 'Watch which cracks glow, then tap them in the same order' }, crystal: { type: 'memory', n: 5, pic: 'crystal', what: 'Watch the crystals light up, then repeat the pattern' } };
+const MINI = { wood: { n: 5, pic: 'tree' }, herbs: { n: 4, pic: 'herb' }, mine: { n: 4, pic: 'rock' }, crystal: { n: 5, pic: 'crystal' } };
+// Craig 2026-12-08: every collect is a RANDOM mini game (never the same one twice in a row)
+const MINI_GAMES = { follow: 'Tap each glowing mark before it fades', memory: 'Watch the order, then tap them the same way', timing: 'Tap when the swinging marker is in the GREEN',
+  pick: 'Tap the GOLD ones — leave the red thorns alone', swipe: 'Swipe the way the arrow points' };
 function dangerAt(x, y) {   // chance per second that something attacks while you collect (higher near enemies; Craig)
   if (nearSafe(J, x, y, 8)) return 0; let p = 0.006;
   for (const o of J.objs) if (o.t === 'camp' && !o.done && !o.friend && CAMP_KINDS[o.kind].good !== true) { const d = Math.hypot(o.x - x, o.y - y); if (d < 24) p += 0.035 * (1 - d / 24); }
@@ -888,33 +890,54 @@ function askGather(c) {
     <button class="big alt" id="gX">Cancel</button>`);
   $('gAll').onclick = () => { closeMenu(); startMini(c, 'all'); }; $('gGuard').onclick = () => { closeMenu(); startMini(c, 'guard'); }; $('gX').onclick = closeMenu;
 }
-function startMini(c, mode) {
-  const M = MINI[c.k]; if (!M) return; const n = M.n + (mode === 'guard' ? 2 : 0), dots = [];
-  const N = M.type === 'memory' ? 6 : 7; for (let i = 0; i < N; i++) { for (let k = 0; k < 30; k++) { const x = 0.18 + Math.random() * 0.64, y = 0.24 + Math.random() * 0.56; if (dots.every(d => Math.hypot(d.x - x, d.y - y) > 0.17)) { dots.push({ x, y }); break; } } }
-  J.mini = { c, k: c.k, mode, M, n, ok: 0, miss: 0, dots, t: 0, lit: -1, litT: 0, seq: [], step: 0, phase: 'show', showI: 0, pause: 0.6, flash: null, risk: dangerAt(J.x, J.y) * (mode === 'all' ? 1.6 : mode === 'guard' ? 0.9 : 1.2), panic: false, attacked: false, fightT: 0 };
-  if (M.type === 'memory') newSeq(); touches.clear();
+function startMini(c, mode, forceG) {
+  const M = MINI[c.k]; if (!M) return; const G = forceG || pick(Object.keys(MINI_GAMES).filter(g => g !== J.lastMini)); J.lastMini = G;
+  let n = M.n + (mode === 'guard' ? 2 : 0); if (G === 'timing') n = Math.max(3, n - 1); if (G === 'pick') n += 1;
+  const dots = [], N = G === 'memory' ? 6 : 7; for (let i = 0; i < N; i++) { for (let k = 0; k < 40; k++) { const x = 0.16 + Math.random() * 0.68, y = 0.26 + Math.random() * 0.52; if (dots.every(d => Math.hypot(d.x - x, d.y - y) > 0.2)) { dots.push({ x, y }); break; } } }
+  J.mini = { c, k: c.k, mode, M, G, what: MINI_GAMES[G], n, ok: 0, miss: 0, dots, t: 0, lit: -1, litT: 0, seq: [], step: 0, phase: 'show', showI: 0, pause: 0.9, flash: null,
+    risk: dangerAt(J.x, J.y) * (mode === 'all' ? 1.6 : mode === 'guard' ? 0.9 : 1.2), panic: false, attacked: false, fightT: 0, items: [], spawnT: 0, bar: { zc: 0.5, zw: 0.22, ph: Math.random() * 6, p: 0.5 }, arrow: null, sw: null };
+  if (G === 'memory') newSeq(); if (G === 'timing') newZone(); touches.clear();
 }
-function newSeq() { const m = J.mini; m.seq = []; for (let i = 0; i < m.n; i++) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.seq[i - 1]); m.seq.push(d); } m.phase = 'show'; m.showI = 0; m.litT = 0; m.step = 0; m.pause = 0.7; }
+function newSeq() { const m = J.mini; m.seq = []; for (let i = 0; i < m.n; i++) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.seq[i - 1]); m.seq.push(d); } m.phase = 'show'; m.showI = 0; m.litT = 0; m.step = 0; m.pause = 0.8; }
+function newZone() { const m = J.mini; m.bar.zw = Math.max(0.1, 0.22 - m.ok * 0.025); m.bar.zc = 0.15 + Math.random() * 0.7; }
+const MEM_PER = 0.6, GRACE = 0.3;   // memory: one light every 0.6 s · a tap up to 0.3 s after a mark fades still counts (Craig: good taps were being missed)
 function miniStep(dt) {
   const m = J.mini; if (!m) return; m.t += dt; if (m.shake > 0) m.shake -= dt; if (m.panic) m.fightT += dt; if (m.pause > 0) { m.pause -= dt; return; }
   const fast = m.panic ? 0.7 : 1;
   if (!m.attacked && Math.random() < m.risk * dt) { m.attacked = true; return miniAttack(); }
-  if (m.M.type === 'follow') { if (m.lit < 0) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.last); m.lit = d; m.last = d; m.litT = m.M.T * fast; }
-    m.litT -= dt; if (m.litT <= 0) miniMiss(); }
-  else if (m.phase === 'show') { m.litT += dt; const per = 0.55 * fast; m.showI = Math.floor(m.litT / per); if (m.showI >= m.seq.length) { m.phase = 'input'; m.step = 0; } }
+  if (m.G === 'follow') { if (m.lit < 0) { let d; do d = Math.floor(Math.random() * m.dots.length); while (d === m.last); m.lit = d; m.last = d; m.litT = 1.15 * fast; }
+    m.litT -= dt; if (m.litT <= -GRACE) miniMiss(); }
+  else if (m.G === 'memory') { if (m.phase === 'show') { m.litT += dt; const per = MEM_PER * fast; m.showI = Math.floor(m.litT / per); if (m.litT >= (m.seq.length - 1) * per + per * 0.75) { m.phase = 'input'; m.step = 0; } } }   // your turn the moment the last light goes out
+  else if (m.G === 'timing') { m.bar.ph += dt * (2.3 + m.ok * 0.3) / fast; m.bar.p = 0.5 + 0.5 * Math.sin(m.bar.ph); }
+  else if (m.G === 'pick') { m.spawnT -= dt; for (const q of m.items) q.life -= dt; m.items = m.items.filter(q => q.life > -GRACE);
+    if (m.spawnT <= 0 && m.items.length < 2) { const free = m.dots.map((d, i) => i).filter(i => !m.items.some(q => q.i === i) && i !== m.lastPick); const i = pick(free); m.lastPick = i;
+      m.items.push({ i, good: Math.random() < 0.68, life: 1.35 * fast, L: 1.35 * fast }); m.spawnT = (0.5 + Math.random() * 0.45) * fast; } }
+  else if (m.G === 'swipe') { if (!m.arrow) { const diag = m.ok >= 2 && Math.random() < 0.5, k = Math.floor(Math.random() * 4); m.arrow = { a: (k * 90 + (diag ? 45 : 0)) * Math.PI / 180, diag, t: 0, T: 1.9 * fast }; }
+    m.arrow.t += dt; if (m.arrow.t > m.arrow.T + GRACE) miniMiss(-1); }
 }
-function miniTap(px, py) {
+function miniGood(i) { const m = J.mini; m.ok++; m.flash = { i, good: 1, t: m.t }; if (m.ok >= m.n) { miniDone(true); return true; } return false; }
+function miniDown(px, py, id) {
   const m = J.mini, B = miniBox(); if (!m) return;
-  if (Math.hypot(px - (B.x + B.w - 22), py - (B.y + 22)) < 24) { J.mini = null; say('Stopped.'); if (m.panic) miniFightNow(m); return; }
+  if (Math.hypot(px - (B.x + B.w - 22), py - (B.y + 22)) < 30) { J.mini = null; say('Stopped.'); if (m.panic) miniFightNow(m); return; }
+  if (m.G === 'swipe') { m.sw = { x: px, y: py, id }; return; }
   if (m.pause > 0) return;
-  const hit = m.dots.findIndex(d => Math.hypot(px - (B.x + d.x * B.w), py - (B.y + d.y * B.h)) < B.r * 1.5); if (hit < 0) return;
-  if (m.M.type === 'follow') { if (hit === m.lit) { m.ok++; m.flash = { i: hit, good: 1, t: m.t }; m.lit = -1; m.pause = 0.15; if (m.ok >= m.n) miniDone(true); } else miniMiss(hit); return; }
+  if (m.G === 'timing') { if (Math.abs(m.bar.p - m.bar.zc) <= m.bar.zw / 2 + 0.025) { if (!miniGood(-1)) { m.pause = 0.25; newZone(); } } else miniMiss(-1); return; }   // tap ANYWHERE in the box
+  let hit = -1, best = B.r * 2; m.dots.forEach((d, i) => { const dd = Math.hypot(px - (B.x + d.x * B.w), py - (B.y + d.y * B.h)); if (dd < best) { best = dd; hit = i; } });   // the NEAREST mark, with a big touch area
+  if (hit < 0) return;
+  if (m.G === 'follow') { if (hit === m.lit) { m.lit = -1; if (!miniGood(hit)) m.pause = 0.15; } else miniMiss(hit); return; }
+  if (m.G === 'pick') { const q = m.items.find(o => o.i === hit); if (!q) return; m.items = m.items.filter(o => o !== q); if (q.good) miniGood(hit); else miniMiss(hit); return; }
   if (m.phase !== 'input') return;
   if (hit === m.seq[m.step]) { m.step++; m.flash = { i: hit, good: 1, t: m.t }; if (m.step >= m.seq.length) { m.ok = m.n; miniDone(true); } }
   else miniMiss(hit);
 }
-function miniMiss(i) { const m = J.mini; m.miss++; m.flash = { i: i ?? m.lit, good: 0, t: m.t }; m.lit = -1; m.pause = 0.65; m.shake = 0.3;   // a mistake costs time
-  if (m.miss >= 3) return miniDone(false); if (m.M.type === 'memory') newSeq(); }
+function miniUp(px, py, id) {   // swipe game: the direction you slid
+  const m = J.mini; if (!m || m.G !== 'swipe' || !m.sw || m.sw.id !== id) return; const dx = px - m.sw.x, dy = py - m.sw.y; m.sw = null;
+  if (Math.hypot(dx, dy) < 30 || m.pause > 0 || !m.arrow) return;
+  let d = Math.atan2(dy, dx) - m.arrow.a; d = Math.atan2(Math.sin(d), Math.cos(d));
+  if (Math.abs(d) < (m.arrow.diag ? 0.42 : 0.6)) { m.arrow = null; if (!miniGood(-1)) m.pause = 0.2; } else miniMiss(-1);
+}
+function miniMiss(i) { const m = J.mini; m.miss++; m.flash = { i: i ?? m.lit, good: 0, t: m.t }; m.lit = -1; m.arrow = null; m.pause = 0.65; m.shake = 0.3;   // a mistake costs time
+  if (m.miss >= 3) return miniDone(false); if (m.G === 'memory') newSeq(); }
 function miniDone(win) {
   const m = J.mini; J.mini = null;
   if (win) { const g = { k: m.k, o: m.c.o }; finishGather(g); const first = J.msg; if (m.mode === 'all' && (m.c.o.stock ?? 1) > 0) { finishGather(g); say(first + '   — everyone helped: DOUBLE!'); } }
@@ -943,19 +966,33 @@ function drawMini() {
   if (m.M.pic === 'rock') { ctx.fillStyle = '#6f6a62'; ctx.beginPath(); ctx.ellipse(cx, B.y + s * 0.55, B.w * 0.4, s * 0.36, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8a857c'; ctx.beginPath(); ctx.ellipse(cx - B.w * 0.08, B.y + s * 0.45, B.w * 0.25, s * 0.18, 0, 0, 7); ctx.fill(); }
   if (m.M.pic === 'crystal') { for (let k = 0; k < 7; k++) { const x = B.x + B.w * (0.15 + k * 0.12), h = s * (0.35 + 0.25 * hash(k)); ctx.fillStyle = k % 2 ? 'rgba(160,120,255,.35)' : 'rgba(200,170,255,.3)'; ctx.beginPath(); ctx.moveTo(x - 18, by); ctx.lineTo(x, by - h); ctx.lineTo(x + 18, by); ctx.fill(); } }
   if (m.M.pic === 'herb') { for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; ctx.fillStyle = k % 2 ? '#5aa83e' : '#7fcf5a'; ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * B.w * 0.18, B.y + s * 0.55 + Math.sin(a) * s * 0.2, s * 0.12, s * 0.05, a, 0, 7); ctx.fill(); } }
-  m.dots.forEach((d, i) => { const x = B.x + d.x * B.w, y = B.y + d.y * B.h; let on = false, ring = 0;
-    if (m.M.type === 'follow' && i === m.lit && m.pause <= 0) { on = true; ring = m.litT / (m.M.T * (m.panic ? 0.7 : 1)); }
-    if (m.M.type === 'memory' && m.phase === 'show' && m.pause <= 0 && m.seq[m.showI] === i && ((m.litT / (0.55 * (m.panic ? 0.7 : 1))) % 1) < 0.75) on = true;
-    const fl = m.flash && m.flash.i === i && m.t - m.flash.t < 0.35 ? m.flash : null;
-    ctx.save(); if (on) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 30; }
-    ctx.fillStyle = fl ? (fl.good ? '#9dff8a' : '#ff4a3a') : on ? '#ffd27a' : 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y, B.r, 0, 7); ctx.fill(); ctx.restore();
+  const fast = m.panic ? 0.7 : 1, fl0 = m.flash && m.t - m.flash.t < 0.35 ? m.flash : null;
+  if (m.G === 'follow' || m.G === 'memory' || m.G === 'pick') m.dots.forEach((d, i) => { const x = B.x + d.x * B.w, y = B.y + d.y * B.h; let on = false, ring = 0, bad = false;
+    if (m.G === 'follow' && i === m.lit && m.pause <= 0) { on = true; ring = Math.max(0, m.litT) / (1.15 * fast); }
+    if (m.G === 'memory' && m.phase === 'show' && m.pause <= 0 && m.seq[m.showI] === i && ((m.litT / (MEM_PER * fast)) % 1) < 0.75) on = true;
+    const q = m.G === 'pick' && m.items.find(o => o.i === i); if (q) { on = q.good; bad = !q.good; ring = Math.max(0, q.life) / q.L; }
+    const fl = fl0 && fl0.i === i ? fl0 : null;
+    ctx.save(); if (on || bad) { ctx.shadowColor = bad ? '#ff3a2a' : '#ffd27a'; ctx.shadowBlur = 30; }
+    ctx.fillStyle = fl ? (fl.good ? '#9dff8a' : '#ff4a3a') : bad ? '#c8281e' : on ? '#ffd27a' : m.G === 'pick' ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y, B.r, 0, 7); ctx.fill(); ctx.restore();
+    if (bad) { ctx.strokeStyle = '#ffb0a0'; ctx.lineWidth = 3; for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * B.r * 0.4, y + Math.sin(a) * B.r * 0.4); ctx.lineTo(x + Math.cos(a) * B.r * 1.25, y + Math.sin(a) * B.r * 1.25); ctx.stroke(); } }   // thorns
+    if (q && q.good) { ctx.fillStyle = '#5a3a08'; ctx.font = '900 ' + Math.round(B.r) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('✦', x, y + B.r * 0.35); }
     ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, B.r, 0, 7); ctx.stroke();
     if (ring > 0) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, B.r + 7, -Math.PI / 2, -Math.PI / 2 + ring * 6.283); ctx.stroke(); } });
+  if (m.G === 'timing') { const x0 = B.x + B.w * 0.1, bw = B.w * 0.8, y0 = B.y + B.h * 0.6, bh = Math.max(30, B.h * 0.09), fl = fl0 && fl0.i === -1 ? fl0 : null;
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 10); ctx.fill();
+    ctx.fillStyle = fl ? (fl.good ? '#9dff8a' : '#ff4a3a') : '#3fbf4a'; ctx.beginPath(); ctx.roundRect(x0 + bw * (m.bar.zc - m.bar.zw / 2), y0, bw * m.bar.zw, bh, 8); ctx.fill();
+    const mx = x0 + bw * m.bar.p; ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; ctx.fillRect(mx - 4, y0 - 14, 8, bh + 28); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(246,238,223,.8)'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText('tap anywhere', cx, y0 + bh + 34); }
+  if (m.G === 'swipe' && m.arrow && m.pause <= 0) { const A = m.arrow, ay = B.y + B.h * 0.56, L = Math.min(B.w, B.h) * 0.24;
+    ctx.save(); ctx.translate(cx, ay); ctx.rotate(A.a); ctx.fillStyle = '#ffd27a'; ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 24;
+    ctx.fillRect(-L, -11, L * 1.4, 22); ctx.beginPath(); ctx.moveTo(L * 1.05, 0); ctx.lineTo(L * 0.35, -38); ctx.lineTo(L * 0.35, 38); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cx, ay, L * 1.35, -Math.PI / 2, -Math.PI / 2 + Math.max(0, 1 - A.t / A.T) * 6.283); ctx.stroke(); }
+  if (m.G === 'swipe' && fl0) { ctx.fillStyle = fl0.good ? 'rgba(157,255,138,.25)' : 'rgba(255,74,58,.25)'; ctx.beginPath(); ctx.roundRect(B.x, B.y, B.w, B.h, 18); ctx.fill(); }
   ctx.textAlign = 'center'; ctx.fillStyle = m.panic ? '#ff6b5a' : '#ffd27a'; ctx.font = '900 18px system-ui';
   ctx.fillText(m.panic ? '⚠ HURRY — YOUR GUARDS ARE FIGHTING!' : m.c.txt.replace(/^[^A-Z]*/, ''), cx, B.y + 28);
-  ctx.font = '700 13px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.85)';
-  ctx.fillText(m.M.type === 'memory' ? (m.phase === 'show' ? 'WATCH…' : 'YOUR TURN — tap them in order (' + m.step + '/' + m.seq.length + ')') : m.M.what, cx, B.y + 48);
-  ctx.font = '800 16px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#9dff8a'; ctx.fillText('✔ ' + (m.M.type === 'memory' ? m.step + '/' + m.seq.length : m.ok + '/' + m.n), B.x + 16, B.y + B.h - 14);
+  ctx.font = '700 14px system-ui'; ctx.fillStyle = 'rgba(246,238,223,.9)';
+  ctx.fillText(m.G === 'memory' ? (m.phase === 'show' ? 'WATCH…' : 'YOUR TURN — tap them in order (' + m.step + '/' + m.seq.length + ')') : m.what, cx, B.y + 50);
+  ctx.font = '800 16px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#9dff8a'; ctx.fillText('✔ ' + (m.G === 'memory' ? m.step + '/' + m.seq.length : m.ok + '/' + m.n), B.x + 16, B.y + B.h - 14);
   ctx.fillStyle = '#ff6b5a'; ctx.fillText('✖ ' + '●'.repeat(m.miss) + '○'.repeat(Math.max(0, 3 - m.miss)), B.x + 90, B.y + B.h - 14);
   ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(246,238,223,.6)'; ctx.font = '700 12px system-ui'; ctx.fillText(m.mode === 'all' ? 'everyone collecting · nobody on watch' : m.mode === 'guard' ? 'friends on guard' : 'alone', B.x + B.w - 16, B.y + B.h - 14);
   ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(B.x + B.w - 22, B.y + 22, 16, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 16px system-ui'; ctx.fillText('✕', B.x + B.w - 22, B.y + 28);
@@ -1425,7 +1462,7 @@ function frame(ms) {
   try { now += dt; if (J && !J.inFight && !overlayOpen()) update(dt); draw(); } catch (e) { if (!frame.errN) { console.error(e); showErr(e); } frame.errN = (frame.errN || 0) + 1; }
 }
 requestAnimationFrame(frame);
-window.__q = { get J() { return J; }, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
+window.__q = { get J() { return J; }, startMini, miniBox, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) { now += dt; update(dt); } }, setNow: v => { now = v; } };
 </script>
 </body></html>
