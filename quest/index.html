@@ -118,6 +118,14 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <div id="saveLbl" style="color:var(--dim);min-height:18px"></div>
   <button class="big" id="bGo">START</button>
   <div class="row" style="border:0;justify-content:center;gap:8px"><button class="alt" id="bNew">New journey</button><button class="alt" id="bHelp">?</button></div>
+  <div style="border-top:1px solid #3a3160;margin-top:10px;padding-top:10px;text-align:center">
+    <div style="font-weight:800;margin-bottom:6px">👥 PLAY TOGETHER (up to 4)</div>
+    <input id="qName" maxlength="10" placeholder="YOUR NAME" style="width:120px;padding:8px;border-radius:10px;border:1px solid #3a3160;background:#120f24;color:#fff;text-transform:uppercase;text-align:center">
+    <div class="row" style="border:0;justify-content:center;gap:8px;margin-top:6px"><button class="alt" id="bHostC">HOST (your journey)</button>
+      <input id="jCode" maxlength="4" placeholder="CODE" style="width:74px;padding:8px;border-radius:10px;border:1px solid #3a3160;background:#120f24;color:#fff;text-transform:uppercase;text-align:center;font-weight:800">
+      <button class="alt" id="bJoinC">JOIN</button></div>
+    <div id="coopLbl" style="color:var(--dim);min-height:18px;margin-top:4px"></div>
+  </div>
 </div></div>
 <div id="menu" class="ov" hidden><div class="card" id="menuCard"></div></div>
 <div id="help" class="ov" hidden><div class="card">
@@ -139,6 +147,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 </div></div>
 <div id="fight" hidden><iframe id="fframe" allow="autoplay"></iframe><button id="flee">🏳 Run away</button></div>
 <div id="errBox"></div><div id="buildTag"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // STICK QUEST (Craig 2026-12-05): a top-down map. Harvest resources, find loot, forge weapons / arrows, learn spells, level up,
 // and beat the boss at the far end. Battles = random encounters (patrols, ambushes) or planned (camps, some holding something rare).
@@ -146,7 +155,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 3e (random collect games)';
+const BUILD = 'quest 4 (co-op journey)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -387,14 +396,15 @@ function updNight(dt) {   // returns true if a fight started
   if (!night) return false;
   J.mobT = (J.mobT ?? 14) - dt; if (J.mobT <= 0) { J.mobT = 14; if (J.mobs.filter(m => Math.hypot(m.x - J.x, m.y - J.y) < 45).length < 5) spawnMob(J.x, J.y, 22, 40); }
   const hidden = !!treeAt(J.x, J.y), safe = nearSafe(J, J.x, J.y, 7) || now < (J.safeT || 0);
-  for (const m of J.mobs) { const C = CREATURE[m.g[0]], dx = J.x - m.x, dy = J.y - m.y, d = Math.hypot(dx, dy), sight = (hidden ? 3.5 : 7) + (m.g[0] === 'bat' ? 2.5 : 0);
-    if (!m.alert && d < sight && !safe) { m.alert = 1; say('👁 Something in the dark has seen you!', true); }
-    if (m.alert && (d > 18 || safe)) m.alert = 0;
+  const TG = qTargets();
+  for (const m of J.mobs) { const C = CREATURE[m.g[0]], T = qNear(TG, m), dx = T.x - m.x, dy = T.y - m.y, d = Math.hypot(dx, dy), sight = (T.hidden ? 3.5 : 7) + (m.g[0] === 'bat' ? 2.5 : 0);
+    if (!m.alert && d < sight && !T.safe) { m.alert = 1; if (T.me) say('👁 Something in the dark has seen you!', true); }
+    if (m.alert && (d > 18 || T.safe)) m.alert = 0;
     let tx = m.tx, ty = m.ty, sp = C.sp * 0.4;
-    if (m.alert) { tx = J.x; ty = J.y; sp = C.sp; }
+    if (m.alert) { tx = T.x; ty = T.y; sp = C.sp; }
     else { m.wait -= dt; if (m.wait < 0 && Math.hypot(m.tx - m.x, m.ty - m.y) < 1) { for (let k = 0; k < 12; k++) { const nx = m.x + (Math.random() - 0.5) * 26, ny = m.y + (Math.random() - 0.5) * 26; if (okAt(J, nx, ny) && !nearSafe(J, nx, ny, 9)) { m.tx = nx; m.ty = ny; break; } } m.wait = 1 + Math.random() * 4; } }
     walker(m, tx, ty, sp, dt, m.alert);
-    if (d < 1.4 && !safe) { J.mobs = J.mobs.filter(q => q !== m); startFight({ kind: 'night', tier: m.tier, mob: m, group: mobFoes(m), unaware: !m.alert }); return true; } }
+    if (d < 1.4 && !T.safe) { J.mobs = J.mobs.filter(q => q !== m); startFight({ kind: 'night', tier: m.tier, mob: m, group: mobFoes(m), unaware: !m.alert }); return true; } }
   for (const w of J.wisps || []) { w.ph += dt; const d = Math.hypot(w.x - J.x, w.y - J.y);   // will-o'-wisps: look like a camp light far off; drift away and lead you toward danger
     if (d < 7) { const m = J.mobs.slice().sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0]; if (m) { w.tx = m.x; w.ty = m.y; } }
     const ex = w.tx - w.x, ey = w.ty - w.y, el = Math.hypot(ex, ey); if (el > 0.3) { const sp = d < 7 ? 3.4 : 0.6; w.x += ex / el * sp * dt; w.y += ey / el * sp * dt; } else if (Math.random() < dt * 0.3) { w.tx = w.x + (Math.random() - 0.5) * 10; w.ty = w.y + (Math.random() - 0.5) * 10; }
@@ -405,7 +415,7 @@ const mobFoes = m => m.g.map(c => ({ c, lv: m.tier + (c === 'vampire' || c === '
 
 // ── save / load (one journey per class) ──
 const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight', 'mini', 'hunt', 'wisps', 'mobs', 'wasNight', 'atCamp']);
-function save() { try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
+function save() { if (QN.wasGuest) return qSaveGuest(); try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
 function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && j.v === 1 && j.objs) { const n = newWorld(j.cls); for (const k of ['lv', 'xp', 'party', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep']) if (j[k] !== undefined) n[k] = j[k]; n.mats = { ...n.mats, ...j.mats }; upgrade(n); n.msg = 'The world got bigger! Your hero kept their level and bag.'; n.msgT = 0; return n; }
   if (j && j.v === 2 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; upgrade(j); return j; } } catch (e) {} return null; }
 function upgrade(j) {   // older saves: add the night / food / camp things
@@ -471,13 +481,14 @@ function finishGather(g) {
   if (g.k === 'crystal') { g.o.stock--; add('mana', 1 + (Math.random() < 0.3 ? 1 : 0)); }
   if (g.k === 'herbs') { g.o.stock--; add('herb', 1 + (Math.random() < 0.4 ? 1 : 0)); }
   if (g.k === 'hunt') { J.animals = J.animals.filter(a => a !== g.o); add('leather', g.o.kind === 'boar' ? 2 : 1); if (g.o.kind === 'deer') add('leather', 1); J.animT = 40; }
+  if (g.k === 'hunt') qAnimalGone(g.o); else qShare(g.o);
   say('+ ' + Object.entries(got).map(([k, v]) => MATS[k] + ' ' + MAT_NAME[k] + (v > 1 ? ' ×' + v : '')).join('   ')); save();
 }
 
 // ── the update ──
 function update(dt) {
   if (J.hunt) { huntStep(dt); return; }
-  J.t += dt; J.clock = (J.clock || 0) + dt;
+  J.t += dt; if (QN.role !== 'guest') J.clock = (J.clock || 0) + dt;
   J.hunger = (J.hunger || 0) + dt / 300; if (J.hunger >= 2 && J.hp > 0.5) J.hp = 0.5;   // Craig: starving = slow AND half health
   if (J.hunger >= 1 && !J.hungerSaid) { J.hungerSaid = 1; say('🍖 You are HUNGRY — slower. Eat (tap 🍖 at the top).', true); } if (J.hunger < 1) J.hungerSaid = 0;
   if (J.mini) { miniStep(dt); if (J.miniRisk) return; }
@@ -492,17 +503,18 @@ function update(dt) {
   (J.trail = J.trail || []).unshift({ x: J.x, y: J.y }); if (J.trail.length > 60) J.trail.pop();
   reveal(); J.saveT = (J.saveT || 0) + dt; if (J.fogDirty && J.saveT > 3) { J.saveT = 0; J.fogDirty = false; save(); }
   // things regrow slowly
-  for (const o of [...J.objs, ...J.forests]) if (o.max && o.stock < o.max) { o.regen += dt; const every = o.t === 'mine' ? 50 : o.t === 'crystal' ? 80 : o.t === 'herbs' ? 60 : 40; if (o.regen > every) { o.regen = 0; o.stock++; } }
-  J.animT = (J.animT ?? 40) - dt; if (J.animT <= 0) { J.animT = 40; if (J.animals.length < 9) addAnimal(J); }
+  if (QN.role !== 'guest') for (const o of [...J.objs, ...J.forests]) if (o.max && o.stock < o.max) { o.regen += dt; const every = o.t === 'mine' ? 50 : o.t === 'crystal' ? 80 : o.t === 'herbs' ? 60 : 40; if (o.regen > every) { o.regen = 0; o.stock++; } }
+  if (QN.role !== 'guest') J.animT = (J.animT ?? 40) - dt; if (J.animT <= 0 && QN.role !== 'guest') { J.animT = 40; if (J.animals.length < 9) addAnimal(J); }
   // walk-over things: loot boxes, stone circles, wandering friends; arriving at a village / camp site opens it once
   for (const o of J.objs) { if (o.gone) continue; const d = Math.hypot(o.x - J.x, o.y - J.y);
-    if (o.t === 'chest' && !o.lock && d < 1.3) { o.gone = true; openChest(o); }
+    if (o.t === 'chest' && !o.lock && d < 1.3) { o.gone = true; qShare(o); openChest(o); }
     if (o.t === 'camp' && !o.done && d < 2.6 && J.atCamp !== o && !J.autoWalk) { J.atCamp = o; if (isNight() && !o.friend) { say('You walked into a camp in the dark — they wake up swinging!', true); o.met = 1; startFight(campFight(o, {})); return; } openCamp(o); }
     if (o.t === 'camp' && d > 6 && J.atCamp === o) J.atCamp = null;
-    if (o.t === 'circle' && d < 2.2 && J.t - o.last > 90) { o.last = J.t; J.mats.mana++; say('The stone circle hums: +1 💎 mana'); save(); }
-    if (o.t === 'friend' && d < 1.8) { o.gone = true; if (J.party.length < 2) { J.party.push({ cls: o.cls, hp: 1 }); say('A wandering ' + o.cls + ' joins you! (watch out for friendly fire)'); } else { J.mats.herb += 2; say('A traveller gives you 🌿 ×2'); } save(); }
+    if (o.t === 'circle' && d < 2.2 && J.t - o.last > 90) { o.last = J.t; qShare(o); J.mats.mana++; say('The stone circle hums: +1 💎 mana'); save(); }
+    if (o.t === 'friend' && d < 1.8) { o.gone = true; qShare(o); if (J.party.length < 2 && !QN.wasGuest) { J.party.push({ cls: o.cls, hp: 1 }); say('A wandering ' + o.cls + ' joins you! (watch out for friendly fire)'); } else { J.mats.herb += 2; say('A traveller gives you 🌿 ×2'); } save(); }
     if ((o.t === 'village' || o.t === 'site') && d < 2.2 && J.atStop !== o) { J.atStop = o; if (!J.autoWalk) (o.t === 'village' ? openVillage : openSite)(o); }
     if ((o.t === 'village' || o.t === 'site') && d > 4 && J.atStop === o) J.atStop = null; }
+  if (QN.role === 'guest') return;   // the host's iPad moves the animals, patrols and creatures for everyone
   updAnimals(dt);
   if (updNight(dt)) return;
   if (updPatrols(dt)) return;
@@ -526,12 +538,13 @@ const CAMP = { 1: [['fighter', 1], ['fighter', 1], ['archer', 1]], 2: [['fighter
 function updPatrols(dt) {   // returns true if a fight started
   const night = isNight();
   const hidden = !!treeAt(J.x, J.y), safe = nearSafe(J, J.x, J.y, 7) || now < (J.safeT || 0);
-  for (const p of J.patrols) { if (night) break;
-    const dx = J.x - p.x, dy = J.y - p.y, d = Math.hypot(dx, dy), sight = dx * p.f < -0.3 ? 1.0 : hidden ? 3.5 : 7.5;   // they only see what's in front: creep up from behind
-    if (!p.alert && d < sight && !safe) { p.alert = 1; if (d > 2.2) say('⚠ A patrol has seen you! Run — or fight.', true); }
-    if (p.alert && (d > 16 || safe)) { p.alert = 0; if (safe && d < 16) say("They won't follow you here."); }
+  const TG = qTargets();
+  for (const p of J.patrols) { if (night) break; const T = qNear(TG, p);
+    const dx = T.x - p.x, dy = T.y - p.y, d = Math.hypot(dx, dy), sight = dx * p.f < -0.3 ? 1.0 : T.hidden ? 3.5 : 7.5;   // they only see what's in front: creep up from behind
+    if (!p.alert && d < sight && !T.safe) { p.alert = 1; if (d > 2.2 && T.me) say('⚠ A patrol has seen you! Run — or fight.', true); }
+    if (p.alert && (d > 16 || T.safe)) { p.alert = 0; if (T.safe && d < 16 && T.me) say("They won't follow you here."); }
     let tx = p.tx, ty = p.ty, sp = 1.4;
-    if (p.alert) { tx = J.x; ty = J.y; sp = 4.4; }
+    if (p.alert) { tx = T.x; ty = T.y; sp = 4.4; }
     else { p.wait -= dt; if (p.wait < 0 && Math.hypot(p.tx - p.x, p.ty - p.y) < 1) { for (let k = 0; k < 20; k++) { const nx = p.x + (Math.random() - 0.5) * 40, ny = p.y + (Math.random() - 0.5) * 40; if (okAt(J, nx, ny) && !nearSafe(J, nx, ny, 10)) { p.tx = nx; p.ty = ny; break; } } p.wait = 2 + Math.random() * 5; } }
     const ex = tx - p.x, ey = ty - p.y, el = Math.hypot(ex, ey); p.run = 0;
     if ((el > 0.5 && p.wait < 0) || p.alert) { let ux = ex / (el || 1), uy = ey / (el || 1);
@@ -540,10 +553,11 @@ function updPatrols(dt) {   // returns true if a fight started
       if (Math.abs(ux) > 0.2) p.f = Math.sign(ux); }
     if (!p.alert && p.run === 0 && Math.random() < dt * 0.22) p.f = -p.f;
     p.phase += p.run * dt * 2.4;
-    if (d < 1.5 && !safe) { J.patrols = J.patrols.filter(q => q !== p); startFight({ kind: 'patrol', tier: p.tier, ref: p, unaware: !p.alert }); return true; }
+    if (d < 1.5 && !T.safe) { J.patrols = J.patrols.filter(q => q !== p); startFight({ kind: 'patrol', tier: p.tier, ref: p, unaware: !p.alert }); return true; }
   }
   J.patrolT = (J.patrolT ?? 45) - dt; if (J.patrolT <= 0) { J.patrolT = 45; if (J.patrols.length < 12) addPatrols(J, 1, J.x, J.y); }
   // random ambush on the road (Craig: random encounters) — more likely in the woods, never near a village or camp site
+  if (QN.hostAway) return false;   // the host is in a menu: no ambush on them
   if (J.ambushIn > 0) { J.ambushIn -= dt; if (J.ambushIn <= 0) { const g = night ? nightGroup(J.x, J.y) : null; startFight(night ? { kind: 'night', tier: tierAt(J.x, J.y), group: mobFoes({ g, tier: tierAt(J.x, J.y) }) } : { kind: 'ambush', tier: tierAt(J.x, J.y) }); return true; } return false; }
   const moving = J.run > 0.5; J.ambT = (J.ambT ?? 50 + Math.random() * 40) - dt * (moving ? (hidden ? 2 : 1) : 0.1);
   if (J.ambT <= 0 && !safe && !J.noAmbush) { J.ambT = 55 + Math.random() * 50; J.ambushIn = 0.9; say(night ? '‼ CREATURES LEAP FROM THE DARK!' : '‼ AMBUSH!', true); }
@@ -1018,7 +1032,7 @@ function huntStep(dt) {
 }
 function endHunt() { const h = J.hunt; J.hunt = null; if (!h) return;
   if (h.st === 'down') { const got = { food: h.P.food }; if (h.P.leather) got.leather = h.P.leather; if (Math.random() < 0.4) got.feather = 1; for (const [k, v] of Object.entries(got)) J.mats[k] = (J.mats[k] || 0) + v;
-    J.animals = J.animals.filter(a => a !== h.a); J.animT = 30; say('🏹 ' + h.kind.toUpperCase() + '!'); save(); lootShow(got, { title: '🏹 ' + h.kind.toUpperCase(), box: 'bag' }); }
+    J.animals = J.animals.filter(a => a !== h.a); qAnimalGone(h.a); J.animT = 30; say('🏹 ' + h.kind.toUpperCase() + '!'); save(); lootShow(got, { title: '🏹 ' + h.kind.toUpperCase(), box: 'bag' }); }
   else { const a = h.a; const nx = a.x + (a.x - J.x) * 2, ny = a.y + (a.y - J.y) * 2; if (okAt(J, nx, ny)) { a.x = nx; a.y = ny; a.tx = nx; a.ty = ny; } else J.animals = J.animals.filter(q => q !== a); say(h.msg || 'It got away.', true); }
   save(); }
 function huntDown(px, py) { const h = J.hunt; if (!h) return;
@@ -1143,12 +1157,17 @@ function landAt(x, y, kind) {   // Craig 2026-12-08: the 3D fight looks like the
   if (J.rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + 3)) return 'rock';
   return 'grass';
 }
-function startFight(F) {
-  if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
-  const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
+function fightQ(F, noFoes) {   // what the 3D fight needs to know about you
+  return { v: 1, cls: J.cls, name: QN.role ? (QN.name || J.cls.toUpperCase()) + ' L' + J.lv : 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
-    foes: groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0, land: landAt(J.x, J.y, F.kind) };
-  F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
+    foes: noFoes ? [] : groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0, land: landAt(J.x, J.y, F.kind) };
+}
+function startFight(F) {
+  if (J.inFight) return;
+  if (QN.role === 'guest' && !F.fromHost) { qShare(F.ref); qSend(QN.conn, { t: 'fightReq', F: qPackF(F) }); say('⚔ Calling your party into the fight…'); return; }   /* a friend's fight: the host runs it for everyone */ J.inFight = F; J.gather = null; touches.clear(); closeMenu();
+  const q = fightQ(F);
+  let src = '../coop3d/index.html?quest=1'; if (QN.role === 'host' && QN.guests.length) { const fc = QN.code + (++QN.fightN); q.seed = fc; src += '&qhost=' + fc; qAll({ t: 'fight', fc, kind: F.kind, tier: F.tier, land: q.land, night: q.night, group: F.kind === 'night' ? groupFor(F) : null }); }   // everyone's 3D fight joins this one
+  F.q = q; $('fframe').src = src + '#q=' + encodeURIComponent(JSON.stringify(q));
   $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE MEGA BOSS!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
 }
 addEventListener('message', e => { const m = e.data; if (!m || m.t !== 'questEnd' || !J || !J.inFight) return; endFight(m); });
@@ -1362,6 +1381,8 @@ function draw() {
     PATROL[p.tier].forEach(([c], i, arr) => { const ux = p.x + (i - (arr.length - 1) / 2) * 0.5 * -p.f, uy = p.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => stick(X(ux), Y(uy), 1.4 * z, '#ff6b5a', c, p.phase + i, p.run, p.f)); });
     if (p.alert) label('‼', p.x, p.y, '#ff3b2f', 1.8 * z); }
   J.party.forEach((p, i) => { const tr = J.trail || [], q = tr[Math.min(tr.length - 1, (i + 1) * 12)] || { x: J.x - 1 - i, y: J.y }; push(q.y, () => stick(X(q.x), Y(q.y), 1.4 * z, CLS_COL[p.cls], p.cls, J.phase + i * 1.7, J.run, J.face || 1)); });
+  for (const o of Object.values(QN.others)) { if (!vis(o.x, o.y, 2) || o.inFight) continue; push(o.y, () => { ctx.strokeStyle = 'rgba(157,255,138,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(o.x), Y(o.y), 0.55 * z, 0.2 * z, 0, 0, 7); ctx.stroke();
+    stick(X(o.x), Y(o.y), 1.6 * z, CLS_COL[o.cls] || '#fff', o.cls, o.phase || 0, o.run || 0, o.face || 1); ctx.textAlign = 'center'; ctx.font = '800 12px system-ui'; ctx.fillStyle = '#9dff8a'; ctx.fillText((o.name || o.cls) + ' L' + (o.lv || 1), X(o.x), Y(o.y) - 2.2 * z); }); }   // your friends
   push(J.y, () => { ctx.strokeStyle = 'rgba(255,210,122,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(J.x), Y(J.y), 0.55 * z, 0.2 * z, 0, 0, 7); ctx.stroke(); stick(X(J.x), Y(J.y), 1.6 * z, CLS_COL[J.cls], J.cls, J.phase || 0, J.run || 0, J.face || 1);
     if (J.gather) { const k = J.gather.t / J.gather.T; ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(J.x), Y(J.y) - 2.3 * z, 0.4 * z, -Math.PI / 2, -Math.PI / 2 + k * 6.283); ctx.stroke(); } });
   D.sort((a, b) => a.y - b.y); for (const d of D) d.f();
@@ -1440,7 +1461,102 @@ function drawHUD(fc) {
   ctx.globalAlpha = c ? (c.empty ? 0.5 : 1) : 0.35; ctx.fillStyle = c && c.k === 'attack' ? 'rgba(200,50,40,.85)' : 'rgba(30,24,52,.88)'; ctx.beginPath(); ctx.arc(A.x, A.y, A.r, 0, 7); ctx.fill();
   ctx.strokeStyle = c ? '#ffd27a' : '#3a3160'; ctx.lineWidth = 3; ctx.stroke(); ctx.textAlign = 'center'; ctx.font = (A.r * 0.75 | 0) + 'px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(c ? c.ic : '✋', A.x, A.y + A.r * 0.26);
   ctx.globalAlpha = 1; if (c) { ctx.font = '800 13px system-ui'; ctx.textAlign = 'right'; const tw = ctx.measureText(c.txt).width; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(A.x - A.r - tw - 20, A.y - 12, tw + 12, 22); ctx.fillStyle = c.empty ? '#a79fbd' : '#ffd27a'; ctx.fillText(c.txt, A.x - A.r - 14, A.y + 4); }
+  if (QN.role) { ctx.textAlign = 'center'; ctx.font = '900 14px system-ui'; ctx.fillStyle = 'rgba(0,0,0,.5)'; const t = '👥 CO-OP ' + QN.code + ' · ' + (1 + Object.keys(QN.others).length) + '/4 players' + (QN.role === 'host' ? ' · you host' : ''), tw = ctx.measureText(t).width; ctx.fillRect(W / 2 - tw / 2 - 10, 50, tw + 20, 24); ctx.fillStyle = '#9dff8a'; ctx.fillText(t, W / 2, 67); }
   if (J.complete) { ctx.textAlign = 'center'; ctx.font = '900 22px system-ui'; ctx.fillStyle = '#ffd27a'; ctx.fillText('🏆 QUEST COMPLETE — the boss is beaten!', W / 2, H - 30); }
+}
+
+// ── CO-OP JOURNEY (Craig 2026-12-08): up to 4 players on ONE map. The host's iPad runs the world (patrols, creatures, animals,
+//    day/night, what's been taken); friends join with a 4-letter code and bring their own character (level, bag, gear).
+//    Any fight pulls the WHOLE party into the same 3D fight. Each player keeps their own EXP and loot.
+const QN = { role: null, peer: null, conn: null, guests: [], code: '', myId: 'host', others: {}, sendT: 0, objT: 0, fightN: 0, name: '', wasGuest: false, hostAway: false };
+const QPREFIX = 'stickquest-', QRELAY = 'https://stick-duel-relay.craigtrevithick.workers.dev';
+const PERSONAL = ['cls', 'lv', 'xp', 'hp', 'mats', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep', 'party', 'hunger', 'hungerSaid', 'x', 'y', 'dir', 'face', 'phase', 'run', 'wp', 'trail'];
+let QICE = null; const qIceP = (async () => { try { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000); const r = await fetch(QRELAY, { cache: 'no-store', signal: ctl.signal }); clearTimeout(tm);
+  const j = await r.json(); let s = j && j.iceServers; if (s && !Array.isArray(s)) s = [s]; if (s && s.length) QICE = s.map(o => Object.assign({}, o, { urls: [].concat(o.urls).filter(u => !/:53\?/.test(u)) })); } catch (e) {} })();
+const qOpts = () => QICE ? { config: { iceServers: QICE } } : {};
+const qParse = d => { try { return typeof d === 'string' ? JSON.parse(d) : d; } catch (e) { return null; } };
+function qSend(c, o) { if (c && c.open) try { c.send(JSON.stringify(o)); } catch (e) {} }
+function qAll(o) { const t = JSON.stringify(o); for (const g of QN.guests) if (g.open) try { g.send(t); } catch (e) {} }
+function qClose() { try { if (QN.conn) QN.conn.close(); } catch (e) {} for (const g of QN.guests) try { g.close(); } catch (e) {} try { if (QN.peer) QN.peer.destroy(); } catch (e) {}
+  Object.assign(QN, { role: null, peer: null, conn: null, guests: [], code: '', myId: 'host', others: {} }); }
+function qTargets() {   // who the patrols and creatures can go after: you (unless you're in a menu) + every friend on the map
+  const L = []; if (!QN.hostAway) L.push({ x: J.x, y: J.y, me: true, hidden: !!treeAt(J.x, J.y), safe: nearSafe(J, J.x, J.y, 7) || now < (J.safeT || 0) });
+  if (QN.role === 'host') for (const o of Object.values(QN.others)) if (!o.inFight && !o.away) L.push({ x: o.x, y: o.y, id: o.id, hidden: !!treeAt(o.x, o.y), safe: nearSafe(J, o.x, o.y, 7) || !!o.safe });
+  return L; }
+function qNear(L, p) { let b = { x: 1e6, y: 1e6, safe: true, hidden: true }, bd = 1e9; for (const q of L) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; b = q; } } return b; }
+function qShare(o) { if (QN.role !== 'guest' || !o) return; const i = J.objs.indexOf(o), f = J.forests.indexOf(o); if (i < 0 && f < 0) return; qSend(QN.conn, { t: 'obj', arr: i >= 0 ? 'objs' : 'forests', i: i >= 0 ? i : f, o: JSON.parse(JSON.stringify(o)) }); }
+function qAnimalGone(a) { if (QN.role === 'guest' && a) qSend(QN.conn, { t: 'animalGone', x: a.x, y: a.y }); }
+function qPackF(F) { const o = {}; for (const k in F) if (k !== 'ref' && k !== 'mob' && k !== 'q') o[k] = F[k]; o.refI = F.ref ? J.objs.indexOf(F.ref) : -1; return JSON.parse(JSON.stringify(o)); }
+function qWorldOut() { const o = {}; for (const k in J) if (!SKIP.has(k) && !PERSONAL.includes(k)) o[k] = J[k]; o.mobs = J.mobs || []; o.wisps = J.wisps || []; return o; }
+function qSaveGuest() {   // a friend saves only THEIR character (level, bag, gear…) into their own journey — never the host's world
+  try { const key = 'quest_' + J.cls; let base = null; try { base = JSON.parse(localStorage.getItem(key)); } catch (e) {} if (!base || !base.objs || base.v !== 2) base = JSON.parse(JSON.stringify(newWorld(J.cls), (k, v) => SKIP.has(k) ? undefined : v));
+    for (const k of PERSONAL) if (!['x', 'y', 'dir', 'face', 'phase', 'run', 'trail', 'party'].includes(k) && J[k] !== undefined) base[k] = J[k];
+    localStorage.setItem(key, JSON.stringify(base, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
+// host
+async function qHost() {
+  if (typeof Peer === 'undefined') { say('Could not load the co-op connection — check the internet.', true); return; }
+  await qIceP; qClose(); QN.wasGuest = false; QN.role = 'host'; QN.myId = 'host'; QN.code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
+  const peer = new Peer(QPREFIX + QN.code, qOpts()); QN.peer = peer;
+  peer.on('open', () => say('👥 CO-OP ON — friends tap JOIN and type ' + QN.code + ' (up to 4 players).'));
+  peer.on('connection', c => { c.on('data', d => qFromGuest(c, d)); c.on('close', () => qDrop(c)); c.on('error', () => qDrop(c)); });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  peer.on('error', e => { if (e && e.type === 'unavailable-id') { qHost(); return; } if (e && e.type === 'peer-unavailable') return; say('Co-op connection problem (' + (e && e.type || '?') + ').', true); });
+}
+function qDrop(c) { if (!QN.guests.includes(c)) return; QN.guests = QN.guests.filter(g => g !== c); const o = QN.others[c.pid]; delete QN.others[c.pid]; if (o) say('👥 ' + o.name + ' left the journey.'); }
+function qFromGuest(c, raw) {
+  const m = qParse(raw); if (!m || !m.t || !J) return;
+  if (m.t === 'hello') { if (QN.guests.includes(c)) return; if (QN.guests.length >= 3) { qSend(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+    let k = 1; while (QN.others['g' + k]) k++; c.pid = 'g' + k; QN.guests.push(c);
+    QN.others[c.pid] = { id: c.pid, name: String(m.name || 'P' + (k + 1)).toUpperCase().slice(0, 10), cls: ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'fighter', lv: +m.lv || 1, x: J.x + 1.2, y: J.y + 0.8, face: 1, run: 0, phase: 0 };
+    qSend(c, { t: 'world', id: c.pid, code: QN.code, at: [J.x, J.y], world: qWorldOut() }); say('👥 ' + QN.others[c.pid].name + ' (' + QN.others[c.pid].cls + ') joined your journey!'); return; }
+  const o = QN.others[c.pid]; if (!o) return;
+  o.seen = performance.now();
+  if (m.t === 'p') { for (const k of ['x', 'y', 'face', 'run', 'phase', 'lv']) if (typeof m[k] === 'number' && isFinite(m[k])) o[k] = m[k]; o.inFight = !!m.inFight; o.away = !!m.away; o.safe = !!m.safe; if (m.name) o.name = String(m.name).toUpperCase().slice(0, 10); }
+  else if (m.t === 'obj') { const A = m.arr === 'forests' ? J.forests : J.objs; if (A[m.i] && m.o && typeof m.o === 'object') Object.assign(A[m.i], m.o); }
+  else if (m.t === 'animalGone') { const a = J.animals.find(q => Math.hypot(q.x - m.x, q.y - m.y) < 1.5); if (a) J.animals = J.animals.filter(q => q !== a); }
+  else if (m.t === 'fightReq') { if (J.inFight || !m.F) return; const F = m.F; if (F.refI >= 0) F.ref = J.objs[F.refI]; delete F.refI; closeMenu(); startFight(F); }
+}
+// friend
+async function qJoin(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (code.length !== 4) { $('coopLbl').textContent = 'Type the 4-letter code from the host.'; return; }
+  if (typeof Peer === 'undefined') { $('coopLbl').textContent = 'Could not load the co-op connection — check the internet.'; return; }
+  $('coopLbl').textContent = 'Connecting to ' + code + '…'; await qIceP; qClose(); QN.role = 'guest'; QN.code = code; QN.myId = null;
+  const peer = new Peer(qOpts()); QN.peer = peer;
+  peer.on('open', () => { const c = peer.connect(QPREFIX + code, { reliable: true }); QN.conn = c;
+    c.on('open', () => qSend(c, { t: 'hello', name: QN.name, cls: pickCls, lv: (load(pickCls) || {}).lv || 1 }));
+    c.on('data', d => qFromHost(d));
+    c.on('close', () => { if (QN.conn !== c) return; const was = QN.myId; qClose(); if (was && J) say('The host left — you carry on alone. Your character is saved.', true); else $('coopLbl').textContent = 'Could not join ' + code + '.'; });
+    setTimeout(() => { if (QN.conn === c && !QN.myId) { qClose(); $('coopLbl').textContent = 'No journey found with code ' + code + '.'; } }, 12000); });
+  peer.on('error', e => { if (QN.peer !== peer || QN.myId) return; $('coopLbl').textContent = e && e.type === 'peer-unavailable' ? 'No journey found with code ' + code + '.' : 'Connection problem (' + (e && e.type || '?') + ').'; });
+}
+function qFromHost(raw) {
+  const m = qParse(raw); if (!m || !m.t) return; QN.lastHear = performance.now();
+  if (m.t === 'full') { qClose(); $('coopLbl').textContent = 'That journey already has 4 players.'; return; }
+  if (m.t === 'world') { QN.myId = m.id; QN.wasGuest = true; const W0 = m.world, mine = load(pickCls) || newWorld(pickCls);
+    for (const k of PERSONAL) if (mine[k] !== undefined) W0[k] = JSON.parse(JSON.stringify(mine[k]));
+    W0.cls = pickCls; { const k = +String(m.id).slice(1) || 1, an = k * 2.1; W0.x = m.at[0] + Math.cos(an) * 1.4; W0.y = m.at[1] + Math.sin(an) * 1.4; }   // friends stand around the host
+    W0.party = []; W0.trail = []; W0.mobs = W0.mobs || []; W0.wisps = W0.wisps || [];
+    J = W0; J.cx = J.cy = null; $('start').hidden = true; $('coopLbl').textContent = ''; say('👥 You joined the journey! Your character and bag come with you.'); return; }
+  if (!J || !QN.myId) return;
+  if (m.t === 'w') { J.clock = m.clock; J.patrols = m.patrols || []; J.mobs = m.mobs || []; J.animals = m.animals || []; J.wisps = m.wisps || [];
+    const others = {}; for (const o of m.pl || []) if (o.id !== QN.myId) others[o.id] = o; QN.others = others;
+    if (m.objs) m.objs.forEach((o, i) => { if (J.objs[i]) Object.assign(J.objs[i], o); else J.objs.push(o); });
+    if (m.forests) m.forests.forEach((o, i) => { if (J.forests[i]) Object.assign(J.forests[i], o); }); return; }
+  if (m.t === 'fight') { if (J.inFight) return; closeMenu(); J.mini = null; J.hunt = null; J.gather = null; touches.clear();
+    const F = { kind: m.kind, tier: m.tier, coop: true, fromHost: true }; if (m.group) F.group = m.group;
+    const q = fightQ(F, true); Object.assign(q, { allies: [], night: !!m.night, land: m.land, seed: m.fc });
+    J.inFight = F; F.q = q; $('fframe').src = '../coop3d/index.html?quest=1&qjoin=' + encodeURIComponent(m.fc) + '#q=' + encodeURIComponent(JSON.stringify(q));
+    $('fight').hidden = false; say('⚔ FIGHT — your party is in it together!'); }
+}
+function qNetStep(dt) {   // ~8 times a second: the host sends the world, friends send where they are
+  if (!J || !QN.role) return; QN.sendT -= dt; if (QN.sendT > 0) return; QN.sendT = 0.12;
+  const tNow = performance.now();   // nobody heard from for 12 s = they've gone (closing a page doesn't always say so)
+  if (QN.role === 'guest' && QN.myId && QN.lastHear && tNow - QN.lastHear > 12000) { qClose(); say('The host left — you carry on alone. Your character is saved.', true); return; }
+  if (QN.role === 'host') for (const c of [...QN.guests]) { const o = QN.others[c.pid]; if (o && o.seen && tNow - o.seen > 12000) { qDrop(c); try { c.close(); } catch (e) {} } }
+  if (QN.role === 'host' && QN.guests.length) { QN.objT -= 0.12; const full = QN.objT <= 0; if (full) QN.objT = 2;
+    const pl = [{ id: 'host', name: QN.name || 'HOST', cls: J.cls, lv: J.lv, x: J.x, y: J.y, face: J.face || 1, run: J.run || 0, phase: J.phase || 0, inFight: !!J.inFight }, ...Object.values(QN.others)];
+    const m = { t: 'w', clock: J.clock, pl, patrols: J.patrols, mobs: J.mobs || [], animals: J.animals, wisps: J.wisps || [] }; if (full) { m.objs = J.objs; m.forests = J.forests; } qAll(m); }
+  if (QN.role === 'guest' && QN.myId) qSend(QN.conn, { t: 'p', name: QN.name, lv: J.lv, x: J.x, y: J.y, face: J.face || 1, run: J.run || 0, phase: J.phase || 0, inFight: !!J.inFight, away: overlayOpen() && !J.inFight, safe: now < (J.safeT || 0) });
 }
 
 // ── start screen / main loop ──
@@ -1451,6 +1567,11 @@ for (const b of document.querySelectorAll('.cls button')) b.onclick = () => { pi
 renderStart();
 $('bGo').onclick = () => { J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; say(J.wins ? 'Welcome back.' : 'The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
 $('bNew').onclick = () => { if (load(pickCls) && !confirm('Start a NEW ' + pickCls + ' journey? The saved one is lost.')) return; J = newWorld(pickCls); save(); $('start').hidden = true; say('The boss waits in the fort, far to the north-east. Get stronger on the way.'); };
+QN.name = (localStorage.getItem('quest_name') || '').slice(0, 10); $('qName').value = QN.name;
+$('qName').oninput = () => { QN.name = $('qName').value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10); localStorage.setItem('quest_name', QN.name); };
+$('bHostC').onclick = () => { if (QN.role === 'host' && J) { $('start').hidden = true; return; } J = load(pickCls) || newWorld(pickCls); J.cx = J.cy = null; save(); $('start').hidden = true; qHost(); };
+$('bJoinC').onclick = () => qJoin($('jCode').value);
+{ const jc = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (jc.length === 4) { $('jCode').value = jc; $('coopLbl').textContent = 'Pick your class, then tap JOIN.'; } }
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('bHelpX').onclick = () => { $('help').hidden = true; };
 $('bFood').onclick = () => eat();
 $('bBag').onclick = () => { if (J && $('start').hidden && $('fight').hidden) openBag(); };
@@ -1459,10 +1580,12 @@ $('buildTag').textContent = BUILD;
 let last = performance.now();
 function frame(ms) {
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms; requestAnimationFrame(frame);
-  try { now += dt; if (J && !J.inFight && !overlayOpen()) update(dt); draw(); } catch (e) { if (!frame.errN) { console.error(e); showErr(e); } frame.errN = (frame.errN || 0) + 1; }
+  try { now += dt; if (J && !J.inFight && !overlayOpen()) update(dt);
+    else if (J && !J.inFight && QN.role === 'host' && QN.guests.length && $('start').hidden) { QN.hostAway = true; J.clock += dt; try { updAnimals(dt); if (!updNight(dt)) updPatrols(dt); } finally { QN.hostAway = false; } }   // host in a menu: the world keeps going for the friends
+    qNetStep(dt); draw(); } catch (e) { if (!frame.errN) { console.error(e); showErr(e); } frame.errN = (frame.errN || 0) + 1; }
 }
 requestAnimationFrame(frame);
-window.__q = { get J() { return J; }, startMini, miniBox, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
+window.__q = { QN, qHost, qJoin, qNetStep, update, updPatrols, startFight, get J() { return J; }, startMini, miniBox, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) { now += dt; update(dt); } }, setNow: v => { now = v; } };
 </script>
 </body></html>

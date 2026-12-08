@@ -213,7 +213,7 @@ const bow = { drawing: false, draw: 0, x0: 0, y0: 0, cd: 0, aim: null, yf: 0, ef
 const aiming = () => !!(P && P.archer && bow.drawing && touch && !P.ko);   // drawing the bow: you stand still and the move pad nudges your aim
 let aimZoom = false, curFov = 55;   // YOUR bow pad (each screen has its own)
 const FOE_COL = [['#ff7a6a', '#b8504a'], ['#ff9f55', '#b8703a'], ['#e8708f', '#a84a62'], ['#ff5a5a', '#a83838'], ['#ffb26a', '#b87a3a'], ['#d86aa8', '#98447a']];
-const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a']];   // you blue, player 2 green
+const HUM_COL = [['#7ab8ff', '#4f7fb8'], ['#7fe08a', '#4f9a5a'], ['#ffd84a', '#b89a2a'], ['#ff8ad0', '#b04f8a']];   // blue, green, yellow, pink (up to 4 players)
 const SET = { n: clamp(+(localStorage.getItem('coop3d_n') || 3), 1, 6), mix: localStorage.getItem('coop3d_mix') || 'random', still: localStorage.getItem('coop3d_still') === '1' };   // the computer men (host chooses)
 let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorage.getItem('coop3d_name') || '', myWp = localStorage.getItem('coop3d_wp') || 'sword';
 // ── QUEST MODE (Stick Quest map, Craig 2026-12-05): the map opens this page in a frame with the fight in the URL (#q=…);
@@ -222,15 +222,21 @@ const QUEST = (() => { try { if (!/quest=1/.test(location.search)) return null; 
 if (QUEST) myCls = ['fighter', 'archer', 'mage'].includes(QUEST.cls) ? QUEST.cls : 'archer';
 const QT = { dealt: 0, ff: 0, sent: false }; let DMG_SRC = null;   // who is dealing the damage right now (null = not known)
 function qScale(G, dmg) { return QUEST && G.team === 'red' && !DMG_SRC && P && P.mage ? Math.round(dmg * (P.qd || 1)) : dmg; }   // your spells get your level / gear bonus
-function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; if (src && src !== P) return;
+function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; const S = src || P;   // every player keeps their own score (for their own EXP)
+  if (G.team === 'red') S.qDealt = (S.qDealt || 0) + dmg; else if (src && S.human && G !== S && G.team === 'blue') S.qFF = (S.qFF || 0) + dmg;
+  if (src && src !== P) return;
   if (G.team === 'red') QT.dealt += dmg; else if (src === P && G !== P) QT.ff += dmg; }
 const blankInp = () => ({ f: 0, s: 0, duck: false, shield: false, jump: false, roll: 0, bw: { drawing: false, draw: 0, el: 0 } });
+function makeHuman(q, i, n) {   // one player's fighter (slot h0 = host, h1–h3 = the ones who joined)
+  const k = q.id === 'host' ? 0 : q.n || i, mage = q.cls === 'mage', archer = q.cls === 'archer' || mage, H = newF((i - (n - 1) / 2) * 3.2, mage ? -11 : archer ? -13 : -6, false);   // a mage is an archer that throws spells
+  return Object.assign(H, { human: true, team: 'blue', slot: 'h' + k, archer, mage, wp: WEAPONS[q.wp] ? q.wp : QUEST && WEAPONS[QUEST.wp] ? QUEST.wp : (n === 1 ? myWp : 'sword'), name: q.name || 'P' + (k + 1), pid: q.id, inp: blankInp(), bw: { drawing: false, draw: 0, el: 0 }, yaw: 0 }); }
+function applyQS(H, s) { s = s || {}; H.qd = s.dmgMul || 1; H.maxHp = Math.round(100 * (s.hpMul || 1)); H.hp = Math.max(1, Math.round(H.maxHp * (s.hp ?? 1))); H.shN = s.shieldN || SHIELD_ARROWS; if (s.hungry) H.spdK = s.hungry >= 2 ? 0.65 : 0.8; }   // a player's level / gear / health from their map
+function addHuman(q) { const H = makeHuman(q, HUMANS.length, HUMANS.length + 1); H.x = (HUMANS.length % 2 ? 1 : -1) * 3.2 * Math.ceil(HUMANS.length / 2); applyQS(H, q.qs); HUMANS.push(H); LOG.push('joined mid-fight ' + q.name); }
 function newRound() { crouchOn = false;   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
   try { for (const b of BOMBS) scene.remove(b.m); BOMBS = []; } catch (e) {}
   for (const a of arrows) scene.remove(a.mesh); arrows = []; clearMagic(); spell.loaded = null; for (const Z of ZONES) scene.remove(Z.mesh); ZONES = []; ALLIES = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
   const pl = NET.players.length ? NET.players : [{ id: 'host', name: myName || 'P1', cls: myCls }];
-  HUMANS = pl.map((q, i) => { const mage = q.cls === 'mage', archer = q.cls === 'archer' || mage, H = newF(i ? 1.6 : -1.6, mage ? -11 : archer ? -13 : -6, false);   // a mage is an archer that throws spells
-    return Object.assign(H, { human: true, team: 'blue', slot: 'h' + i, archer, mage, wp: QUEST ? (WEAPONS[QUEST.wp] ? QUEST.wp : 'sword') : WEAPONS[q.wp] ? q.wp : (pl.length === 1 ? myWp : 'sword'), name: q.name || 'P' + (i + 1), pid: q.id, inp: blankInp(), bw: { drawing: false, draw: 0, el: 0 }, yaw: 0 }); });
+  HUMANS = pl.map((q, i) => makeHuman(q, i, pl.length));
   P = HUMANS.find(H => H.pid === NET.myId) || HUMANS[0];
   FOES = []; const fi = [], ai = [];
   for (let i = 0; i < SET.n; i++) (SET.mix === 'archers' || (SET.mix === 'random' && Math.random() < 0.5) ? ai : fi).push(i);
@@ -255,7 +261,13 @@ function landSpots(n, rMin, rMax, avoidLane = true) {   // places around the are
   const out = []; for (let k = 0; k < n * 40 && out.length < n; k++) { const a = Math.random() * Math.PI * 2, r = rMin + Math.random() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (avoidLane && Math.abs(x) < 4.2 && r < ARENA) continue; if (out.some(p => Math.hypot(p.x - x, p.z - z) < 3.2)) continue; out.push({ x, z }); } return out;
 }
-function buildLand(kind, night) {
+function buildLand(kind, night) {   // co-op: every player's iPad builds the SAME trees/rocks (seeded from the fight code)
+  const R0 = Math.random;
+  if (QUEST && QUEST.seed) { let h = 2166136261; for (const ch of String(QUEST.seed)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+    let t = h >>> 0; Math.random = () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  try { buildLand0(kind, night); } finally { Math.random = R0; }
+}
+function buildLand0(kind, night) {
   if (!kind || LAND.kind) return; LAND.kind = kind; const G = new THREE.Group(); scene.add(G); LAND.G = G;
   const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.95 }, o));
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = Math.hypot(x, z) < ARENA + 3; G.add(m); return m; };   // only things near the ring cast shadows (cheaper)
@@ -354,7 +366,7 @@ function landBlock(F) {   // nobody walks through a trunk, a dead tree or a boul
   for (const T of LAND.trunks) { const dx = F.x - T.x, dz = F.z - T.z, d = Math.hypot(dx, dz) || 1e-3, R = T.r + 0.32; if (d < R) { F.x = T.x + dx / d * R; F.z = T.z + dz / d * R; } }
 }
 function questSetup() {   // your level + gear, the enemies the map sent, and your friends from the map
-  const H = P; H.qd = QUEST.dmgMul || 1; H.maxHp = Math.round(100 * (QUEST.hpMul || 1)); H.hp = Math.max(1, Math.round(H.maxHp * (QUEST.hp ?? 1))); H.shN = QUEST.shieldN || SHIELD_ARROWS;
+  for (const Hh of HUMANS) applyQS(Hh, Hh.pid === 'host' ? QUEST : ((NET.players.find(p => p.id === Hh.pid) || {}).qs || QUEST)); const H = P;
   const list = (QUEST.foes || []).slice(0, 6), rng = q => q.c === 'archer' || q.c === 'mage' || (CREA[q.c] && CREA[q.c].mage), nA = list.filter(rng).length, nF = list.length - nA, cnt = { a: 0, f: 0 };
   FOES = list.map((q, i) => { const boss = q.c === 'boss', archer = !!rng(q), k = archer ? cnt.a++ : cnt.f++, n = archer ? nA : nF, lv = q.lv || 1;
     const F = newF((k - (n - 1) / 2) * (archer ? 3 : 2.2), boss ? 10 : archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, true);
@@ -378,13 +390,25 @@ function questSetup() {   // your level + gear, the enemies the map sent, and yo
   if (QUEST.night) { scene.background.set('#06070f'); scene.fog.color.set('#06070f'); scene.fog.near = 8; scene.fog.far = 30; sun.color.set('#9fb4ff'); sun.intensity = 0.7; }   // a night fight: moonlight
   try { buildLand(QUEST.land, QUEST.night); } catch (e) { console.warn('land', e); }   // the fight looks like the place on the map
 }
-function questStart() { netClose(); NET.role = 'solo'; NET.players = [{ id: 'host', name: QUEST.name || 'YOU', cls: myCls }]; newRound(); round = 1; beginPlay(); $('bSet').hidden = true;
+const QP = new URLSearchParams(location.search), QHOST = (QP.get('qhost') || '').replace(/[^A-Za-z0-9]/g, ''), QJOIN = (QP.get('qjoin') || '').replace(/[^A-Za-z0-9]/g, '');   // co-op quest: the map tells us to host the party's fight, or join it
+async function questHostNet() { await iceP; if (NET.role !== 'host') return; NET.code = QHOST; const peer = new Peer(PEER_PREFIX + 'Q' + QHOST, peerOpts()); NET.peer = peer;
+  peer.on('connection', c => { c.on('data', d => onGuestMsg(c, d)); c.on('close', () => dropGuest(c)); c.on('error', () => dropGuest(c)); });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} }); peer.on('error', e => LOG.push('qhost err ' + (e && e.type))); }
+async function questJoin() { $('lobby').hidden = true; $('bSet').hidden = true; await iceP; netClose(); NET.role = 'guest'; NET.code = QJOIN; NET.myId = null;
+  const peer = new Peer(peerOpts()); NET.peer = peer; let tries = 0;
+  const go = () => { if (NET.peer !== peer || NET.myId || QT.sent) return; if (++tries > 15) return questGuestFail(); const c = peer.connect(PEER_PREFIX + 'Q' + QJOIN, { reliable: true }); NET.conn = c;
+    c.on('open', () => sendObj(c, { t: 'hello', name: QUEST.name || 'P', cls: myCls, wp: QUEST.wp, qs: { dmgMul: QUEST.dmgMul, hpMul: QUEST.hpMul, hp: QUEST.hp, shieldN: QUEST.shieldN, hungry: QUEST.hungry } }));
+    c.on('data', d => onHostMsg(d)); c.on('close', () => { if (NET.conn === c && NET.myId) questGuestFail(true); }); };
+  peer.on('open', go); peer.on('error', e => { if (NET.peer !== peer) return; if (e && e.type === 'peer-unavailable') setTimeout(go, 1500); else LOG.push('qjoin err ' + (e && e.type)); }); }
+function questGuestFail(hostLeft) { if (QT.sent) return; QT.sent = true; started = false; const r = { t: 'questEnd', won: false, fled: true, dealt: 0, ff: 0, hp: QUEST.hp ?? 1, lost: hostLeft ? 'host' : 'nojoin' }; window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); try { parent.postMessage(r, '*'); } catch (e) {} }
+function questStart() { if (QJOIN) return questJoin(); netClose(); NET.role = QHOST ? 'host' : 'solo'; NET.players = [{ id: 'host', name: QUEST.name || 'YOU', cls: myCls, wp: QUEST.wp }]; newRound(); round = 1; beginPlay(); $('bSet').hidden = true; if (QHOST) questHostNet();
   if (myArrow !== 'plain' && !((QUEST.arrows || {})[myArrow] > 0)) myArrow = 'plain'; }
 function questDone() { if (QT.sent) return; QT.sent = true; started = false;
   const won = FOES.every(o => o.ko) && !HUMANS.every(h => h.ko);
   const r = { t: 'questEnd', won, dealt: Math.round(QT.dealt), ff: Math.round(QT.ff), hp: P.ko ? 0 : clamp(P.hp / (P.maxHp || 100), 0, 1), arrows: QUEST.arrows || {},
     allies: (QUEST.allies || []).map((a, i) => { const A = ALLIES.find(F => F.slot === 'q' + i); return A && !A.ko ? clamp(A.hp / (A.maxHp || 100), 0, 1) : 0; }) };
-  window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); try { parent.postMessage(r, '*'); } catch (e) {} }
+  for (const g of NET.guests) { const Hh = HUMANS.find(h => h.pid === g.pid); sendObj(g, { t: 'qend', won, dealt: Math.round(Hh && Hh.qDealt || 0), ff: Math.round(Hh && Hh.qFF || 0), hp: Hh && !Hh.ko ? clamp(Hh.hp / (Hh.maxHp || 100), 0, 1) : 0 }); }   // each friend gets their own result
+  window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); const post = () => { try { parent.postMessage(r, '*'); } catch (e) {} }; if (NET.guests.length) setTimeout(post, 800); else post(); }
 const rigs = {}; HUM_COL.forEach((c, i) => rigs['h' + i] = makeRig(c[0], c[1])); FOE_COL.forEach((c, i) => rigs['e' + i] = makeRig(c[0], c[1]));
 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
 let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
@@ -498,8 +522,8 @@ function segSeg(p1, q1, p2, q2) {   // closest distance between two segments
 }
 const ptSeg = (p, a, b) => segSeg(p, p, a, b);
 
-function spark(at, col, n = 8, net = true) { for (let i = 0; i < n; i++) sparks.push({ p: at.clone(), v: V((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), life: 0.35, col }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['s', at.x, at.y, at.z, col, n]); }
-const LOG = []; function pop(text, at, col, size = 1, net = true) { LOG.push(text); pops.push({ text, p: at.clone().add(V(0, 0.3, 0)), t: 0, col, size }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['p', text, at.x, at.y, at.z, col, size]); }
+function spark(at, col, n = 8, net = true) { for (let i = 0; i < n; i++) sparks.push({ p: at.clone(), v: V((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), life: 0.35, col }); if (net && NET.role === 'host' && NET.guests.length) NET.ev.push(['s', at.x, at.y, at.z, col, n]); }
+const LOG = []; function pop(text, at, col, size = 1, net = true) { LOG.push(text); pops.push({ text, p: at.clone().add(V(0, 0.3, 0)), t: 0, col, size }); if (net && NET.role === 'host' && NET.guests.length) NET.ev.push(['p', text, at.x, at.y, at.z, col, size]); }
 function bounce(A) { A.hand.lerp(L3(GUARD), 0.6); A.mv = null; if (A.ai) { A.st = 'recover'; A.stT = 0.6; } }
 function shove(G, A, k) { const fv = fwdOf(A); G.kx += fv.x * k; G.kz += fv.z * k; }
 
@@ -616,10 +640,10 @@ function childArrow(a, v, mul, pk, at, excl) { const c = { id: ++arrowSeq, p: (a
 // ── effects you can see: blasts and lightning (sent to the other screen too)
 const fxMat = (c, o = 0.6, add = true) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
 function burst(at, r, col, net = true) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), fxMat(col)); m.position.copy(at); scene.add(m); fx3.push({ m, t: 0, life: 0.45, r }); spark(at, col, 16, false);
-  if (net && NET.role === 'host' && NET.guest) NET.ev.push(['x', at.x, at.y, at.z, r, col]); }
+  if (net && NET.role === 'host' && NET.guests.length) NET.ev.push(['x', at.x, at.y, at.z, r, col]); }
 function bolt(a, b, col = '#fff36b', net = true) { const g = new THREE.Group(), mat = fxMat(col, 1); let p0 = a.clone();
   for (let i = 1; i <= 7; i++) { const p = a.clone().lerp(b, i / 7); if (i < 7) p.add(V((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)); const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 5), mat); m.userData.L0 = 1; setLimb(m, p0, p, 0.035); g.add(m); p0 = p; }
-  scene.add(g); fx3.push({ m: g, t: 0, life: 0.3, line: true, mat }); if (net && NET.role === 'host' && NET.guest) NET.ev.push(['b', a.x, a.y, a.z, b.x, b.y, b.z, col]); }
+  scene.add(g); fx3.push({ m: g, t: 0, life: 0.3, line: true, mat }); if (net && NET.role === 'host' && NET.guests.length) NET.ev.push(['b', a.x, a.y, a.z, b.x, b.y, b.z, col]); }
 function fx3Step(dt) { for (const e of fx3) { e.t += dt; const k = e.t / e.life; if (e.line) e.mat.opacity = 1 - k; else { e.m.scale.setScalar(e.r * (0.25 + 0.75 * Math.min(1, k * 1.6))); e.m.material.opacity = 0.6 * (1 - k); } if (k >= 1) scene.remove(e.m); }
   for (let i = fx3.length - 1; i >= 0; i--) if (fx3[i].t >= fx3[i].life) fx3.splice(i, 1); }
 function tickHurt(G, dmg, label, col = '#ff8a7a') { if (G.ko) return; qTally(G, dmg, null); G.hp = Math.max(0, G.hp - dmg); G.flash = 0.08; pop(label + '-' + dmg, V(G.x, 1.9 + G.bob, G.z), col, 0.8); if (G.hp <= 0) koNow(G); }
@@ -776,7 +800,7 @@ function setArrow(k) { if (!ARROWS[k]) return; myArrow = k; try { localStorage.s
 $('rackX').onclick = () => { $('rack').hidden = true; };
 function koNow(G) {   // knocked out. The round ends when all of you are down, or all of them.
   G.ko = 0.001; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); for (const H of HUMANS) if (H.attacker === G) H.attacker = null;
-  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || FOES.every(o => o.ko))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
+  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || FOES.every(o => o.ko))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
 }
 function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
   if (G.bubT > 0) { bubblePop(G); return; }   // the mage's BUBBLE takes the hit
@@ -1123,7 +1147,7 @@ const FXN = {
   },
 };
 function pillar(at, col) { const m = new THREE.Mesh(cylGeo, addMat(col, 0.7)); m.position.set(at.x, 2, at.z); m.scale.set(0.25, 4, 0.25); scene.add(m); let t = 0; addVis({ step(dt) { t += dt; m.scale.x = m.scale.z = 0.25 * (1 - t / 0.35) + 0.01; m.material.opacity = 0.7 * (1 - t / 0.35); return t < 0.35; }, kill() { scene.remove(m); m.material.dispose(); } }); }
-function fx(name, ...a) { FXN[name](...a); if (NET.role === 'host' && NET.guest) NET.ev.push(['M', name, ...a]); }
+function fx(name, ...a) { FXN[name](...a); if (NET.role === 'host' && NET.guests.length) NET.ev.push(['M', name, ...a]); }
 
 // ── the spells in play (host runs these; the other screen just sees the effects)
 let orbs = [], orbSeq = 0, LOGIC = [], walls = [];
@@ -3019,7 +3043,7 @@ function frame(ms) { requestAnimationFrame(frame);
     if (P) {
       localBowStep(dt);
       if (NET.role === 'guest') { if (started) { guestStep(dt); sendT -= dt; if (sendT <= 0) { sendT = 1 / 30; guestSendInput(); } } }
-      else if (started && !(NET.role === 'solo' && !$('rack').hidden)) { if (freeze > 0) freeze -= dt; else if (!MEGA_INTRO) update(dt); if (NET.role === 'host' && NET.guest) { sendT -= dt; if (sendT <= 0) { sendT = 1 / 25; hostSendSnap(); } } }
+      else if (started && !(NET.role === 'solo' && !$('rack').hidden)) { if (freeze > 0) freeze -= dt; else if (!MEGA_INTRO) update(dt); if (NET.role === 'host' && NET.guests.length) { sendT -= dt; if (sendT <= 0) { sendT = 1 / 25; hostSendSnap(); } } }
       fxStep(dt); camStep(dt);
       const used = new Set();
       for (const F of everyone()) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
@@ -3067,7 +3091,7 @@ const up = e => { const id = e.pointerId;
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keydown', e => { if (e.code === 'KeyT' && started && P && P.archer) quickTarget(); }); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 // ── CO-OP: one screen (the host) runs the fight; the other player's screen sends its fingers and draws what the host sends back
-const NET = { role: null, peer: null, conn: null, guest: null, code: '', myId: 'host', players: [], ev: [] };
+const NET = { role: null, peer: null, conn: null, guest: null, guests: [], code: '', myId: 'host', players: [], ev: [] };
 const RELAY_URL = 'https://stick-duel-relay.craigtrevithick.workers.dev', PEER_PREFIX = 'stickarm3d-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 let ICE = null;
 const iceP = (async () => { try { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000); const r = await fetch(RELAY_URL, { cache: 'no-store', signal: ctl.signal }); clearTimeout(tm);
@@ -3084,7 +3108,7 @@ function lobbyView(v) {
   const host = NET.role === 'host', guest = NET.role === 'guest';
   show('vMain', v === 'main'); show('vJoin', v === 'join'); show('vRoom', v === 'room'); show('vSet', v === 'main' || (v === 'room' && host));
   show('bStart', v === 'room' && host); show('bBack', v !== 'main');
-  $('bStart').textContent = started ? 'RESTART WITH THESE' : NET.players.length > 1 ? 'START (2 PLAYERS)' : 'START';
+  $('bStart').textContent = started ? 'RESTART WITH THESE' : NET.players.length > 1 ? 'START (' + NET.players.length + ' PLAYERS)' : 'START';
   $('bSolo').textContent = started && NET.role === 'solo' ? 'RESTART ALONE' : 'PLAY ALONE';
   show('bResume', started && !guest ? true : started && guest);
 }
@@ -3096,14 +3120,14 @@ function renderSet() { $('nOut').textContent = SET.n; for (const b of document.q
 function renderRoster() {
   const ul = $('roster'); ul.innerHTML = '';
   for (const q of NET.players) { const li = document.createElement('li'); li.textContent = (q.cls === 'mage' ? '🧙 ' : q.cls === 'archer' ? '🏹 ' : '⚔️ ') + q.name + (q.id === NET.myId ? '  (you)' : '') + (q.id === 'host' ? '  · host' : ''); ul.appendChild(li); }
-  if (NET.players.length < 2 && NET.role === 'host') { const li = document.createElement('li'); li.textContent = '… waiting for player 2'; li.style.opacity = 0.6; ul.appendChild(li); }
+  if (NET.players.length < 4 && NET.role === 'host') { const li = document.createElement('li'); li.textContent = '… room for ' + (4 - NET.players.length) + ' more (up to 4 players)'; li.style.opacity = 0.6; ul.appendChild(li); }
   if (NET.role === 'guest') status('Host\'s setup: ' + SET.n + ' computer ' + (SET.mix === 'random' ? 'enemies (random fighters/archers)' : SET.mix) + (SET.still ? ', standing still' : '') + '. ' + (started ? '' : 'Waiting for the host to start.'));
   lobbyView(NET.role === 'host' || NET.role === 'guest' ? 'room' : 'main');
 }
-function broadcastLobby() { renderRoster(); if (NET.guest) sendObj(NET.guest, { t: 'lobby', players: NET.players, set: SET, started }); }
+function broadcastLobby() { renderRoster(); for (const g of NET.guests) sendObj(g, { t: 'lobby', players: NET.players, set: SET, started }); }
 function netClose() {
-  try { if (NET.conn) NET.conn.close(); } catch (e) {} try { if (NET.guest) NET.guest.close(); } catch (e) {} try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
-  Object.assign(NET, { role: null, peer: null, conn: null, guest: null, code: '', myId: 'host', players: [], ev: [] });
+  try { if (NET.conn) NET.conn.close(); } catch (e) {} for (const g of NET.guests || []) try { g.close(); } catch (e) {} try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
+  Object.assign(NET, { role: null, peer: null, conn: null, guest: null, guests: [], code: '', myId: 'host', players: [], ev: [] });
   for (const a of GA.values()) scene.remove(a.mesh); GA.clear(); for (const o of GO.values()) scene.remove(o.mesh); GO.clear(); clearMagic(); for (const Z of GZ.values()) scene.remove(Z.mesh); GZ.clear(); for (const k in GF) delete GF[k]; arrows = [];
 }
 function beginPlay() { $('lobby').hidden = true; started = true; }
@@ -3121,14 +3145,18 @@ async function hostGame() {
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
   peer.on('error', e => { if (e && e.type === 'unavailable-id') { hostGame(); return; } if (e && e.type === 'peer-unavailable') return; status('Connection problem (' + (e && e.type || '?') + '). Try again.'); });
 }
-function dropGuest(c) { if (NET.guest !== c) return; NET.guest = null; NET.players = NET.players.slice(0, 1); renderRoster(); status('Player 2 left.'); if (started) newRound(); }
+function dropGuest(c) { if (!NET.guests.includes(c)) return; NET.guests = NET.guests.filter(g => g !== c); NET.players = NET.players.filter(p => p.id !== c.pid); renderRoster(); status('A player left.');
+  if (QUEST) { HUMANS = HUMANS.filter(h => h.pid !== c.pid); return; } if (started) newRound(); }
 function onGuestMsg(c, raw) {
   const m = parse(raw); if (!m || !m.t) return;
-  if (m.t === 'hello') {
-    if (NET.guest && NET.guest !== c && NET.guest.open) { sendObj(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
-    NET.guest = c; c.pid = 'g1'; NET.players = [NET.players[0], { id: 'g1', name: String(m.name || 'P2').slice(0, 10), cls: ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer', wp: WEAPONS[m.wp] ? m.wp : 'sword' }];
-    sendObj(c, { t: 'welcome', id: 'g1', code: NET.code }); broadcastLobby(); status(NET.players[1].name + ' joined!' + (started ? '' : ' Tap START.'));
-    if (started) newRound(); return; }
+  if (m.t === 'hello') {   // up to 4 players: the host + 3 who join
+    if (NET.guests.includes(c)) return;
+    if (NET.guests.length >= 3) { sendObj(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+    const used = new Set(NET.players.map(p => p.id)); let k = 1; while (used.has('g' + k)) k++;
+    NET.guests.push(c); c.pid = 'g' + k;
+    const q = { id: c.pid, n: k, name: String(m.name || 'P' + (k + 1)).slice(0, 10), cls: ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer', wp: WEAPONS[m.wp] ? m.wp : 'sword', qs: m.qs && typeof m.qs === 'object' ? m.qs : null };
+    NET.players.push(q); sendObj(c, { t: 'welcome', id: c.pid, code: NET.code }); broadcastLobby(); status(q.name + ' joined!' + (started ? '' : ' Tap START.'));
+    if (started) { if (QUEST) addHuman(q); else newRound(); } return; }
   if (m.t === 'wp') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.wp = WEAPONS[m.wp] ? m.wp : 'sword'; broadcastLobby(); } return; }
   if (m.t === 'cls') { const q = NET.players.find(p => p.id === c.pid); if (q) { q.cls = ['fighter', 'archer', 'mage'].includes(m.cls) ? m.cls : 'archer'; broadcastLobby(); } return; }
   const H = HUMANS.find(h => h.pid === c.pid); if (!H) return;
@@ -3140,12 +3168,12 @@ function onGuestMsg(c, raw) {
   else if (m.t === 'tap') { H.lock = m.foe ? FOES.find(f => f.slot === m.foe) || null : null; H.aimPt = m.pt ? V(m.pt[0], 0, m.pt[1]) : null; }
 }
 function hostSendSnap() {
-  const g = NET.guest; if (!g || !g.open) return; const me = HUMANS.find(H => H.pid === g.pid);
+  const gs = NET.guests.filter(g => g.open); if (!gs.length) return;
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
     wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
-  sendObj(g, { t: 's', f, ar, zn, ob: orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]), ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round });
+  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
   NET.ev = [];
 }
 // guest
@@ -3166,8 +3194,9 @@ function onHostMsg(raw) {
   const m = parse(raw); if (!m || !m.t) return;
   if (m.t === 'welcome') { NET.myId = m.id; $('codeOut').textContent = m.code; $('codeLbl').textContent = 'You are in game:'; show('qrBox', false); renderRoster(); }
   else if (m.t === 'lobby') { NET.players = m.players || []; Object.assign(SET, m.set || {}); renderSet(); renderRoster(); }
-  else if (m.t === 'full') leave('That game already has 2 players.');
+  else if (m.t === 'full') (QUEST ? questGuestFail() : leave('That game already has 4 players.'));
   else if (m.t === 'start') beginPlay();
+  else if (m.t === 'qend') { if (QT.sent) return; QT.sent = true; const r = { t: 'questEnd', won: !!m.won, dealt: m.dealt | 0, ff: m.ff | 0, hp: clamp(+m.hp || 0, 0, 1), arrows: QUEST ? QUEST.arrows || {} : {}, allies: [] }; window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); try { parent.postMessage(r, '*'); } catch (e) {} }
   else if (m.t === 's') { if (!started) beginPlay(); guestApply(m); }
 }
 const GF = {}, GA = new Map(), GZ = new Map(), GO = new Map();   // guest: everyone and every arrow, as the host last sent them
@@ -3240,7 +3269,7 @@ $('bHost').onclick = () => hostGame();
 $('bJoinOpen').onclick = () => { lobbyView('join'); status('Type the 4-letter code from the host\'s screen.'); setTimeout(() => $('codeIn').focus(), 50); };
 $('bJoin').onclick = () => joinGame(); $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
 $('bShare').onclick = () => shareLink();
-$('bStart').onclick = () => { NET.players[0] = { ...NET.players[0], name: getName(), cls: myCls, wp: myWp }; newRound(); round = 1; beginPlay(); if (NET.guest) sendObj(NET.guest, { t: 'start' }); broadcastLobby(); };
+$('bStart').onclick = () => { NET.players[0] = { ...NET.players[0], name: getName(), cls: myCls, wp: myWp }; newRound(); round = 1; beginPlay(); for (const g of NET.guests) sendObj(g, { t: 'start' }); broadcastLobby(); };
 $('bBack').onclick = () => leave();
 $('bResume').onclick = () => { $('lobby').hidden = true; };
 $('bSet').onclick = () => { $('lobby').hidden = false; renderRoster(); lobbyView(NET.role === 'host' || NET.role === 'guest' ? 'room' : 'main'); };
@@ -3250,7 +3279,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { QUEST, LAND, rigs, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { QUEST, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
