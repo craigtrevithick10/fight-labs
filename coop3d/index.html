@@ -86,7 +86,7 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-actio
   <p><b>Special arrows:</b> the round button at the top-left of the bow circle shows your arrow. Tap it to pick another: every single arrow from Stick Duel is there (fire, ice, explosive, black hole, portal, clone…). As many shots as you like for now.</p>
   <p><b>Shields</b> break after 4 arrows (it says how many are left) — then he can't block any more.</p>
   <p><b>Fighter — right circle = sword flicks:</b> down = chop · up = rising cut · right-to-left = cut from your right · left-to-right = backhand · diagonal down = low cut · curved = big swing · small flick in the inner circle = THRUST (straight at him, with a lunge). <b>SHIELD</b> button blocks swords and arrows. <b>Weapons</b> (pick one under 'You play'): 🗡️ sword (all-round + shield) · 🔱 spear (TWO-HANDED, no shield but parries with the shaft: longest reach, best THRUST) · 🪓 battle axe (TWO-HANDED, no block: slow, very hard hits, smashes shields) · 🔨 war hammer (TWO-HANDED, no block: slowest, huge hits and knock-ups, chop = ground slam) · ⚔️ twin daggers (very fast small hits, block by crossing them). <b>Special swords</b> each have a SPECIAL swipe on the sword circle: 🔥 flame sword V = flame wall · ⚡ storm sword zig-zag = chain lightning · ❄️ frost sword circle = frost blast · 🌪️ wind sword spiral = wind slash · ☄️ star blade star = star fall. Then it needs a rest (shown above the sword circle).</p>
-  <p><b>Left circle:</b> push = walk (edge = run). Quick flick up and let go = jump. Slide your finger off the bottom of the circle and hold = duck. Fast flick sideways = roll.</p>
+  <p><b>Left circle (one thumb, never lift it):</b> a little push = walk, further out = run. Push past the circle UP = jump (keeps your speed). Push past the circle DOWN = crouch — you STAY crouched; crouched, you walk any way (slowly). Push down or up past the circle again = stand. Push past the circle LEFT or RIGHT = dodge. Each jump / dodge / crouch fires once — bring your thumb back inside the circle to do it again.</p>
   <button id="bClose">OK</button>
 </div></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -225,7 +225,7 @@ function qScale(G, dmg) { return QUEST && G.team === 'red' && !DMG_SRC && P && P
 function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; if (src && src !== P) return;
   if (G.team === 'red') QT.dealt += dmg; else if (src === P && G !== P) QT.ff += dmg; }
 const blankInp = () => ({ f: 0, s: 0, duck: false, shield: false, jump: false, roll: 0, bw: { drawing: false, draw: 0, el: 0 } });
-function newRound() {   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
+function newRound() { crouchOn = false;   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
   try { for (const b of BOMBS) scene.remove(b.m); BOMBS = []; } catch (e) {}
   for (const a of arrows) scene.remove(a.mesh); arrows = []; clearMagic(); spell.loaded = null; for (const Z of ZONES) scene.remove(Z.mesh); ZONES = []; ALLIES = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
   const pl = NET.players.length ? NET.players : [{ id: 'host', name: myName || 'P1', cls: myCls }];
@@ -391,10 +391,10 @@ let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, ju
 const keys = {};
 
 // ── control layout (HUD)
-const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30 - Math.min(64, H * 0.08), R }; };   // lifted: room below to slide into DUCK without hitting the iPad's home-swipe edge
+const mpad = () => { const R = Math.min(W * 0.15, H * 0.17); return { cx: R * 1.85 + 10, cy: H - R * 1.6 - 10, R }; };   // one-thumb pad: room all round for the jump / crouch / dodge zones past its edge   // lifted: room below to slide into DUCK without hitting the iPad's home-swipe edge
 const cbtn = () => { const Pd = pad(), r = Math.min(W, H) * 0.06; return { cx: Math.min(W - r - 8, Pd.cx + Pd.R * 0.98), cy: Math.max(r + 70, Pd.cy - Pd.R * 0.98), r }; };   // 🎥 arrow cam: top-right of the bow circle (Craig)
 const acam = { on: false, held: false, id: null, downAt: 0, ar: null, landT: 0 };   // tap = on/off for every shot · hold = only while held
-const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: Math.max(r + 16, M.cx - M.R * 0.55), cy: M.cy - M.R - r - 34, r }; };   // above the move pad, to the left (Craig)
+const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.07; return { cx: Math.max(r + 8, M.cx - M.R * 1.45), cy: M.cy - M.R * 1.2, r }; };   // up-left of the move pad, clear of its jump zone   // above the move pad, to the left (Craig)
 const jbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.06; return { cx: M.cx + M.R + r + 22, cy: M.cy - M.R * 0.5, r }; };   // JUMP: right of the move pad, up high (Craig: flicks on the pad got in the way of walking)
 const dbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.06; return { cx: M.cx + M.R + r + 22, cy: M.cy + M.R * 0.45, r }; };   // DUCK (hold): right of the move pad, down low
 const pad = () => { const M = mpad(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (M.cx + M.R + 40)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
@@ -2530,18 +2530,30 @@ function aiArcher(F, tgt, d, dt) {   // the computer archer: keeps his distance,
   bodyStep(F, fw * sl, st * sl, false, false, false, dt);
   F.blade = null; F.tipSpd = 0; F.trail = [];
 }
-function padFlick() {   // a FAST flick on the move pad: up = jump, down = duck (a slow push just walks)
-  const M = mpad(), now = performance.now(), h = mtouch.hist; while (h.length > 2 && now - h[0][2] > 200) h.shift();
-  const o = h[0], dx = mtouch.x - o[0], dy = mtouch.y - o[1], need = M.R * 0.4;
-  if (Math.abs(dx) > need && Math.abs(dx) > Math.abs(dy) * 1.2 && !mtouch.rolled) { rollReq = Math.sign(dx); mtouch.rolled = true; }
-  if (Math.hypot(dx, dy) < M.R * 0.1) mtouch.jumped = mtouch.rolled = false;   // finger has settled: ready to roll again
-  mtouch.duck = mtouch.y > M.cy + M.R * 0.98;   // DUCK: finger slid past the bottom edge of the pad (Craig: walking back used to duck by mistake)
+// ── ONE-THUMB MOVE PAD (Craig's spec, 2026-12-08). Zones measured from the pad centre, as a share of its radius R:
+//   dead < 12% · walk 12–65% (speed grows) · run 65–100% · buffer 100–130% (full speed, nothing fires) · beyond 130% = JUMP (up) / CROUCH on-off (down)
+//   sideways past 115% = DODGE (standing). Every special fires ONCE, then the thumb must come back inside 100% before the next one.
+//   CROUCH is a mode: it stays on after you let go; crouched, the pad walks every way at up to 35% of running speed.
+const MPAD = { dead: 0.12, walk: 0.65, run: 1.0, special: 1.3, dodge: 1.15, rearm: 1.0, crouchSpd: 0.35 };
+let crouchOn = false, padFx = null;   // padFx = the zone that just fired (lights up for a moment)
+function padSpecial() {   // called as the thumb moves: jump / crouch on-off / dodge
+  if (!mtouch || mtouch.aimed || !P || P.ko) return;
+  const M = mpad(), ux = (mtouch.x - M.cx) / M.R, uy = -(mtouch.y - M.cy) / M.R, d = Math.hypot(ux, uy), a = Math.atan2(ux, uy) * 180 / Math.PI;   // a: 0 = straight up, ±180 = straight down
+  if (d < MPAD.rearm) { mtouch.armed = true; return; }
+  if (!mtouch.armed) return;
+  const fire = (k, txt) => { mtouch.armed = false; padFx = { k, at: performance.now() }; lastMove = { txt, at: performance.now() }; };
+  if (d > MPAD.special && Math.abs(a) < 45) { if (crouchOn) { crouchOn = false; fire('up', 'STAND UP'); } else { jumpReq = true; fire('up', 'JUMP!'); } }
+  else if (d > MPAD.special && Math.abs(a) > 135) { crouchOn = !crouchOn; fire('down', crouchOn ? 'CROUCH' : 'STAND UP'); }
+  else if (!crouchOn && Math.abs(ux) > MPAD.dodge && Math.abs(a) > 50 && Math.abs(a) < 130) { rollReq = Math.sign(ux); fire(ux < 0 ? 'left' : 'right', ux < 0 ? '◀ DODGE' : 'DODGE ▶'); }
 }
 function padMove() {
   if (mtouch && mtouch.aimed) return { f: 0, s: 0 };   // this finger was aiming: lift it before it walks again
-  if (mtouch) { const M = mpad(); let ux = clamp((mtouch.x - M.cx) / M.R, -1, 1), uy = clamp(-(mtouch.y - M.cy) / M.R, -1, 1); if (Math.hypot(ux, uy) < 0.12) ux = uy = 0;
-    return mtouch.duck ? { f: 0, s: ux * 0.45, duck: true } : { f: uy, s: ux }; }   // ducking: stay low (can still shuffle sideways)
-  return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), duck: !!keys.c };
+  if (mtouch) { const M = mpad(); let ux = (mtouch.x - M.cx) / M.R, uy = -(mtouch.y - M.cy) / M.R; const d = Math.hypot(ux, uy);
+    if (d < MPAD.dead) return { f: 0, s: 0, duck: crouchOn };
+    const m = d < MPAD.walk ? lerp(0.12, 0.5, (d - MPAD.dead) / (MPAD.walk - MPAD.dead)) : d < MPAD.run ? lerp(0.5, 1, (d - MPAD.walk) / (MPAD.run - MPAD.walk)) : 1;   // walk → run by how far the thumb is out
+    ux /= d; uy /= d; const k = crouchOn ? MPAD.crouchSpd / 0.4 : 1;   // crouched: the body already slows to 40%, so this lands on 35% of running
+    return { f: uy * m * k, s: ux * m * k, duck: crouchOn }; }
+  return { f: (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), s: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), duck: !!keys.c || crouchOn };
 }
 function localInput() {   // what YOUR fingers say this frame
   const u = P && !P.ko && !aiming() ? padMove() : { f: 0, s: 0 };
@@ -2974,13 +2986,19 @@ function drawHUD() {
     hx.strokeStyle = 'rgba(255,210,120,.5)'; hx.lineWidth = 1.5; hx.beginPath(); hx.moveTo(M.cx - 10, M.cy); hx.lineTo(M.cx + 10, M.cy); hx.moveTo(M.cx, M.cy - 10); hx.lineTo(M.cx, M.cy + 10); hx.stroke();
     hx.font = '800 11px system-ui'; hx.fillStyle = 'rgba(255,225,170,.7)'; hx.fillText("you can't move while drawing", M.cx, M.cy + M.R + 16);
   } else {
-  hx.fillStyle = 'rgba(110,200,255,.1)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(120,200,255,.55)'; hx.lineWidth = 4; hx.stroke();
-  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ↑ & let go = JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('slide down here ▼ = DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.font = '800 10px system-ui'; hx.fillText('flick ⇆ = ROLL', M.cx, M.cy + 20); hx.font = '800 12px system-ui';
-  hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(140,205,255,.85)'; hx.fillText('MOVE', M.cx, M.cy - M.R - 10);
-  let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > M.R ? M.R / d : 1; kx += dx * f; ky += dy * f; }
-  hx.fillStyle = mtouch ? (mtouch.duck ? 'rgba(255,200,120,.8)' : 'rgba(140,205,255,.7)') : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
-  { const dk = !!(mtouch && mtouch.duck), zy = M.cy + M.R + 8, zh = Math.min(52, H * 0.065); hx.fillStyle = dk ? 'rgba(255,200,120,.55)' : 'rgba(255,200,120,.14)'; hx.strokeStyle = 'rgba(255,200,120,.6)'; hx.lineWidth = 2; hx.beginPath(); hx.roundRect(M.cx - M.R * 0.8, zy, M.R * 1.6, zh, 12); hx.fill(); hx.stroke();   // the DUCK strip under the pad: slide your finger into it and hold
-    hx.fillStyle = dk ? '#2a1a08' : 'rgba(255,215,150,.9)'; hx.font = '900 14px system-ui'; hx.fillText(dk ? '⤓ DUCKING' : '⤓ DUCK (slide into here)', M.cx, zy + zh / 2 + 5); }
+  { const cr = crouchOn, now = performance.now(), fx = padFx && now - padFx.at < 450 ? padFx.k : null, base = cr ? '255,190,100' : '120,200,255', R = M.R, S = R * MPAD.special;
+    const zone = (a0, a1, k) => { const lit = fx === k; hx.fillStyle = lit ? 'rgba(255,240,170,.55)' : `rgba(${base},.10)`; hx.beginPath(); hx.arc(M.cx, M.cy, S + R * 0.28, a0, a1); hx.arc(M.cx, M.cy, S, a1, a0, true); hx.closePath(); hx.fill(); hx.strokeStyle = lit ? 'rgba(255,240,170,.9)' : `rgba(${base},.35)`; hx.lineWidth = 2; hx.stroke(); };
+    zone(-Math.PI * 0.75, -Math.PI * 0.25, 'up'); zone(Math.PI * 0.25, Math.PI * 0.75, 'down');   // the jump zone above, the crouch zone below (past the 130% line)
+    hx.fillStyle = `rgba(${base},.10)`; hx.beginPath(); hx.arc(M.cx, M.cy, R, 0, 7); hx.fill(); hx.strokeStyle = `rgba(${base},.6)`; hx.lineWidth = 4; hx.stroke();   // outer ring = full speed
+    hx.strokeStyle = `rgba(${base},.3)`; hx.lineWidth = 2; hx.beginPath(); hx.arc(M.cx, M.cy, R * MPAD.walk, 0, 7); hx.stroke(); hx.beginPath(); hx.arc(M.cx, M.cy, R * MPAD.dead, 0, 7); hx.stroke();   // inner ring = walk, the dot = stand still
+    hx.textAlign = 'center'; hx.font = '900 13px system-ui';
+    hx.fillStyle = fx === 'up' ? '#3a2a08' : 'rgba(255,230,170,.9)'; hx.fillText(cr ? '⤒ STAND' : '⤒ JUMP', M.cx, M.cy - S - R * 0.1);
+    hx.fillStyle = fx === 'down' ? '#3a2a08' : 'rgba(255,230,170,.9)'; hx.fillText(cr ? '⤒ STAND' : '⤓ CROUCH', M.cx, M.cy + S + R * 0.18);
+    if (!cr) for (const sd of [-1, 1]) { const lit = fx === (sd < 0 ? 'left' : 'right'), x = M.cx + sd * R * (MPAD.dodge + 0.12); hx.fillStyle = lit ? 'rgba(255,240,170,.95)' : 'rgba(255,230,170,.55)'; hx.font = '900 ' + (lit ? 26 : 20) + 'px system-ui'; hx.fillText(sd < 0 ? '◀' : '▶', x, M.cy + 7); hx.font = '800 10px system-ui'; hx.fillText('DODGE', x, M.cy + 22); }   // dodge arrows either side
+    hx.font = '800 11px system-ui'; hx.fillStyle = `rgba(${base},.65)`; hx.fillText(cr ? 'crouch walk' : 'walk', M.cx, M.cy - R * 0.38); hx.fillText(cr ? '' : 'run', M.cx, M.cy - R * 0.82);
+    hx.font = '900 14px system-ui'; hx.fillStyle = cr ? 'rgba(255,200,120,.95)' : 'rgba(140,205,255,.85)'; hx.fillText(cr ? '⤓ CROUCHED' : 'MOVE', M.cx + R * 0.95, M.cy - R * 1.05);
+    let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > S + R * 0.2 ? (S + R * 0.2) / d : 1; kx += dx * f; ky += dy * f; }   // the thumb dot follows you out into the zones
+    hx.fillStyle = mtouch ? (cr ? 'rgba(255,200,120,.85)' : 'rgba(140,205,255,.75)') : `rgba(${base},.3)`; hx.beginPath(); hx.arc(kx, ky, cr ? 20 : 24, 0, 7); hx.fill(); }
   }
   if (!P.archer) btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
   if (!P.archer && wpOf(P).sp) { const Pd = pad(), W0 = wpOf(P), cd = P.spCD || 0; hx.save(); hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = cd > 0 ? 'rgba(210,210,210,.7)' : W0.glow;   // the special sword's special: ready or not
@@ -3027,7 +3045,7 @@ hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(
   else if (!touch && P.mage && (!spell.loaded || spell.adding) && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, draw: true, pts: [[e.clientX, e.clientY]] }; spell.tr = touch.pts; }   // spell pad: draw
   else if (!touch && P.archer && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, x: e.clientX, y: e.clientY, bow: true }; if (bow.cd <= 0 && !P.ko && (!P.mage || (spell.loaded && !spell.adding))) { bow.drawing = true; bow.draw = 0; bow.x0 = e.clientX; bow.y0 = e.clientY; } }
   else if (!touch && Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.R * 1.25) { cap(); touch = { id: e.pointerId, pts: [[e.clientX, e.clientY, performance.now()]], inner: Math.hypot(e.clientX - Pd.cx, e.clientY - Pd.cy) < Pd.r }; padTrail = { pts: [[e.clientX, e.clientY]], end: 0 }; }
-  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false, t0: performance.now(), x0: e.clientX, y0: e.clientY }; if (aiming()) mtouch.ref = { x: e.clientX, y: e.clientY, yf: bow.yf, ef: bow.ef }, mtouch.aimed = true; }
+  else if (!mtouch && e.clientX < W * 0.5 && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) < M.R * 1.5) { cap(); mtouch = { id: e.pointerId, x: e.clientX, y: e.clientY, hist: [[e.clientX, e.clientY, performance.now()]], jumped: false, duck: false, armed: true, t0: performance.now(), x0: e.clientX, y0: e.clientY }; if (aiming()) mtouch.ref = { x: e.clientX, y: e.clientY, yf: bow.yf, ef: bow.ef }, mtouch.aimed = true; }
   else tapTarget(e.clientX, e.clientY); });
 hud.addEventListener('pointermove', e => {
   if (touch && touch.draw && e.pointerId === touch.id) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) touch.pts.push([ev.clientX, ev.clientY]); }
@@ -3036,7 +3054,7 @@ hud.addEventListener('pointermove', e => {
   if (mtouch && e.pointerId === mtouch.id) { mtouch.x = e.clientX; mtouch.y = e.clientY; mtouch.hist.push([e.clientX, e.clientY, performance.now()]);
     if (aiming()) { const M = mpad(); if (!mtouch.ref) mtouch.ref = { x: e.clientX, y: e.clientY, yf: bow.yf, ef: bow.ef }; mtouch.aimed = true;   // AIM pad: drag = nudge the aim a little
       bow.yf = clamp(mtouch.ref.yf + (e.clientX - mtouch.ref.x) / M.R * 0.15, -0.3, 0.3); bow.ef = clamp(mtouch.ref.ef - (e.clientY - mtouch.ref.y) / M.R * 0.15, -0.3, 0.3); }
-    else { mtouch.ref = null; padFlick(); } } });
+    else { mtouch.ref = null; padSpecial(); } } });
 const up = e => { const id = e.pointerId;
   if (touch && touch.draw && id === touch.id) { if (!P.ko) readSpell(touch.pts); touch = null; }
   else if (touch && touch.bow && id === touch.id) { if (bow.drawing && !P.ko) (P.mage ? castLocal() : shootLocal()); bow.drawing = false; touch = null; }
@@ -3045,7 +3063,6 @@ const up = e => { const id = e.pointerId;
     if (c && !P.ko) { if (NET.role === 'guest') sendHost({ t: 'sw', k: c.k, power: c.power }); else P.queue = { ...c, at: performance.now() }; lastMove = { txt: MOVES[c.k].name + '  ×' + c.power.toFixed(1), at: performance.now() }; } touch = null; }
   if (acam.id === id) { acam.id = null; acam.held = false; if (performance.now() - acam.downAt < 280) acam.on = !acam.on; LOG.push('acam ' + (acam.on ? 'on' : 'off')); }   // quick tap = switch on/off; a hold = only while held
   if (jtouch && id === jtouch.id) jtouch = null; if (dtouch && id === dtouch.id) dtouch = null;
-  if (mtouch && id === mtouch.id && !mtouch.aimed) { const M = mpad(), up = mtouch.y0 - mtouch.y, sd = Math.abs(mtouch.x - mtouch.x0); if (performance.now() - mtouch.t0 < 750 && up > M.R * 0.25 && up > sd * 1.1) { jumpReq = true; lastMove = { txt: 'JUMP!', at: performance.now() }; } }   // JUMP: a quick flick up and let go
   if (stouch && id === stouch.id) stouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keydown', e => { if (e.code === 'KeyT' && started && P && P.archer) quickTarget(); }); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
