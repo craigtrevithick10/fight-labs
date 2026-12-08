@@ -146,7 +146,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 3 (loot)';
+const BUILD = 'quest 3b (mega boss)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -1103,7 +1103,7 @@ function startFight(F) {
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
     foes: groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0 };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
-  $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
+  $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE MEGA BOSS!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
 }
 addEventListener('message', e => { const m = e.data; if (!m || m.t !== 'questEnd' || !J || !J.inFight) return; endFight(m); });
 $('flee').onclick = () => { if (!J || !J.inFight) return; endFight({ won: false, fled: true, dealt: 0, ff: 0, hp: J.hp }); };
@@ -1307,7 +1307,7 @@ function draw() {
       if (!dim) { const g = boss ? CAMP[6] : campGroup(o).map(q => [q.c]), col = c => boss ? CLS_COL[c] : kn ? (K.good === true || o.friend ? '#9dd88a' : K.good === false ? CLS_COL[c] : '#e0c080') : '#cfc3a8';
         const sleepy = !boss && isNight(); g.forEach(([c], i) => { const a = i / g.length * 6.283 + 0.4, ex = o.x + Math.cos(a) * 1.2, ey = o.y + Math.sin(a) * 0.9; push(ey, () => { if (sleepy && i) { ctx.fillStyle = col(c); ctx.fillRect(X(ex) - 0.6 * z, Y(ey) - 0.18 * z, 1.2 * z, 0.18 * z); } else stick(X(ex), Y(ey), (c === 'boss' ? 2 : 1.4) * z, col(c), c, 0, 0, Math.sign(o.x - ex) || 1); }); }); }
       if (o.prize && !dim) push(o.y - 0.5, () => { ctx.font = (0.9 * z | 0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.save(); ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 14; ctx.fillText(MATS[o.prize], X(o.x), Y(o.y) - (1.6 + 0.12 * Math.sin(now * 3)) * z); ctx.restore(); });
-      label(dim ? 'BEATEN' : boss ? '☠ THE BOSS — the fort' : (o.friend ? '☮ ' : '') + (kn ? K.n : 'CAMP — who?') + ' ' + '★'.repeat(o.tier) + (o.prize ? ' · ' + MATS[o.prize] + ' ' + MAT_NAME[o.prize] : ''), o.x, o.y - R, dim ? '#a79fbd' : o.prize ? '#ffd27a' : kn ? K.col : '#e8dcc0', (boss ? 4.8 : 1.4) * z); }
+      label(dim ? 'BEATEN' : boss ? '☠ THE MEGA BOSS — the fort' : (o.friend ? '☮ ' : '') + (kn ? K.n : 'CAMP — who?') + ' ' + '★'.repeat(o.tier) + (o.prize ? ' · ' + MATS[o.prize] + ' ' + MAT_NAME[o.prize] : ''), o.x, o.y - R, dim ? '#a79fbd' : o.prize ? '#ffd27a' : kn ? K.col : '#e8dcc0', (boss ? 4.8 : 1.4) * z); }
     if (o.hint && !o.gone && !o.done) label('❗', o.x, o.y, '#ffd27a', 2.6 * z); }
   for (const a of J.animals) if (vis(a.x, a.y, 2) && seen(a.x, a.y)) push(a.y, () => animal(X(a.x), Y(a.y), 1.1 * z, a));
   for (const m of J.mobs || []) { if (!vis(m.x, m.y, 2)) continue; m.g.forEach((c, i) => { const ux = m.x + (i - (m.g.length - 1) / 2) * 0.6 * -m.f, uy = m.y + (i % 2 ? 0.5 : -0.2) * (i ? 1 : 0); push(uy, () => creature(X(ux), Y(uy), 1.4 * z, c, m.phase + i, m.run, m.f)); }); }

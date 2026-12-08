@@ -224,6 +224,7 @@ function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; if 
   if (G.team === 'red') QT.dealt += dmg; else if (src === P && G !== P) QT.ff += dmg; }
 const blankInp = () => ({ f: 0, s: 0, duck: false, shield: false, jump: false, roll: 0, bw: { drawing: false, draw: 0, el: 0 } });
 function newRound() {   // alone or hosting: everyone back to the start. Your team at one end (archers further back), the computer men at the other.
+  try { for (const b of BOMBS) scene.remove(b.m); BOMBS = []; } catch (e) {}
   for (const a of arrows) scene.remove(a.mesh); arrows = []; clearMagic(); spell.loaded = null; for (const Z of ZONES) scene.remove(Z.mesh); ZONES = []; ALLIES = []; bow.drawing = false; bow.draw = 0; acam.ar = null; RES = ''; resetT = 0;
   const pl = NET.players.length ? NET.players : [{ id: 'host', name: myName || 'P1', cls: myCls }];
   HUMANS = pl.map((q, i) => { const mage = q.cls === 'mage', archer = q.cls === 'archer' || mage, H = newF(i ? 1.6 : -1.6, mage ? -11 : archer ? -13 : -6, false);   // a mage is an archer that throws spells
@@ -246,8 +247,8 @@ function questSetup() {   // your level + gear, the enemies the map sent, and yo
   FOES = list.map((q, i) => { const boss = q.c === 'boss', archer = !!rng(q), k = archer ? cnt.a++ : cnt.f++, n = archer ? nA : nF, lv = q.lv || 1;
     const F = newF((k - (n - 1) / 2) * (archer ? 3 : 2.2), boss ? 10 : archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, true);
     Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, mage: q.c === 'mage' || q.c === 'necro', dummy: false, strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5,
-      name: boss ? 'THE BOSS' : 'RED ' + q.c.toUpperCase() + ' L' + lv, maxHp: boss ? 420 : Math.round(100 * (1 + 0.18 * (lv - 1))), qd: boss ? 1.5 : 1 + 0.08 * (lv - 1) });
-    if (boss) { F.sc = F.sc0 = 1.35; F.shN = 12; } F.wp = boss ? 'hammer' : archer ? 'sword' : WEAPONS[q.wp] ? q.wp : pickWp(lv); if (!archer && !boss && F.wp !== 'sword') F.name = 'RED ' + WEAPONS[F.wp].who + ' L' + lv;
+      name: boss ? 'THE MEGA BOSS' : 'RED ' + q.c.toUpperCase() + ' L' + lv, maxHp: boss ? 420 : Math.round(100 * (1 + 0.18 * (lv - 1))), qd: boss ? 1.5 : 1 + 0.08 * (lv - 1) });
+    if (boss) { F.sc = F.sc0 = 1.6; F.shN = 12; F.cre = 'mega'; F.maxHp = 650; F.spdK = 0.9; } F.wp = boss ? 'hammer' : archer ? 'sword' : WEAPONS[q.wp] ? q.wp : pickWp(lv); if (!archer && !boss && F.wp !== 'sword') F.name = 'RED ' + WEAPONS[F.wp].who + ' L' + lv;
     if (q.champ) { F.maxHp = Math.round(F.maxHp * 1.7); F.qd *= 1.2; F.name = 'LEADER ' + q.c.toUpperCase() + ' L' + lv; F.sc = F.sc0 = 1.12; }   // a camp's champion in a duel
     const cr = CREA[q.c]; if (cr) { F.cre = q.c; F.name = q.c.toUpperCase() + ' L' + lv; F.maxHp = Math.round(F.maxHp * cr.hp); if (cr.wp) F.wp = cr.wp; F.spdK = cr.spd || 1; if (cr.sc) F.sc = F.sc0 = cr.sc; if (cr.skel) F.skel = true;
       const R = rigs[F.slot]; if (R && cr.col) { R.mat.color.set(cr.col); R.matD.color.set(cr.dark); if (cr.ghost) for (const m of [R.mat, R.matD]) { m.transparent = true; m.opacity = 0.45; } } }
@@ -260,6 +261,7 @@ function questSetup() {   // your level + gear, the enemies the map sent, and yo
     Object.assign(A, { team: 'blue', slot, idx: 30 + i, archer, mage: q.c === 'mage', qAlly: true, name: 'FRIEND (' + q.c + ')', strafe: i ? -1 : 1, stT: 0.5, yaw: 0, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.5, maxHp: 100 });
     A.hp = Math.max(10, Math.round(100 * (q.hp ?? 1) * (QUEST.guarded ? 1 - Math.min(0.35, QUEST.guarded * 0.03) : 1))); ALLIES.push(A); });
   if (QUEST.surprised) for (const G of [H, ...ALLIES]) G.stunT = 1.6;
+  if (FOES.some(f => f.cre === 'mega')) megaSplash();   // the final boss: show the painting first
   if (QUEST.hungry) H.spdK = QUEST.hungry >= 2 ? 0.65 : 0.8;   // hungry = slower (Craig)
   if (QUEST.night) { scene.background.set('#06070f'); scene.fog.color.set('#06070f'); scene.fog.near = 8; scene.fog.far = 30; sun.color.set('#9fb4ff'); sun.intensity = 0.7; }   // a night fight: moonlight
 }
@@ -2372,6 +2374,7 @@ function aiStep(F, dt) {
   if (magicHold(F, dt)) return;
   const tgt = F.focus && !F.focus.ko ? F.focus : null, d = tgt ? Math.hypot(tgt.x - F.x, tgt.z - F.z) : 99;
   let fw = 0, st = 0, T = GUARD, k = 1 - Math.exp(-8 * dt), active = false, shield = false; F.wn = '';
+  if (F.cre === 'mega' && !F.ko && tgt && !F.dummy) megaBrain(F, tgt, d, dt);   // the mega boss lobs bombs between swipes
   if (F.archer) { aiArcher(F, tgt, d, dt); return; }
   if (!F.ko && tgt && !F.dummy) {
     const waiting = tgt.attacker && tgt.attacker !== F;
@@ -2470,7 +2473,7 @@ function update(dt) {   // alone or hosting: the whole fight
   DMG_SRC = null; for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { hitBoth(H, F); hitBoth(F, H); }
   if (QUEST) for (const A of ALLIES) if (A.qAlly) hitBoth(P, A);
   for (const F of FOES) if (F.confT > 0) for (const O of FOES) if (O !== F) hitBoth(F, O);
-  arrowStep(dt); zoneStep(dt); magicStep(dt); ALLIES = ALLIES.filter(a => !a.gone);
+  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone);
   if (resetT > 0) { resetT -= dt; if (resetT <= 0) { if (QUEST) questDone(); else { newRound(); round++; } } }
 }
 function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); magicVis(dt); }
@@ -2544,11 +2547,137 @@ function batPose(F, R) {
   G.position.set(F.x + fv.x * atk * 0.5, hov - atk * 0.4, F.z + fv.z * atk * 0.5); G.rotation.set(0.15 + atk, Math.atan2(fv.x, fv.z), 0.12 * Math.sin(t * 2 + ph));
   const fl = Math.sin(t * 16 + ph); R.batW.forEach(w => w.rotation.z = 0.35 + fl * 0.8);
 }
+// ── THE MEGA BOSS (Craig's son's creature, 2026-12-08; painting in quest/art/boss/): huge grin with two rows of jagged teeth,
+//    big glowing eyes, wild spiky mane, feathered wings, long thin clawed arms (bombs in the left hand), one thick leg that
+//    splits into claws, a smoke cloud. Built from shapes; the invisible stick man underneath still does the hitting.
+const featherGeo = (L, w) => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(w, L * 0.35, w * 0.35, L * 0.85); sh.lineTo(0, L); sh.lineTo(-w * 0.35, L * 0.85); sh.quadraticCurveTo(-w, L * 0.35, 0, 0); return new THREE.ShapeGeometry(sh, 6); };   // one long feather, flat, facing front
+function megaParts(R) {
+  const G = new THREE.Group(), std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
+  const fur = std('#7a3a8a', { emissive: '#1c0624' }), skin = std('#f2e6cc', { roughness: 0.65, emissive: '#6a5a40' }), limbM = std('#bba9c6', { emissive: '#140c1a' }),
+    mouthM = std('#7a0c1c', { emissive: '#3a0410' }), toothM = std('#f6edd4', { roughness: 0.4 }), clawM = std('#efe2c4', { roughness: 0.4 }), tongueM = std('#e0302a', { emissive: '#400806', side: THREE.DoubleSide }),
+    bombM = std('#1d1626', { metalness: 0.4, roughness: 0.35 }), fuseM = std('#c8a060'), sparkM = new THREE.MeshBasicMaterial({ color: '#ffd27a' }),
+    eyeW = new THREE.MeshBasicMaterial({ color: '#f6e6c4' }), iris = new THREE.MeshBasicMaterial({ color: '#ff8a1e' }), pupil = new THREE.MeshBasicMaterial({ color: '#120808' }),
+    smokeM = new THREE.MeshStandardMaterial({ color: '#b08ac8', transparent: true, opacity: 0.16, depthWrite: false, roughness: 1, emissive: '#2a1a3a' });
+  const M = R.mega = { G, mats: [fur, skin, limbM, mouthM, tongueM], mane: [], wings: [], arms: [], puffs: [], bombs: [] };
+  M.em0 = M.mats.map(m => m.emissive.clone());
+  const add = (m, par = G) => { m.castShadow = true; par.add(m); return m; };
+  const seg = (mat, r) => add(new THREE.Mesh(new THREE.CapsuleGeometry(r, 1, 4, 8), mat));
+  M.place = (m, a, b) => { const d = b.clone().sub(a), L = d.length(); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UPY, d.normalize()); m.scale.set(1, Math.max(0.01, L), 1); };
+  // body + leg: one shape, thick at the chest, narrowing to one leg
+  const prof = [[0.001, 0.3], [0.14, 0.32], [0.15, 0.6], [0.17, 1.0], [0.22, 1.35], [0.3, 1.7], [0.36, 2.05], [0.33, 2.3], [0.22, 2.45], [0.001, 2.5]].map(([r, y]) => new THREE.Vector2(r, y));
+  const body = add(new THREE.Mesh(new THREE.LatheGeometry(prof, 18), fur)); body.scale.z = 0.8;
+  // the foot: seven long toes spread on the ground, each with a hooked claw
+  for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.75 + Math.PI, dx = Math.sin(a), dz = Math.cos(a), toe = seg(fur, 0.055), tip = V(dx * 0.8, 0.06, dz * 0.8);
+    M.place(toe, V(dx * 0.05, 0.36, dz * 0.05), tip); const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 6), clawM)); c.position.copy(tip).add(V(dx * 0.12, -0.02, dz * 0.12)); c.quaternion.setFromUnitVectors(UPY, V(dx, -0.35, dz).normalize()); }
+  // the head: wide, pale, flat on top with two points
+  const H = M.head = new THREE.Group(); H.position.set(0, 2.85, 0.02); G.add(H);
+  const skull = add(new THREE.Mesh(sphGeo, skin), H); skull.scale.set(0.62, 0.5, 0.48);
+  for (const d of [-1, 1]) { const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 8), skin), H); c.position.set(d * 0.42, 0.38, -0.02); c.rotation.z = -d * 0.6; }
+  // the grin: a dark mouth right across the face, upper teeth hanging down, lower teeth on a jaw that snaps
+  const mouth = add(new THREE.Mesh(sphGeo, mouthM), H); mouth.scale.set(0.54, 0.25, 0.22); mouth.position.set(0, -0.13, 0.33);
+  const zf = x => 0.47 * Math.sqrt(Math.max(0, 1 - (x / 0.64) ** 2));
+  for (let i = 0; i < 13; i++) { const x = -0.46 + i * 0.0767, t = add(new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.19 + 0.06 * (i % 2), 5), toothM), H); t.rotation.x = Math.PI; t.position.set(x, -0.03 + 0.11 * (x / 0.46) ** 2 - 0.06, zf(x) + 0.01); }
+  const J = M.jaw = new THREE.Group(); J.position.set(0, -0.1, 0.05); H.add(J);
+  const lip = add(new THREE.Mesh(sphGeo, skin), J); lip.scale.set(0.5, 0.14, 0.36); lip.position.set(0, -0.22, 0.1);
+  for (let i = 0; i < 12; i++) { const x = -0.42 + i * 0.0764, t = add(new THREE.Mesh(new THREE.ConeGeometry(0.043, 0.17 + 0.05 * ((i + 1) % 2), 5), toothM), J); t.position.set(x, -0.1 + 0.09 * (x / 0.42) ** 2, zf(x) - 0.04); }
+  // the eyes: big, round, glowing orange
+  for (const d of [-1, 1]) { const e = add(new THREE.Mesh(sphGeo, eyeW), H); e.scale.setScalar(0.135); e.position.set(d * 0.21, 0.15, 0.37); e.castShadow = false;
+    const ir = add(new THREE.Mesh(sphGeo, iris), H); ir.scale.setScalar(0.09); ir.position.set(d * 0.21, 0.15, 0.45); ir.castShadow = false;
+    const p = add(new THREE.Mesh(sphGeo, pupil), H); p.scale.setScalar(0.04); p.position.set(d * 0.21, 0.15, 0.53); p.castShadow = false; }
+  // the mane: spikes all round the back and top of the head, hot colours
+  const MANE = ['#ff3d7f', '#ff7a3d', '#ff4f9a', '#ffb03d', '#e0306a', '#ff5a3d'].map(c => std(c, { emissive: c, emissiveIntensity: 0.25 }));
+  for (let i = 0; i < 40; i++) { const az = (i / 40) * Math.PI * 2 * 1.618, el = -0.25 + (i % 7) / 6 * 1.75, d = V(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    if (d.z > 0.25) d.z = -d.z * 0.6; d.normalize(); const L = 0.45 + ((i * 37) % 11) / 11 * 0.55, c = add(new THREE.Mesh(new THREE.ConeGeometry(0.075, L, 5), MANE[i % MANE.length]), H);
+    c.position.copy(d.clone().multiply(V(0.5, 0.42, 0.4))).addScaledVector(d, L * 0.45); c.quaternion.setFromUnitVectors(UPY, d); M.mane.push({ m: c, q0: c.quaternion.clone(), ph: i * 1.3 }); }
+  // the tongue: long, red, forked, hanging down the chest
+  const ts = new THREE.Shape(); ts.moveTo(-0.07, 0); ts.lineTo(0.07, 0); ts.lineTo(0.06, -0.55); ts.lineTo(0.11, -0.78); ts.lineTo(0.02, -0.64); ts.lineTo(-0.03, -0.8); ts.lineTo(-0.06, -0.55); ts.lineTo(-0.07, 0);
+  M.tongue = add(new THREE.Mesh(new THREE.ShapeGeometry(ts), tongueM)); M.tongue.position.set(0, 2.6, 0.36); M.tongue.scale.set(1.5, 1.4, 1);
+  // the wings: two fans of long feathers on the back
+  const WING = ['#3d4aff', '#4a3dff', '#6a3dff', '#8a3dff', '#b040ff', '#d84fd8'].map(c => std(c, { emissive: c, emissiveIntensity: 0.15, side: THREE.DoubleSide }));
+  for (const sd of [-1, 1]) { const pv = new THREE.Group(); pv.position.set(sd * 0.3, 2.25, -0.26); pv.scale.x = sd; G.add(pv);
+    for (let k = 0; k < 2; k++) for (let i = 0; i < (k ? 7 : 9); i++) { const n = k ? 7 : 9, a = -0.35 + i / (n - 1) * 1.7, L = (k ? 1.0 : 1.9) * (0.7 + 0.4 * Math.sin(i / (n - 1) * Math.PI)),
+      f = add(new THREE.Mesh(featherGeo(L, k ? 0.13 : 0.17), WING[(i + k * 2) % WING.length]), pv), dir = V(Math.cos(a), Math.sin(a), -0.15 - k * 0.05).normalize();
+      f.position.copy(dir).multiplyScalar(0.08 + k * 0.05).add(V(0, 0, k * 0.03)); f.quaternion.setFromUnitVectors(UPY, dir); }
+    M.wings.push(pv); }
+  // the arms: long and thin; the right a claw, the left full of bombs
+  for (const sd of [-1, 1]) { const A = { sd, up: seg(limbM, 0.055), lo: seg(limbM, 0.048), elbow: add(new THREE.Mesh(sphGeo, limbM)), hand: new THREE.Group(), S: V(sd * 0.36, 2.12, 0.04) };
+    A.elbow.scale.setScalar(0.07); G.add(A.hand); const palm = add(new THREE.Mesh(sphGeo, limbM), A.hand); palm.scale.set(0.09, 0.06, 0.1);
+    for (let i = 0; i < 4; i++) { const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.32, 5), clawM), A.hand), a = (i - 1.5) * 0.4; c.position.set(Math.sin(a) * 0.12, 0, 0.12 + Math.cos(a) * 0.12); c.quaternion.setFromUnitVectors(UPY, V(Math.sin(a) * 0.6, -0.3, 1).normalize()); }
+    M.arms.push(A); }
+  M.bombG = new THREE.Group(); M.arms[1].hand.add(M.bombG);
+  for (let i = 0; i < 3; i++) { const b = add(new THREE.Mesh(sphGeo, bombM), M.bombG), x = (i - 1) * 0.17, y = 0.12 + (i === 1 ? 0.08 : 0); b.scale.setScalar(0.12); b.position.set(x, y, 0.08);
+    const fz = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 5), fuseM), M.bombG); fz.position.set(x, y + 0.15, 0.08);
+    const sp = new THREE.Mesh(sphGeo, sparkM); sp.scale.setScalar(0.035); sp.position.set(x, y + 0.21, 0.08); M.bombG.add(sp); M.bombs.push(sp); }
+  // the smoke cloud trailing behind him
+  for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(sphGeo, smokeM); p.renderOrder = 2; G.add(p); M.puffs.push({ m: p, ph: i / 6 }); }
+  G.scale.setScalar(0.95); scene.add(G); R.megaG = G;
+}
+function megaPose(F, R) {
+  if (F.cre !== 'mega') { if (R.megaG) R.megaG.visible = false; return; }
+  if (!R.megaG) megaParts(R);
+  for (const m of R.all) m.visible = false; for (const j of R.joints || []) j.visible = false;   // no stick man under it
+  const M = R.mega, G = R.megaG, t = performance.now() / 1000, fv = fwdOf(F), now = performance.now(); G.visible = true;
+  const fl = F.flash > 0; M.mats.forEach((m, i) => m.emissive.copy(fl ? new THREE.Color('#ff2020') : M.em0[i]));
+  const pp = R.megaPrev || { x: F.x, z: F.z, t: now }, dtm = Math.max(1, now - pp.t) / 1000, spd = Math.hypot(F.x - pp.x, F.z - pp.z) / dtm; R.megaPrev = { x: F.x, z: F.z, t: now }; R.megaSpd = lerp(R.megaSpd || 0, spd, 0.15);
+  if (F.ko) { G.position.set(F.x, 0.35, F.z); G.rotation.set(-1.35, Math.atan2(fv.x, fv.z), 0); M.wings.forEach(w => w.rotation.set(0, 0, -0.6)); M.jaw.rotation.x = 0.6; M.bombG.visible = false; return; }
+  const mv = R.megaSpd > 0.4, hop = mv ? Math.abs(Math.sin(t * 7.5)) * 0.32 : 0.03 * Math.sin(t * 2), atk = !!(F.mv && F.st === 'attack');   // he HOPS on his one leg
+  G.position.set(F.x, hop + (F.y || 0), F.z); G.rotation.set(mv ? 0.12 : 0.03, Math.atan2(fv.x, fv.z), 0.05 * Math.sin(t * 1.3));
+  M.head.rotation.set(0.05 * Math.sin(t * 1.7), 0.15 * Math.sin(t * 0.9), 0.08 * Math.sin(t * 1.1));
+  const snap = atk ? (F.mv.t < 0.25 ? 0.55 : 0.05) : 0.12 + 0.08 * Math.sin(t * 2.6); M.jaw.rotation.x = lerp(M.jaw.rotation.x, snap, 0.3);   // the jaw snaps when he strikes
+  M.tongue.rotation.set(0.15 + 0.1 * Math.sin(t * 3), 0, 0.15 * Math.sin(t * 2.2));
+  M.mane.forEach(s => { s.m.quaternion.copy(s.q0); s.m.rotateX(0.08 * Math.sin(t * 3 + s.ph)); s.m.rotateZ(0.08 * Math.cos(t * 2.4 + s.ph)); });
+  const flap = (mv || atk ? 0.5 : 0.22) * Math.sin(t * (mv ? 7.5 : 2.2)); M.wings.forEach(w => w.rotation.set(0, 0.25, 0.1 + flap));
+  // arms: two-part arms reaching for the hand's target (the right claw follows the invisible weapon, so the claw is what hits you)
+  const toL = p => G.worldToLocal(p.clone());
+  G.updateMatrixWorld(true);
+  M.arms.forEach(A => { let T;
+    if (A.sd < 0) T = F.blade && atk ? toL(F.blade.b) : V(-0.7, 1.55 + 0.06 * Math.sin(t * 2), 0.55);
+    else { const th = F.throwT > 0 ? F.throwT : 0; T = th > 0.25 ? V(0.55, 2.9, -0.35) : th > 0 ? V(0.4, 2.4, 1.1) : V(0.75, 1.85 + 0.05 * Math.sin(t * 1.8), 0.6); }
+    const S = A.S, d = T.clone().sub(S), L = clamp(d.length(), 0.2, 1.46), dir = d.normalize(), side = V(A.sd, -0.6, -0.4).normalize(), bend = side.sub(dir.clone().multiplyScalar(side.dot(dir))).normalize();
+    const E = S.clone().addScaledVector(dir, L / 2).addScaledVector(bend, Math.sqrt(Math.max(0, 0.75 * 0.75 - (L / 2) ** 2))), Hn = S.clone().addScaledVector(dir, L);
+    M.place(A.up, S, E); M.place(A.lo, E, Hn); A.elbow.position.copy(E); A.hand.position.copy(Hn); A.hand.lookAt(G.localToWorld(Hn.clone().add(Hn.clone().sub(E)))); });
+  M.bombG.visible = !(F.thrown && F.throwT > 0) && !(F.bombCD > 0 && F.bombCD < 0.6 && F.lastThrow && now - F.lastThrow < 900); M.bombs.forEach((s, i) => s.scale.setScalar(0.03 + 0.02 * Math.abs(Math.sin(t * 20 + i * 2))));
+  M.puffs.forEach(p => { const k = (t * 0.25 + p.ph) % 1; p.m.position.set(-0.7 - k * 0.5 + 0.15 * Math.sin(p.ph * 9), 0.6 + k * 1.8, -0.35 - k * 0.4); p.m.scale.setScalar(0.2 + k * 0.4); }); }
+// his bombs: lobbed at you, a fizzing fuse, then a big blast (roll out of the way!)
+let BOMBS = []; const bombGeo = new THREE.SphereGeometry(0.17, 12, 10), bombMat = new THREE.MeshStandardMaterial({ color: '#1d1626', metalness: 0.4, roughness: 0.35 }), fuseMat = new THREE.MeshBasicMaterial({ color: '#ffd27a' }), ringMat = new THREE.MeshBasicMaterial({ color: '#ff9a3d', transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+function megaBrain(F, tgt, d, dt) {
+  F.bombCD = (F.bombCD ?? 2.5) - dt;
+  if (F.throwT > 0) { F.throwT -= dt; F.wn = 'BOMB!'; if (!F.thrown && F.throwT < 0.25) { F.thrown = true; F.lastThrow = performance.now(); megaLob(F, F.throwTgt || tgt, 0); if (F.hp < F.maxHp * 0.5) megaLob(F, F.throwTgt || tgt, 1); } return; }
+  if (F.bombCD <= 0 && d > 2.8 && d < 22 && F.st !== 'attack' && F.st !== 'closein') { F.throwT = 0.6; F.thrown = false; F.throwTgt = tgt; F.bombCD = (F.hp < F.maxHp * 0.5 ? 2.4 : 3.8) + Math.random() * 1.6; }
+}
+function megaLob(F, tgt, n) {
+  const fv = fwdOf(F), rv = rightOf(F), p = V(F.x, 0, F.z).addScaledVector(fv, 0.4).addScaledVector(rv, -0.6).add(V(0, 2.7, 0));
+  const lead = n ? 1.6 : 0.4, tx = tgt.x + (tgt.vx || 0) * lead + (Math.random() - 0.5) * 0.8 + (n ? rightOf(tgt).x * 1.5 : 0), tz = tgt.z + (tgt.vz || 0) * lead + (Math.random() - 0.5) * 0.8 + (n ? rightOf(tgt).z * 1.5 : 0);
+  const D = Math.hypot(tx - p.x, tz - p.z), T = 0.8 + D * 0.045, v = V((tx - p.x) / T, (0.17 - p.y + 0.5 * 9.8 * T * T) / T, (tz - p.z) / T);
+  const m = new THREE.Mesh(bombGeo, bombMat), s = new THREE.Mesh(sphGeo, fuseMat); s.scale.setScalar(0.06); s.position.y = 0.22; m.add(s); m.castShadow = true; m.position.copy(p); scene.add(m);
+  BOMBS.push({ p, v, m, s, owner: F, t: 0 }); if (!n) pop('BOMB!', V(F.x, 3.6, F.z), '#ffb26a', 0.9);
+}
+function bombStep(dt) {
+  for (const b of BOMBS) { b.t += dt; b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); b.m.position.copy(b.p); b.m.rotation.x += dt * 6; b.s.scale.setScalar(0.05 + 0.04 * Math.abs(Math.sin(b.t * 30)));
+    if (b.p.y <= 0.17) { b.dead = true; scene.remove(b.m); const at = V(b.p.x, 0.4, b.p.z); spark(at, '#ff9a3d', 34); spark(at, '#ffe08a', 18); spark(at, '#3a2a3a', 12); flash(at, '#ff8a3d', 70, 0.5, 14);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 32), ringMat.clone()); ring.rotation.x = -Math.PI / 2; ring.position.set(at.x, 0.05, at.z); scene.add(ring); RINGS.push({ m: ring, t: 0 });
+      for (const G of [...HUMANS, ...ALLIES]) { if (G.ko) continue; const dd = Math.hypot(G.x - at.x, G.z - at.z); if (dd > 2.6 || G.y > 1.2) continue;
+        DMG_SRC = b.owner; hurtBy(G, Math.round((34 - dd * 9) * (b.owner.qd || 1)), V(G.x, 1.2, G.z), 'BOOM ', 5, V(G.x - at.x, 0, G.z - at.z).normalize()); DMG_SRC = null; } } }
+  BOMBS = BOMBS.filter(b => !b.dead);
+  for (const r of RINGS) { r.t += dt; r.m.scale.setScalar(1 + r.t * 5); r.m.material.opacity = Math.max(0, 0.8 - r.t * 2); if (r.t > 0.4) { scene.remove(r.m); r.dead = true; } } RINGS = RINGS.filter(r => !r.dead);
+}
+let RINGS = [];
+function megaSplash() {   // the painting, before the fight starts (tap to fight)
+  if (document.getElementById('megaSplash') || megaSplash.shown) return; megaSplash.shown = true;   // once per fight (the round can be set up twice)
+  const d = document.createElement('div'); d.id = 'megaSplash';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#2a0f3a,#05030a 75%);color:#fff;font-family:system-ui;cursor:pointer;touch-action:none';
+  d.innerHTML = '<div style="font:900 clamp(28px,6vw,54px) system-ui;letter-spacing:4px;color:#ff7a3d;text-shadow:0 0 24px #ff3d7f,0 4px 0 #000;animation:mgIn .6s ease-out">THE MEGA BOSS</div>' +
+    '<img src="mega_boss.jpg" style="max-height:66vh;max-width:88vw;border-radius:18px;margin:14px 0;box-shadow:0 0 60px #c040ff88;animation:mgIn .9s ease-out">' +
+    '<div style="font:800 17px system-ui;color:#cfc6e8;animation:mgB 1.4s ease-in-out infinite">tap to fight</div><style>@keyframes mgIn{from{transform:scale(.6);opacity:0}}@keyframes mgB{50%{opacity:.4}}</style>';
+  MEGA_INTRO = true; const go = () => { d.remove(); MEGA_INTRO = false; }; d.addEventListener('pointerdown', go); document.body.appendChild(d);
+}
+let MEGA_INTRO = false;
 function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick; a skeleton thin)
   LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel || zapX(F) ? 0.45 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
   skelPose(F, R); if (F.slot === 'g0') giantLook(F, R);
   if (F.cre === 'bat' || R.batG) batPose(F, R);
+  if (F.cre === 'mega' || R.megaG) megaPose(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
@@ -2743,7 +2872,7 @@ function frame(ms) { requestAnimationFrame(frame);
     if (P) {
       localBowStep(dt);
       if (NET.role === 'guest') { if (started) { guestStep(dt); sendT -= dt; if (sendT <= 0) { sendT = 1 / 30; guestSendInput(); } } }
-      else if (started && !(NET.role === 'solo' && !$('rack').hidden)) { if (freeze > 0) freeze -= dt; else update(dt); if (NET.role === 'host' && NET.guest) { sendT -= dt; if (sendT <= 0) { sendT = 1 / 25; hostSendSnap(); } } }
+      else if (started && !(NET.role === 'solo' && !$('rack').hidden)) { if (freeze > 0) freeze -= dt; else if (!MEGA_INTRO) update(dt); if (NET.role === 'host' && NET.guest) { sendT -= dt; if (sendT <= 0) { sendT = 1 / 25; hostSendSnap(); } } }
       fxStep(dt); camStep(dt);
       const used = new Set();
       for (const F of everyone()) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
