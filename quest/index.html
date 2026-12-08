@@ -146,7 +146,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 3c (boss walk)';
+const BUILD = 'quest 3d (fight lands)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -1097,11 +1097,20 @@ function groupFor(F) {
   return g;
 }
 function gearV(slot, dflt) { return J.gear[slot] ? GEAR[slot].find(g => g.id === J.gear[slot]).v : dflt; }
+function landAt(x, y, kind) {   // Craig 2026-12-08: the 3D fight looks like the place where it started
+  if (kind === 'boss' || progAt(x, y) > 0.62) return 'scorched';
+  if (treeAt(x, y) || J.trees.filter(t => Math.hypot(t.x - x, t.y - y) < 4).length >= 3) return 'forest';
+  if (y < MAP_H * 0.12) return 'snow';
+  if (J.objs.some(o => o.t === 'village' && !o.gone && Math.hypot(o.x - x, o.y - y) < 8)) return 'village';
+  if (J.lakes.some(L => Math.hypot(L.x - x, L.y - y) < L.r + 3)) return 'coast';
+  if (J.rocks.some(R => Math.hypot(R.x - x, R.y - y) < R.r + 3)) return 'rock';
+  return 'grass';
+}
 function startFight(F) {
   if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
   const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
-    foes: groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0 };
+    foes: groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0, land: landAt(J.x, J.y, F.kind) };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
   $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE MEGA BOSS!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
 }
