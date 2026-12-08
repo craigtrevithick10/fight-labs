@@ -146,7 +146,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 3b (mega boss)';
+const BUILD = 'quest 3c (boss walk)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;

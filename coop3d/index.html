@@ -2567,8 +2567,8 @@ function megaParts(R) {
   const prof = [[0.001, 0.3], [0.14, 0.32], [0.15, 0.6], [0.17, 1.0], [0.22, 1.35], [0.3, 1.7], [0.36, 2.05], [0.33, 2.3], [0.22, 2.45], [0.001, 2.5]].map(([r, y]) => new THREE.Vector2(r, y));
   const body = add(new THREE.Mesh(new THREE.LatheGeometry(prof, 18), fur)); body.scale.z = 0.8;
   // the foot: seven long toes spread on the ground, each with a hooked claw
-  for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.75 + Math.PI, dx = Math.sin(a), dz = Math.cos(a), toe = seg(fur, 0.055), tip = V(dx * 0.8, 0.06, dz * 0.8);
-    M.place(toe, V(dx * 0.05, 0.36, dz * 0.05), tip); const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 6), clawM)); c.position.copy(tip).add(V(dx * 0.12, -0.02, dz * 0.12)); c.quaternion.setFromUnitVectors(UPY, V(dx, -0.35, dz).normalize()); }
+  M.toes = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2, dx = Math.sin(a), dz = Math.cos(a), toe = seg(fur, 0.055), knee = seg(fur, 0.05), c = add(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 6), clawM));
+    M.toes.push({ toe, knee, c, dx, dz, rank: Math.round((1 - dz) * 2) }); }   // rank 0 = the front toe … 4 = the back toe (the ripple runs front to back)
   // the head: wide, pale, flat on top with two points
   const H = M.head = new THREE.Group(); H.position.set(0, 2.85, 0.02); G.add(H);
   const skull = add(new THREE.Mesh(sphGeo, skin), H); skull.scale.set(0.62, 0.5, 0.48);
@@ -2620,19 +2620,35 @@ function megaPose(F, R) {
   const fl = F.flash > 0; M.mats.forEach((m, i) => m.emissive.copy(fl ? new THREE.Color('#ff2020') : M.em0[i]));
   const pp = R.megaPrev || { x: F.x, z: F.z, t: now }, dtm = Math.max(1, now - pp.t) / 1000, spd = Math.hypot(F.x - pp.x, F.z - pp.z) / dtm; R.megaPrev = { x: F.x, z: F.z, t: now }; R.megaSpd = lerp(R.megaSpd || 0, spd, 0.15);
   if (F.ko) { G.position.set(F.x, 0.35, F.z); G.rotation.set(-1.35, Math.atan2(fv.x, fv.z), 0); M.wings.forEach(w => w.rotation.set(0, 0, -0.6)); M.jaw.rotation.x = 0.6; M.bombG.visible = false; return; }
-  const mv = R.megaSpd > 0.4, hop = mv ? Math.abs(Math.sin(t * 7.5)) * 0.32 : 0.03 * Math.sin(t * 2), atk = !!(F.mv && F.st === 'attack');   // he HOPS on his one leg
-  G.position.set(F.x, hop + (F.y || 0), F.z); G.rotation.set(mv ? 0.12 : 0.03, Math.atan2(fv.x, fv.z), 0.05 * Math.sin(t * 1.3));
-  M.head.rotation.set(0.05 * Math.sin(t * 1.7), 0.15 * Math.sin(t * 0.9), 0.08 * Math.sin(t * 1.1));
-  const snap = atk ? (F.mv.t < 0.25 ? 0.55 : 0.05) : 0.12 + 0.08 * Math.sin(t * 2.6); M.jaw.rotation.x = lerp(M.jaw.rotation.x, snap, 0.3);   // the jaw snaps when he strikes
+  const mv = R.megaSpd > 0.4, atk = !!(F.mv && F.st === 'attack');
+  // WALK (Craig): no hop — the toes ripple like a centipede: the front toe lifts, then the next ones back, the front plants as the back ones lift; the body glides
+  R.walkPh = (R.walkPh || 0) + dtm * (mv ? 2.2 + R.megaSpd * 1.4 : 0); const wp = R.walkPh;
+  M.toes.forEach((T, i) => { let lift = 0;
+    if (mv) { const ph = ((wp - T.rank * 0.2 - (i % 2) * 0.1) % 1 + 1) % 1; lift = ph < 0.4 ? Math.sin(ph / 0.4 * Math.PI) : 0; }   // each toe up for 40% of the wave
+    else lift = Math.max(0, Math.sin(t * 1.3 + i * 2.1) - 0.93) * 6;   // standing: a toe twitches now and then
+    const root = V(T.dx * 0.06, 0.38, T.dz * 0.06), reach = 0.82 - lift * 0.12, sw = mv ? lift * 0.18 : 0;
+    const tip = V(T.dx * reach, 0.06 + lift * 0.45, T.dz * reach + sw), knee = V(T.dx * reach * 0.55, 0.3 + lift * 0.3, T.dz * reach * 0.55 + sw * 0.5);
+    M.place(T.knee, root, knee); M.place(T.toe, knee, tip); const cd = V(T.dx, -0.35 + lift * 0.5, T.dz).normalize(); T.c.position.copy(tip).addScaledVector(cd, 0.12); T.c.quaternion.setFromUnitVectors(UPY, cd); });
+  const glide = mv ? 0.04 * Math.sin(wp * Math.PI * 2 * 2) : 0.02 * Math.sin(t * 1.6);
+  G.position.set(F.x, glide + (F.y || 0), F.z); G.rotation.set(mv ? 0.08 : 0.02, Math.atan2(fv.x, fv.z), (mv ? 0.05 : 0.03) * Math.sin(mv ? wp * Math.PI * 2 : t * 0.9));
+  // HEAD (Craig): turns and looks around — at the heroes in turn, back at his target when he strikes
+  if (!R.lookT || now > R.lookT) { const hs = [...HUMANS, ...ALLIES].filter(h => !h.ko); R.lookAt = Math.random() < 0.35 || !hs.length ? null : hs[Math.floor(Math.random() * hs.length)]; R.lookOff = (Math.random() - 0.5) * 1.4; R.lookT = now + 1400 + Math.random() * 2200; }
+  let yawT = R.lookOff || 0; if (atk) yawT = 0; else if (R.lookAt) { const a = Math.atan2(R.lookAt.x - F.x, R.lookAt.z - F.z) - F.yaw; yawT = Math.atan2(Math.sin(a), Math.cos(a)); }
+  R.headYaw = lerp(R.headYaw || 0, clamp(yawT, -1.1, 1.1), 1 - Math.exp(-3 * dtm));
+  M.head.rotation.set(0.05 * Math.sin(t * 1.7) - (atk ? 0.15 : 0), R.headYaw, 0.12 * Math.sin(t * 0.8) - R.headYaw * 0.15);
+  // MOUTH (Craig): opens and closes all the time — slow chomps, now and then a double snap; a big bite when he strikes
+  const chomp = 0.5 + 0.5 * Math.sin(t * 2.3), dbl = Math.sin(t * 0.37) > 0.85 ? Math.abs(Math.sin(t * 14)) * 0.3 : 0;
+  const snap = atk ? (F.mv.t < 0.25 ? 0.6 : 0.02) : 0.05 + chomp * 0.38 + dbl; M.jaw.rotation.x = lerp(M.jaw.rotation.x, snap, 0.25);
   M.tongue.rotation.set(0.15 + 0.1 * Math.sin(t * 3), 0, 0.15 * Math.sin(t * 2.2));
   M.mane.forEach(s => { s.m.quaternion.copy(s.q0); s.m.rotateX(0.08 * Math.sin(t * 3 + s.ph)); s.m.rotateZ(0.08 * Math.cos(t * 2.4 + s.ph)); });
-  const flap = (mv || atk ? 0.5 : 0.22) * Math.sin(t * (mv ? 7.5 : 2.2)); M.wings.forEach(w => w.rotation.set(0, 0.25, 0.1 + flap));
+  const flap = (mv || atk ? 0.2 : 0.14) * Math.sin(t * (mv ? 2.2 : 1.5)); M.wings.forEach(w => w.rotation.set(0, 0.25 + 0.05 * Math.sin(t * 1.5 + 1), 0.1 + flap));   // a GENTLE flap (Craig)
   // arms: two-part arms reaching for the hand's target (the right claw follows the invisible weapon, so the claw is what hits you)
   const toL = p => G.worldToLocal(p.clone());
   G.updateMatrixWorld(true);
   M.arms.forEach(A => { let T;
-    if (A.sd < 0) T = F.blade && atk ? toL(F.blade.b) : V(-0.7, 1.55 + 0.06 * Math.sin(t * 2), 0.55);
-    else { const th = F.throwT > 0 ? F.throwT : 0; T = th > 0.25 ? V(0.55, 2.9, -0.35) : th > 0 ? V(0.4, 2.4, 1.1) : V(0.75, 1.85 + 0.05 * Math.sin(t * 1.8), 0.6); }
+    const sw = mv ? Math.sin(wp * Math.PI * 2) * 0.35 : 0;   // ARMS (Craig): always moving — swing with the walk, reach and sway
+    if (A.sd < 0) T = F.blade && atk ? toL(F.blade.b) : V(-0.72 + 0.12 * Math.sin(t * 1.1), 1.55 + 0.12 * Math.sin(t * 1.7), 0.55 + sw + 0.15 * Math.sin(t * 0.9));
+    else { const th = F.throwT > 0 ? F.throwT : 0; T = th > 0.25 ? V(0.55, 2.9, -0.35) : th > 0 ? V(0.4, 2.4, 1.1) : V(0.75 + 0.08 * Math.sin(t * 1.3), 1.85 + 0.1 * Math.abs(Math.sin(t * 2.6)), 0.6 - sw + 0.1 * Math.sin(t * 0.8)); }
     const S = A.S, d = T.clone().sub(S), L = clamp(d.length(), 0.2, 1.46), dir = d.normalize(), side = V(A.sd, -0.6, -0.4).normalize(), bend = side.sub(dir.clone().multiplyScalar(side.dot(dir))).normalize();
     const E = S.clone().addScaledVector(dir, L / 2).addScaledVector(bend, Math.sqrt(Math.max(0, 0.75 * 0.75 - (L / 2) ** 2))), Hn = S.clone().addScaledVector(dir, L);
     M.place(A.up, S, E); M.place(A.lo, E, Hn); A.elbow.position.copy(E); A.hand.position.copy(Hn); A.hand.lookAt(G.localToWorld(Hn.clone().add(Hn.clone().sub(E)))); });
