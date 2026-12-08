@@ -155,7 +155,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'); let ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 5 (painted map)';
+const BUILD = 'quest 6 (stick-style map)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -278,7 +278,7 @@ const roll = n => 1 + Math.floor(Math.random() * n);
 // ── THE PAINTED MAP (Craig 2026-12-08): region 1 = one ChatGPT painting (art/region1/map.jpg, 3344×941). 1 map unit = 6 picture pixels.
 //    ter.png = what the land is at each unit (read from the painting's colours): 0 grass 1 forest 2 water 3 path 4 rock 5 snow 6 sand 7 burnt.
 //    canopy.webp = just the tree tops (cut out of the painting) — drawn OVER everything that moves, so the party goes UNDER the trees.
-const PXU = 6, TER_SPD = [1, 0.42, 0, 1.6, 0.55, 0.45, 0.85, 0.9], BASE_SP = 2.2, WSPD = BASE_SP / 6.6;   // slow walk: a region takes ~5 min to cross (Craig)
+const PXU = 6, TER_SPD = [1, 0.55, 0, 1.35, 0.65, 0.55, 0.9, 0.95], BASE_SP = 3.8, WSPD = BASE_SP / 6.6;   // Craig 2026-12-09: the slow walk felt broken — quicker now
 let TER = null, TGW = 0, TGH = 0, FID = null, FORESTS = [];
 const MAPIMG = new Image(), CANIMG = new Image(); MAPIMG.src = 'art/region1/map.jpg'; CANIMG.src = 'art/region1/canopy.webp';
 const terP = new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = TGW = im.width; c.height = TGH = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
@@ -466,7 +466,7 @@ function updNight(dt) {   // returns true if a fight started
 const mobFoes = m => m.g.map(c => ({ c, lv: m.tier + (c === 'vampire' || c === 'necro' ? 2 : c === 'werewolf' ? 1 : 0) }));
 
 // ── save / load (one journey per class) ──
-const SKIP = new Set(['disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight', 'mini', 'hunt', 'wisps', 'mobs', 'wasNight', 'atCamp']);
+const SKIP = new Set(['spk', 'disp', 'cx', 'cy', 'trail', 'msg', 'msgT', 'atStop', 'safeT', 'ambushIn', 'gather', 'inFight', 'mini', 'hunt', 'wisps', 'mobs', 'wasNight', 'atCamp']);
 function save() { if (QN.wasGuest) return qSaveGuest(); try { localStorage.setItem('quest_' + J.cls, JSON.stringify(J, (k, v) => SKIP.has(k) ? undefined : v)); } catch (e) {} }
 function load(cls) { try { const j = JSON.parse(localStorage.getItem('quest_' + cls)); if (j && (j.v === 1 || j.v === 2) && j.objs && TER) { const n = newWorld(j.cls); for (const k of ['lv', 'xp', 'party', 'arrows', 'gear', 'spells', 'potions', 'merges', 'join', 'wins', 'losses', 'bow', 'rep', 'hp']) if (j[k] !== undefined) n[k] = j[k]; n.mats = { ...n.mats, ...j.mats }; n.merges = n.merges || []; n.join = !!n.join; upgrade(n); n.msg = 'A new painted land! Your hero kept their level and bag.'; n.msgT = 0; return n; }
   if (j && j.v === 3 && j.objs && j.fog) { j.merges = j.merges || []; j.join = !!j.join; if (!j.forests || j.forests.length !== FORESTS.length) j.forests = JSON.parse(JSON.stringify(FORESTS)); upgrade(j); return j; } } catch (e) {} return null; }
@@ -549,7 +549,9 @@ function update(dt) {
   if (J.autoWalk) [wx, wy] = J.autoWalk;
   let m = Math.hypot(wx, wy); if (m < 0.15) { wx = wy = 0; m = 0; } else if (m > 1) { wx /= m; wy /= m; m = 1; }
   if (J.gather) { if (m) { J.gather = null; say('Stopped.'); } else { J.gather.t += dt; if (J.gather.t >= J.gather.T) { const g = J.gather; J.gather = null; finishGather(g); } } }
-  const sp = BASE_SP * terSpd(J.x, J.y) * (J.hp < 0.3 ? 0.6 : 1) * hungerSlow() * (J.mini || J.hunt ? 0 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
+  { let k = terSpd(J.x, J.y); for (const [ox, oy] of [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) if (terAt(J.x + ox, J.y + oy) === 3) k = Math.max(k, TER_SPD[3]);   // on or right by a path = path speed (paths are thin)
+    J.spk = (J.spk ?? k) + (k - (J.spk ?? k)) * Math.min(1, dt * 3); }   // and the speed changes gently, not in jumps
+  const sp = BASE_SP * J.spk * (J.hp < 0.3 ? 0.6 : 1) * hungerSlow() * (J.mini || J.hunt ? 0 : 1), dx = wx * sp * dt, dy = wy * sp * dt;
   if (walkable(J.x + dx, J.y + dy)) { J.x += dx; J.y += dy; } else if (walkable(J.x + dx, J.y)) J.x += dx; else if (walkable(J.x, J.y + dy)) J.y += dy;
   if (m) J.dir = Math.atan2(wy, wx); J.run = m * sp; J.phase = (J.phase || 0) + m * sp * dt * 2.4; if (Math.abs(wx) > 0.15) J.face = Math.sign(wx);
   (J.trail = J.trail || []).unshift({ x: J.x, y: J.y }); if (J.trail.length > 60) J.trail.pop();
@@ -1346,13 +1348,14 @@ function draw() {
   if (!J) return;
   document.querySelector('.bar').style.display = J.hunt ? 'none' : '';
   if (J.hunt) return drawHunt();
-  const z = Math.min(W, H) / 48;   // painted map: players smaller, the land bigger (Craig)
+  const z = Math.min(W, H) / 26;   // Craig 2026-12-09: zoomed in (players and land both bigger, same sizes to each other)
   J.cx = J.cx == null ? J.x : lerp(J.cx, J.x, 0.12); J.cy = J.cy == null ? J.y : lerp(J.cy, J.y, 0.12);
   const X = x => (x - J.cx) * z + W / 2, Y = y => (y - J.cy) * z + H / 2, vw = W / z / 2 + 4, vh = H / z / 2 + 5;
   const vis = (x, y, m = 0) => Math.abs(x - J.cx) < vw + m && Math.abs(y - J.cy) < vh + m;
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   { const x0 = Math.max(0, J.cx - vw), y0 = Math.max(0, J.cy - vh), x1 = Math.min(MAP_W, J.cx + vw), y1 = Math.min(MAP_H, J.cy + vh);   // the painting (only the part on screen)
-    if (MAPIMG.complete && MAPIMG.naturalWidth && x1 > x0 && y1 > y0) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(MAPIMG, x0 * PXU, y0 * PXU, (x1 - x0) * PXU, (y1 - y0) * PXU, X(x0), Y(y0), (x1 - x0) * z, (y1 - y0) * z); }
+    if (!PAINT) { const k = z * Math.min(DPR, 1.5); if (k !== TK) { TK = k; GT.clear(); TT.clear(); } TBUDGET = GT.size ? 6 : 60; ctx.fillStyle = SC.grass; ctx.fillRect(0, 0, W, H); stickView({ x0, y0, x1, y1, X, Y, z }, GT, renderGround, ctx); }
+    else if (MAPIMG.complete && MAPIMG.naturalWidth && x1 > x0 && y1 > y0) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(MAPIMG, x0 * PXU, y0 * PXU, (x1 - x0) * PXU, (y1 - y0) * PXU, X(x0), Y(y0), (x1 - x0) * z, (y1 - y0) * z); }
     VIEW = { x0, y0, x1, y1, X, Y, z }; }
   ctx.fillStyle = '#0b0a14'; if (X(0) > 0) ctx.fillRect(0, 0, X(0), H); if (X(MAP_W) < W) ctx.fillRect(X(MAP_W), 0, W, H); if (Y(0) > 0) ctx.fillRect(0, 0, W, Y(0)); if (Y(MAP_H) < H) ctx.fillRect(0, Y(MAP_H), W, H);
   // ground things
@@ -1435,10 +1438,180 @@ function draw() {
   if (J.ambushIn > 0) { ctx.fillStyle = `rgba(180,20,20,${0.25 + 0.2 * Math.sin(now * 30)})`; ctx.fillRect(0, 0, W, H); }
   drawHUD(fc);
 }
-let VIEW = null, LA = null, LS = null;
+// ── STICK-STYLE MAP (Craig 2026-12-09): the SAME region as the painting (same lakes, river, woods, paths, town, villages, fort,
+//    mountains, coast) but redrawn in the game's own simple drawn style, so the stick figures belong in it. Add ?paint=1 to see the painting.
+//    Drawn in 12×12-unit tiles that are kept once drawn: GT = the ground (land, water, paths, rocks, mountains, houses), TT = the trees
+//    (the tree layer is also the "tree tops" that cover and ghost whatever walks under them).
+const PAINT = /[?&]paint=1/.test(location.search);
+const hash2 = (x, y, s = 0) => { let h = Math.imul((x * 7 | 0) + s * 1013, 374761393) ^ Math.imul((y * 7 | 0) - s * 7919, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const TS = 12, GT = new Map(), TT = new Map(); let TK = 0, TBUDGET = 0;
+const SC = { grass: '#76b244', grassL: '#8cc656', grassD: '#62a038', floor: '#3f6f2d', water: '#2e6ba8', waterL: '#4f8fc8', deep: '#245a92', shore: '#d2bb82', wet: '#a8955f', path: '#c7a468', pathL: '#ddc28c', rock: '#8a857d', burnt: '#4e4643', burntD: '#3b3432', snow: '#e8eef4', sand: '#e9d79e', field1: '#dcbc4c', field2: '#c9a83a', crop1: '#5fa63a', crop2: '#4f9530' };
+const TOWN = { x: 85, y: 62, rx: 30, ry: 19, gate: 82.5 }, KEEP = { x: 88, y: 47 }, FORT = { x: 305, y: 111, w: 17, h: 11 };
+const TOWN_FIELDS = [[41, 80, 13, 8, 0], [101, 83, 14, 8, 1], [60, 86, 8, 5, 1]];
+function stickHouse(g, x, y, w, roof, wall) {   // a little house seen from the front-top: base at (x, y)
+  const h = w * 0.55, r = w * 0.48;
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 0.3, y + 0.15, w * 0.62, 0.45, 0, 0, 7); g.fill();
+  g.fillStyle = wall || '#eadfc4'; g.fillRect(x - w / 2, y - h, w, h);
+  g.strokeStyle = '#6a4a2e'; g.lineWidth = 0.12; g.strokeRect(x - w / 2, y - h, w, h); g.beginPath(); g.moveTo(x - w / 2, y - h * 0.5); g.lineTo(x + w / 2, y - h * 0.5); g.stroke();
+  g.fillStyle = '#5a3a22'; g.fillRect(x - w * 0.1, y - h * 0.62, w * 0.2, h * 0.62); g.fillStyle = '#9fd0ff'; g.fillRect(x + w * 0.22, y - h * 0.8, w * 0.14, h * 0.22); g.fillRect(x - w * 0.36, y - h * 0.8, w * 0.14, h * 0.22);
+  g.fillStyle = roof; g.beginPath(); g.moveTo(x - w / 2 - 0.35, y - h); g.lineTo(x, y - h - r); g.lineTo(x + w / 2 + 0.35, y - h); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.moveTo(x, y - h - r); g.lineTo(x + w / 2 + 0.35, y - h); g.lineTo(x, y - h); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.1; g.beginPath(); g.moveTo(x - w / 2 - 0.35, y - h); g.lineTo(x, y - h - r); g.lineTo(x + w / 2 + 0.35, y - h); g.stroke();
+}
+function stickTower(g, x, y, r, hgt, roof) {
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x + 0.4, y + 0.1, r * 1.2, r * 0.5, 0, 0, 7); g.fill();
+  g.fillStyle = '#a19c95'; g.fillRect(x - r, y - hgt, r * 2, hgt); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x + r * 0.2, y - hgt, r * 0.8, hgt);
+  g.fillStyle = '#c4bfb8'; for (let k = -1; k <= 1; k++) g.fillRect(x + k * r * 0.7 - r * 0.22, y - hgt - r * 0.4, r * 0.44, r * 0.4);
+  if (roof) { g.fillStyle = roof; g.beginPath(); g.moveTo(x - r * 1.15, y - hgt); g.lineTo(x, y - hgt - r * 2.2); g.lineTo(x + r * 1.15, y - hgt); g.fill(); g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.moveTo(x, y - hgt - r * 2.2); g.lineTo(x + r * 1.15, y - hgt); g.lineTo(x, y - hgt); g.fill(); }
+  g.fillStyle = '#2a2420'; g.fillRect(x - r * 0.18, y - hgt * 0.7, r * 0.36, r * 0.6);
+}
+function stickField(g, x, y, w, h, crop) {
+  const a = crop ? SC.crop1 : SC.field1, b = crop ? SC.crop2 : SC.field2;
+  g.fillStyle = a; g.fillRect(x, y, w, h); g.fillStyle = b; for (let i = 0; i < h; i += 1) g.fillRect(x, y + i + 0.5, w, 0.45);
+  g.strokeStyle = '#6a4a2e'; g.lineWidth = 0.16; g.strokeRect(x, y, w, h); g.beginPath(); for (let i = 0; i <= w; i += 1.6) { g.moveTo(x + i, y + h); g.lineTo(x + i, y + h + 0.5); } g.stroke();
+}
+function townGround(g) {   // the walled town (west): green inside, a paved square with a fountain, houses, the keep, walls with towers, the gate (south)
+  const T = TOWN; g.fillStyle = '#86bf52'; g.beginPath(); g.ellipse(T.x, T.y, T.rx, T.ry, 0, 0, 7); g.fill();
+  g.fillStyle = '#cdbb8e'; g.beginPath(); g.ellipse(T.x, T.y + 3, 7, 4.5, 0, 0, 7); g.fill(); g.strokeStyle = '#b2a07a'; g.lineWidth = 0.12; for (let r = 2; r < 7; r += 1.6) { g.beginPath(); g.ellipse(T.x, T.y + 3, r, r * 0.64, 0, 0, 7); g.stroke(); }
+  g.fillStyle = '#8f8a84'; g.beginPath(); g.ellipse(T.x, T.y + 3, 1.8, 1.2, 0, 0, 7); g.fill(); g.fillStyle = '#5fa8e0'; g.beginPath(); g.ellipse(T.x, T.y + 3, 1.4, 0.9, 0, 0, 7); g.fill(); g.fillStyle = '#e8f6ff'; g.fillRect(T.x - 0.15, T.y + 1.6, 0.3, 1.4);
+  g.fillStyle = SC.path; g.fillRect(T.gate - 1.2, T.y + 6, 2.4, T.ry - 6);   // street to the gate
+  const back = [], front = [];
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, rr = 0.66 + 0.16 * hash2(i, 3); const x = T.x + Math.cos(a) * T.rx * rr, y = T.y + Math.sin(a) * T.ry * rr + 2; if (Math.abs(x - T.gate) < 4 && y > T.y + 8) continue; if (Math.hypot(x - KEEP.x, (y - KEEP.y) * 1.4) < 9) continue; (y < T.y ? back : front).push([x, y, 3 + hash2(i, 5) * 1.2]); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + 0.3, x = T.x + Math.cos(a) * 12, y = T.y + 3 + Math.sin(a) * 7.5; if (Math.abs(x - T.gate) < 3 && y > T.y + 5) continue; (y < T.y ? back : front).push([x, y, 2.8]); }
+  const wall = (a0, a1) => { g.strokeStyle = '#8a857e'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(T.x, T.y, T.rx, T.ry, 0, a0, a1); g.stroke(); g.strokeStyle = '#b5b0a8'; g.lineWidth = 0.5; g.beginPath(); g.ellipse(T.x, T.y - 0.7, T.rx, T.ry, 0, a0, a1); g.stroke();
+    g.fillStyle = '#c9c4bc'; for (let a = a0; a < a1; a += 0.045) { g.fillRect(T.x + Math.cos(a) * T.rx - 0.2, T.y + Math.sin(a) * T.ry - 1.3, 0.4, 0.45); } };
+  wall(Math.PI, 2 * Math.PI);   // back wall first
+  for (const [x, y, w] of back.sort((a, b) => a[1] - b[1])) stickHouse(g, x, y, w, hash2(x, y) < 0.7 ? '#c4553c' : '#8a5a3a');
+  // the keep (north)
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(KEEP.x + 0.8, KEEP.y + 0.3, 5, 1.2, 0, 0, 7); g.fill();
+  g.fillStyle = '#a5a09a'; g.fillRect(KEEP.x - 4, KEEP.y - 6, 8, 6); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(KEEP.x + 1, KEEP.y - 6, 3, 6); g.fillStyle = '#c8c3bb'; for (let k = 0; k < 6; k++) g.fillRect(KEEP.x - 4 + k * 1.45, KEEP.y - 6.6, 0.8, 0.6);
+  stickTower(g, KEEP.x - 4, KEEP.y + 0.2, 1.3, 7.5, '#b8452f'); stickTower(g, KEEP.x + 4, KEEP.y + 0.2, 1.3, 7.5, '#b8452f'); stickTower(g, KEEP.x, KEEP.y - 2, 1.7, 9.5, '#c4553c');
+  g.strokeStyle = '#3a2a1a'; g.lineWidth = 0.12; g.beginPath(); g.moveTo(KEEP.x, KEEP.y - 13.2); g.lineTo(KEEP.x, KEEP.y - 15.5); g.stroke(); g.fillStyle = '#e03a2a'; g.beginPath(); g.moveTo(KEEP.x, KEEP.y - 15.5); g.lineTo(KEEP.x + 1.6, KEEP.y - 15); g.lineTo(KEEP.x, KEEP.y - 14.4); g.fill();
+  for (const [x, y, w] of front.sort((a, b) => a[1] - b[1])) stickHouse(g, x, y, w, hash2(x, y) < 0.7 ? '#c4553c' : '#8a5a3a');
+  // market stalls by the square
+  for (const [x, y, c] of [[T.x - 5, T.y + 1, '#3f7fd0'], [T.x + 5, T.y + 1.5, '#d04a3a'], [T.x + 6.5, T.y + 5, '#e8e0d0']]) { g.fillStyle = '#6a4a2e'; g.fillRect(x - 1.2, y - 0.9, 0.15, 0.9); g.fillRect(x + 1.05, y - 0.9, 0.15, 0.9); g.fillStyle = c; g.fillRect(x - 1.4, y - 1.5, 2.8, 0.7); g.fillStyle = '#fff'; for (let k = 0; k < 4; k += 2) g.fillRect(x - 1.4 + k * 0.7, y - 1.5, 0.7, 0.7); }
+  wall(0, Math.PI);   // the front wall over the houses
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + 0.26; const x = T.x + Math.cos(a) * T.rx, y = T.y + Math.sin(a) * T.ry; if (Math.abs(x - T.gate) < 4 && y > T.y) continue; stickTower(g, x, y + 0.4, 1.1, 3.6, '#b8452f'); }
+  // the gate
+  g.fillStyle = '#3a2c22'; g.beginPath(); g.moveTo(T.gate - 1.3, T.y + T.ry + 0.7); g.lineTo(T.gate - 1.3, T.y + T.ry - 1); g.arc(T.gate, T.y + T.ry - 1, 1.3, Math.PI, 0); g.lineTo(T.gate + 1.3, T.y + T.ry + 0.7); g.fill();
+  stickTower(g, T.gate - 2.6, T.y + T.ry + 0.8, 1.3, 4.6, '#b8452f'); stickTower(g, T.gate + 2.6, T.y + T.ry + 0.8, 1.3, 4.6, '#b8452f');
+  g.fillStyle = '#c0392b'; g.fillRect(T.gate - 2.95, T.y + T.ry - 3, 0.7, 2); g.fillRect(T.gate + 2.25, T.y + T.ry - 3, 0.7, 2);
+}
+function villageGround(g, vx, vy, i) {   // a farm village: a yard, a fence, huts, two fields
+  g.fillStyle = '#c9b07c'; g.beginPath(); g.ellipse(vx, vy, 6, 4, 0, 0, 7); g.fill();
+  stickField(g, vx + 1.5, vy - 1, 5.5, 3.5, i % 2); stickField(g, vx - 7, vy + 1.5, 5, 3, (i + 1) % 2);
+  g.strokeStyle = '#7a5532'; g.lineWidth = 0.2; g.setLineDash([0.5, 0.35]); g.beginPath(); g.ellipse(vx, vy, 8.5, 6, 0, 0, 7); g.stroke(); g.setLineDash([]);
+  const H = [[-3.5, -2.2], [0.5, -3.4], [3.8, -2.6], [-1.6, 1.8], [2.6, 2.9]].map(([dx, dy], k) => [vx + dx, vy + dy, 2.6 + hash2(i, k) * 0.8]).sort((a, b) => a[1] - b[1]);
+  for (const [x, y, w] of H) stickHouse(g, x, y, w, '#a07a42', '#c9a878');
+}
+function fortGround(g) {   // the MEGA BOSS's stone fort in the burnt land
+  const F = FORT, x0 = F.x - F.w / 2, y0 = F.y - F.h / 2;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x0 + 1, y0 + 1, F.w, F.h);
+  g.fillStyle = '#56525a'; g.fillRect(x0, y0, F.w, F.h); g.fillStyle = '#6a666e'; g.fillRect(x0 + 1.4, y0 + 1.4, F.w - 2.8, F.h - 2.8);
+  g.fillStyle = '#48444c'; g.fillRect(F.x - 4, F.y - 6, 8, 6); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(F.x + 1, F.y - 6, 3, 6); g.fillStyle = '#7a767e'; for (let k = 0; k < 6; k++) g.fillRect(F.x - 4 + k * 1.45, F.y - 6.6, 0.8, 0.6);
+  for (const [x, y] of [[x0, y0], [x0 + F.w, y0], [x0, y0 + F.h], [x0 + F.w, y0 + F.h], [F.x - 2.4, y0 + F.h], [F.x + 2.4, y0 + F.h]]) { stickTower(g, x, y + 0.4, 1.4, 4.4, null); }
+  g.fillStyle = '#1e1a1a'; g.fillRect(F.x - 1.1, y0 + F.h - 2.2, 2.2, 2.4); g.fillStyle = '#b02a20'; g.fillRect(F.x - 2.9, y0 + F.h - 3.6, 0.8, 2.4); g.fillRect(F.x + 2.1, y0 + F.h - 3.6, 0.8, 2.4);
+}
+function drawPeak(g, x, y, w, hgt, k) {
+  g.fillStyle = '#6e6a72'; g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x + w * 0.05 * (k - 0.5), y - hgt); g.lineTo(x + w / 2, y); g.fill();
+  g.fillStyle = '#9a96a0'; g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x + w * 0.05 * (k - 0.5), y - hgt); g.lineTo(x - w * 0.05, y); g.fill();
+  const t = x + w * 0.05 * (k - 0.5); g.fillStyle = '#f4f7fb'; g.beginPath(); g.moveTo(t - w * 0.2, y - hgt * 0.6); g.lineTo(t, y - hgt); g.lineTo(t + w * 0.2, y - hgt * 0.6); g.lineTo(t + w * 0.08, y - hgt * 0.68); g.lineTo(t - w * 0.04, y - hgt * 0.58); g.closePath(); g.fill();
+}
+function drawRock(g, x, y, r, s) {
+  const poly = (lift, sc) => { g.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, rr = r * sc * (0.78 + 0.3 * hash2(s, k)); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7 - lift); } g.closePath(); g.fill(); };
+  const h = r * 0.9; g.fillStyle = 'rgba(0,0,0,.22)'; poly(-0.25, 1.05);
+  for (let k = 0; k <= 3; k++) { g.fillStyle = `rgb(${110 + k * 12},${106 + k * 12},${98 + k * 12})`; poly(h * k / 3, 1 - k * 0.08); }
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.ellipse(x - r * 0.25, y - h - r * 0.15, r * 0.35, r * 0.18, -0.3, 0, 7); g.fill();
+  g.fillStyle = '#7aa848'; if (hash2(s, 99) < 0.5) { g.beginPath(); g.ellipse(x + r * 0.3, y - h * 0.4, r * 0.25, r * 0.12, 0, 0, 7); g.fill(); }
+}
+function drawDeadTree(g, x, y, s) {
+  g.strokeStyle = '#2a211e'; g.lineCap = 'round'; g.lineWidth = 0.22; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 0.1, y - 2.2); g.stroke(); g.lineWidth = 0.12; g.beginPath();
+  for (let k = 0; k < 4; k++) { const hy = y - 1 - k * 0.35, d = (k % 2 ? 1 : -1) * (0.6 + hash2(s, k) * 0.6); g.moveTo(x + 0.05, hy); g.lineTo(x + d, hy - 0.7); g.lineTo(x + d * 1.3, hy - 0.9); } g.stroke();
+}
+function drawTree(g, t) {   // t: { x, y, pine, s, h }
+  const { x, y } = t;
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 0.4, y + 0.05, 1.05, 0.38, 0, 0, 7); g.fill();
+  g.fillStyle = '#5a3f26'; g.fillRect(x - 0.12, y - 0.8, 0.24, 0.8);
+  if (t.pine) { const w = 0.95 + t.s * 0.35, H = t.h; const cols = ['#1d4424', '#265530', '#2f6638', '#3a7a42'];
+    for (let k = 0; k < 4; k++) { const yy = y - 0.55 - k * H * 0.2, ww = w * (1 - k * 0.2); g.fillStyle = cols[k]; g.beginPath(); g.moveTo(x - ww, yy); g.lineTo(x + ww, yy); g.lineTo(x, yy - H * 0.38); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.moveTo(x, yy); g.lineTo(x + ww, yy); g.lineTo(x, yy - H * 0.38); g.fill(); } }
+  else { const r = 0.85 + t.s * 0.35, cy = y - 1.25 - r * 0.5;
+    g.fillStyle = '#2e5a24'; g.beginPath(); g.arc(x, cy, r, 0, 7); g.fill(); g.fillStyle = '#477f32'; g.beginPath(); g.arc(x - r * 0.22, cy - r * 0.2, r * 0.75, 0, 7); g.fill();
+    g.fillStyle = '#66a444'; g.beginPath(); g.arc(x - r * 0.35, cy - r * 0.38, r * 0.4, 0, 7); g.fill(); g.fillStyle = '#86c25a'; g.beginPath(); g.arc(x - r * 0.42, cy - r * 0.48, r * 0.16, 0, 7); g.fill(); }
+}
+const treesNear = (x0, y0, x1, y1) => {   // the trees standing in [x0,x1]×[y0,y1] (same every time)
+  const L = [];
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(TGH - 1, Math.ceil(y1)); y++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(TGW - 1, Math.ceil(x1)); x++) {
+    if (terAt(x, y) !== 1) continue; const n = hash2(x, y, 4) < 0.35 ? 2 : 1;
+    for (let k = 0; k < n; k++) { const tx = x + 0.15 + 0.7 * hash2(x, y, 10 + k), ty = y + 0.15 + 0.7 * hash2(x, y, 20 + k); if (tx < x0 || tx > x1 || ty < y0 || ty > y1) continue;
+      const fo = terAt(x, y - 1) !== 1 && terAt(x - 1, y) !== 1 && terAt(x + 1, y) !== 1 ? 0.6 : 1;   // edges: a bit smaller
+      L.push({ x: tx, y: ty, pine: hash2(x, y, 30 + k) < 0.66, s: hash2(x, y, 40 + k) * fo, h: (2.4 + hash2(x, y, 50 + k) * 1.2) * (0.8 + 0.2 * fo) }); } }
+  return L.sort((a, b) => a.y - b.y);
+};
+function renderGround(tx, ty) {
+  const c = document.createElement('canvas'), x0 = tx * TS, y0 = ty * TS, x1 = x0 + TS, y1 = y0 + TS; c.width = c.height = Math.ceil(TS * TK);
+  const g = c.getContext('2d'); g.setTransform(TK, 0, 0, TK, -x0 * TK, -y0 * TK); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.fillStyle = SC.grass; g.fillRect(x0, y0, TS, TS);
+  for (let y = Math.floor(y0 / 3) * 3 - 3; y < y1 + 3; y += 3) for (let x = Math.floor(x0 / 3) * 3 - 3; x < x1 + 3; x += 3) { const r = hash2(x, y, 1); g.fillStyle = r < 0.33 ? SC.grassL : r < 0.66 ? SC.grassD : 'rgba(0,0,0,0)'; g.globalAlpha = 0.5; g.beginPath(); g.ellipse(x + 1.5, y + 1.5, 1.6 + r, 1 + r * 0.6, r * 3, 0, 7); g.fill(); } g.globalAlpha = 1;
+  const cells = k => { const L = []; for (let y = Math.floor(y0) - 2; y <= y1 + 2; y++) for (let x = Math.floor(x0) - 2; x <= x1 + 2; x++) if (terAt(x, y) === k) L.push([x + 0.5, y + 0.5]); return L; };
+  const blob = (L, r, col) => { if (!L.length) return; g.fillStyle = col; g.beginPath(); for (const [x, y] of L) { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); } g.fill(); };
+  const F = cells(1), B = cells(7), S = cells(5), R = cells(4), D = cells(6), P = cells(3), Wt = cells(2);
+  blob(F, 0.85, SC.floor); blob(B, 0.9, SC.burnt);
+  g.fillStyle = 'rgba(30,24,22,.22)'; for (const [x, y] of B) if (hash2(x, y, 2) < 0.12) { g.beginPath(); g.ellipse(x, y, 1.2 + hash2(x, y, 5), 0.5, hash2(x, y, 6) * 3, 0, 7); g.fill(); }   // cracks and ash
+  blob(S, 0.9, '#8e8a92'); blob(R, 0.75, '#8f9a74'); blob(D, 0.9, SC.sand);
+  { const key = new Set(P.map(([x, y]) => x + ',' + y)), seg = [];   // paths: smooth bands joining neighbouring path squares
+    for (const [x, y] of P) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (key.has((x + dx) + ',' + (y + dy))) seg.push([x, y, x + dx, y + dy]);
+    const band = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for (const [a, b, c, d] of seg) { g.moveTo(a, b); g.lineTo(c, d); } for (const [x, y] of P) { g.moveTo(x, y); g.lineTo(x + 0.01, y); } g.stroke(); };
+    band(1.5, '#a88a52'); band(1.15, SC.path);
+    g.fillStyle = SC.pathL; for (const [x, y] of P) if (hash2(x, y, 3) < 0.25) { g.beginPath(); g.ellipse(x + hash2(x, y, 4) * 0.4 - 0.2, y, 0.22, 0.12, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#9a8a72'; for (const [x, y] of P) if (hash2(x, y, 8) < 0.15) { g.beginPath(); g.arc(x - 0.3 + hash2(x, y, 9) * 0.6, y + 0.2, 0.1, 0, 7); g.fill(); } }
+  blob(Wt, 1.25, SC.wet); blob(Wt, 1.05, SC.shore); blob(Wt, 0.8, SC.water); blob(Wt.filter(([x, y]) => terAt(x - 2, y) === 2 && terAt(x + 2, y) === 2 && terAt(x, y - 2) === 2 && terAt(x, y + 2) === 2), 0.9, SC.deep);
+  g.strokeStyle = 'rgba(230,245,255,.55)'; g.lineWidth = 0.1; g.beginPath(); for (const [x, y] of Wt) if (hash2(x, y, 6) < 0.12) { g.moveTo(x - 0.5, y); g.quadraticCurveTo(x, y - 0.25, x + 0.5, y); } g.stroke();
+  // bridges: path squares with water on both sides
+  for (const [x, y] of P) { const ew = terAt(x - 1, y) === 2 || terAt(x + 1, y) === 2, ns = terAt(x, y - 1) === 2 || terAt(x, y + 1) === 2; if (!ew && !ns) continue;
+    g.fillStyle = '#8a6238'; g.fillRect(x - 0.85, y - 0.85, 1.7, 1.7); g.strokeStyle = '#5a3c20'; g.lineWidth = 0.1; g.beginPath(); for (let k = -0.7; k <= 0.8; k += 0.35) { if (ns) { g.moveTo(x - 0.85, y + k); g.lineTo(x + 0.85, y + k); } else { g.moveTo(x + k, y - 0.85); g.lineTo(x + k, y + 0.85); } } g.stroke(); }
+  // little things on the grass: flowers and tufts
+  for (let y = Math.floor(y0); y < y1; y++) for (let x = Math.floor(x0); x < x1; x++) { if (terAt(x, y) !== 0) continue; const r = hash2(x, y, 7); if (r < 0.1) { g.fillStyle = ['#fff6a0', '#ff9ab0', '#ffffff', '#b8a0ff'][(r * 40 | 0) % 4]; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + 0.3 + hash2(x, y, k) * 0.5, y + 0.3 + hash2(y, x, k) * 0.5, 0.08, 0, 7); g.fill(); } } else if (r < 0.3) { g.strokeStyle = '#4f8a2e'; g.lineWidth = 0.07; g.beginPath(); const bx = x + hash2(x, y, 8), by = y + hash2(x, y, 9); g.moveTo(bx - 0.15, by - 0.25); g.lineTo(bx, by); g.lineTo(bx + 0.12, by - 0.3); g.stroke(); } }
+  // tall things, back to front: rocks, mountain peaks, dead trees
+  const T = [];
+  for (let y = Math.floor(y0) - 1; y <= y1 + 7; y++) for (let x = Math.floor(x0) - 4; x <= x1 + 4; x++) { const k = terAt(x, y), r = hash2(x, y, 11);
+    if (k === 5 && x % 3 === 0 && y % 2 === 0 && r < 0.75) T.push([y + 0.5, () => drawPeak(g, x + 0.5 + hash2(x, y, 12) * 1.5, y + 1, 4 + hash2(x, y, 13) * 3, 3.5 + hash2(x, y, 14) * 3.5, hash2(x, y, 15))]);
+    else if (k === 4 && r < 0.3) T.push([y + 0.5, () => drawRock(g, x + 0.5, y + 0.6, 0.7 + hash2(x, y, 16) * 0.7, x * 31 + y)]);
+    else if (k === 7 && r < 0.1) T.push([y + 0.5, () => drawDeadTree(g, x + 0.5, y + 0.6, x * 17 + y)]);
+    else if (k === 7 && r < 0.11) T.push([y + 0.5, () => drawRock(g, x + 0.5, y + 0.6, 0.5 + hash2(x, y, 16) * 0.5, x * 31 + y)]); }
+  for (const [, f] of T.sort((a, b) => a[0] - b[0])) f();
+  // places: the town, the villages, the fields, the fort
+  const near = (x, y, r) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1;
+  if (near(TOWN.x, TOWN.y - 4, 36)) { for (const [fx, fy, fw, fh, cr] of TOWN_FIELDS) stickField(g, fx, fy, fw, fh, cr); townGround(g); }
+  VILLAGES.forEach(([, vx, vy], i) => { if (near(vx, vy, 13)) villageGround(g, vx, vy, i); });
+  if (near(FORT.x, FORT.y, 16)) fortGround(g);
+  return c;
+}
+function renderTrees(tx, ty) {
+  const c = document.createElement('canvas'), x0 = tx * TS, y0 = ty * TS; c.width = c.height = Math.ceil(TS * TK);
+  const g = c.getContext('2d'); g.setTransform(TK, 0, 0, TK, -x0 * TK, -y0 * TK);
+  for (const t of treesNear(x0 - 1.5, y0 - 0.5, x0 + TS + 1.5, y0 + TS + 4)) drawTree(g, t);
+  return c;
+}
+function tileGet(M, tx, ty, make) {
+  const key = tx + ',' + ty; let c = M.get(key);
+  if (c) { M.delete(key); M.set(key, c); return c; }
+  if (TBUDGET <= 0) return null; TBUDGET--; c = make(tx, ty); M.set(key, c); if (M.size > 70) M.delete(M.keys().next().value); return c;
+}
+function stickView(V, M, make, g) {   // draw the tiles on screen
+  for (let ty = Math.floor(V.y0 / TS); ty * TS < V.y1; ty++) for (let tx = Math.floor(V.x0 / TS); tx * TS < V.x1; tx++) { const c = tileGet(M, tx, ty, make); if (c) g.drawImage(c, V.X(tx * TS), V.Y(ty * TS), TS * V.z + 0.6, TS * V.z + 0.6); }
+}
+let MINIMAP = null;
+function miniMap() {   // the little map: the same land, one pixel per unit
+  if (MINIMAP || !TER) return MINIMAP; MINIMAP = document.createElement('canvas'); MINIMAP.width = TGW; MINIMAP.height = TGH; const g = MINIMAP.getContext('2d'), im = g.createImageData(TGW, TGH);
+  const C = [[118, 178, 68], [52, 100, 40], [46, 107, 168], [199, 164, 104], [138, 133, 125], [232, 238, 244], [233, 215, 158], [78, 70, 67]];
+  for (let i = 0; i < TER.length; i++) { const c = C[TER[i]] || C[0]; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); g.fillStyle = '#c4553c'; g.beginPath(); g.ellipse(TOWN.x, TOWN.y, TOWN.rx * 0.8, TOWN.ry * 0.8, 0, 0, 7); g.fill(); g.fillStyle = '#56525a'; g.fillRect(FORT.x - 8, FORT.y - 5, 16, 10); return MINIMAP;
+}
+let VIEW = null, LA = null, LS = null, LC = null;
 const layer = c => { c = c || document.createElement('canvas'); if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; } const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H); return c; };
 const underAt = (x, y) => terAt(x, y) === 1 || terAt(x, y - 0.6) === 1;   // feet (or just behind them) in the forest = walking under the trees
-function drawCanopy(g) { const V = VIEW; if (!V || !CANIMG.complete || !CANIMG.naturalWidth || V.x1 <= V.x0) return; g.imageSmoothingEnabled = true; g.drawImage(CANIMG, V.x0 * PXU, V.y0 * PXU, (V.x1 - V.x0) * PXU, (V.y1 - V.y0) * PXU, V.X(V.x0), V.Y(V.y0), (V.x1 - V.x0) * V.z, (V.y1 - V.y0) * V.z); }
+function drawCanopy(g) { const V = VIEW; if (V && !PAINT) { TBUDGET = Math.max(TBUDGET, TT.size ? 6 : 60); return stickView(V, TT, renderTrees, g); } if (!V || !CANIMG.complete || !CANIMG.naturalWidth || V.x1 <= V.x0) return; g.imageSmoothingEnabled = true; g.drawImage(CANIMG, V.x0 * PXU, V.y0 * PXU, (V.x1 - V.x0) * PXU, (V.y1 - V.y0) * PXU, V.X(V.x0), V.Y(V.y0), (V.x1 - V.x0) * V.z, (V.y1 - V.y0) * V.z); }
 function drawLayers(D) {   // Craig 2026-12-08: everything that moves goes UNDER the tree tops — a see-through silhouette where the trees cover it, real at the edge
   const under = [], top = [], labels = [];
   for (const d of D) (d.y === 1e9 ? labels : d.x != null && underAt(d.x, d.y) ? under : top).push(d);
@@ -1446,10 +1619,10 @@ function drawLayers(D) {   // Craig 2026-12-08: everything that moves goes UNDER
   const main = ctx;
   for (const d of under) d.f();   // 1. the things under the trees, drawn normally …
   LA = layer(LA); ctx = LA.getContext('2d'); for (const d of under) d.f(); ctx = main;   // (and again on their own, for the silhouette)
-  drawCanopy(main);   // 2. … the tree tops over them …
+  LC = layer(LC); drawCanopy(LC.getContext('2d')); main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.drawImage(LC, 0, 0); main.restore();   // 2. … the tree tops over them …
   LS = layer(LS); const g = LS.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LA, 0, 0);   // 3. … and their shape again on top, dark and see-through, only where the trees cover them
   g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(225,240,255,.45)'; g.fillRect(0, 0, LS.width, LS.height);   // a pale ghost in their own colours, seen through the leaves
-  g.globalCompositeOperation = 'destination-in'; g.setTransform(DPR, 0, 0, DPR, 0, 0); drawCanopy(g); g.globalCompositeOperation = 'source-over';
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(LC, 0, 0); g.globalCompositeOperation = 'source-over';
   main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = 0.6; main.drawImage(LS, 0, 0); main.restore();
   for (const d of top) d.f(); for (const d of labels) d.f();
 }
@@ -1503,7 +1676,7 @@ function drawHUD(fc) {
   // little map (top right, under the buttons)
   const mw = Math.min(300, W * 0.3), mh = mw * MAP_H / MAP_W, mx = W - mw - 12, my = 64, k = mw / MAP_W;
   ctx.fillStyle = 'rgba(8,8,16,.85)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8); ctx.fillStyle = '#4b6b2f'; ctx.fillRect(mx, my, mw, mh);
-  if (MAPIMG.complete && MAPIMG.naturalWidth) ctx.drawImage(MAPIMG, mx, my, mw, mh);
+  if (!PAINT && miniMap()) { ctx.imageSmoothingEnabled = true; ctx.drawImage(MINIMAP, mx, my, mw, mh); } else if (MAPIMG.complete && MAPIMG.naturalWidth) ctx.drawImage(MAPIMG, mx, my, mw, mh);
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(fc, mx - FOG * k, my - FOG * k, (FW + 2) * FOG * k, (FH + 2) * FOG * k); ctx.restore();
   const MC = { camp: '#ff6b5a', boss: '#ff3b2f', village: '#ffd27a', site: '#ff8a3d', mine: '#c8d2dc', crystal: '#c9a8ff', friend: '#7ad7ff' };
   for (const o of J.objs) { if (o.gone || !MC[o.t] || !seen(o.x, o.y)) continue; const s = o.t === 'boss' ? 7 : o.t === 'village' ? 5 : 4; ctx.fillStyle = o.done ? '#777' : o.prize ? '#ffd27a' : MC[o.t]; ctx.fillRect(mx + o.x * k - s / 2, my + o.y * k - s / 2, s, s); }
