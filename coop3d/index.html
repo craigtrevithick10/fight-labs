@@ -237,7 +237,7 @@ function newRound() {   // alone or hosting: everyone back to the start. Your te
   if (QUEST) questSetup();
 }
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
-const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4, sc: 0.6 },
+const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
   ghoul: { col: '#bdb3a0', dark: '#8a8070', wp: 'daggers', spd: 1.1, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.85 },
   werewolf: { col: '#7a5634', dark: '#4e3620', wp: 'daggers', spd: 1.45, hp: 1.7, sc: 1.3 }, necro: { col: '#2c4a34', dark: '#1a2c20', mage: 1, hp: 1.1 }, vampire: { col: '#5a0c18', dark: '#2a0610', wp: 'sword', spd: 1.2, hp: 2.4, sc: 1.1 } };
 function questSetup() {   // your level + gear, the enemies the map sent, and your friends from the map
@@ -248,6 +248,7 @@ function questSetup() {   // your level + gear, the enemies the map sent, and yo
     Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, mage: q.c === 'mage' || q.c === 'necro', dummy: false, strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5,
       name: boss ? 'THE BOSS' : 'RED ' + q.c.toUpperCase() + ' L' + lv, maxHp: boss ? 420 : Math.round(100 * (1 + 0.18 * (lv - 1))), qd: boss ? 1.5 : 1 + 0.08 * (lv - 1) });
     if (boss) { F.sc = F.sc0 = 1.35; F.shN = 12; } F.wp = boss ? 'hammer' : archer ? 'sword' : WEAPONS[q.wp] ? q.wp : pickWp(lv); if (!archer && !boss && F.wp !== 'sword') F.name = 'RED ' + WEAPONS[F.wp].who + ' L' + lv;
+    if (q.champ) { F.maxHp = Math.round(F.maxHp * 1.7); F.qd *= 1.2; F.name = 'LEADER ' + q.c.toUpperCase() + ' L' + lv; F.sc = F.sc0 = 1.12; }   // a camp's champion in a duel
     const cr = CREA[q.c]; if (cr) { F.cre = q.c; F.name = q.c.toUpperCase() + ' L' + lv; F.maxHp = Math.round(F.maxHp * cr.hp); if (cr.wp) F.wp = cr.wp; F.spdK = cr.spd || 1; if (cr.sc) F.sc = F.sc0 = cr.sc; if (cr.skel) F.skel = true;
       const R = rigs[F.slot]; if (R && cr.col) { R.mat.color.set(cr.col); R.matD.color.set(cr.dark); if (cr.ghost) for (const m of [R.mat, R.matD]) { m.transparent = true; m.opacity = 0.45; } } }
     if (QUEST.unaware) { F.sleepT = 2.6; F.yaw = 0; }   // caught off guard: they are slow to react (free first hits)
@@ -275,7 +276,7 @@ let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, ju
 const keys = {};
 
 // ── control layout (HUD)
-const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30, R }; };
+const mpad = () => { const R = Math.min(W * 0.17, H * 0.2); return { cx: R + 30, cy: H - R - 30 - Math.min(64, H * 0.08), R }; };   // lifted: room below to slide into DUCK without hitting the iPad's home-swipe edge
 const cbtn = () => { const Pd = pad(), r = Math.min(W, H) * 0.06; return { cx: Math.min(W - r - 8, Pd.cx + Pd.R * 0.98), cy: Math.max(r + 70, Pd.cy - Pd.R * 0.98), r }; };   // 🎥 arrow cam: top-right of the bow circle (Craig)
 const acam = { on: false, held: false, id: null, downAt: 0, ar: null, landT: 0 };   // tap = on/off for every shot · hold = only while held
 const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.075; return { cx: Math.max(r + 16, M.cx - M.R * 0.55), cy: M.cy - M.R - r - 34, r }; };   // above the move pad, to the left (Craig)
@@ -2418,7 +2419,7 @@ function padFlick() {   // a FAST flick on the move pad: up = jump, down = duck 
   const o = h[0], dx = mtouch.x - o[0], dy = mtouch.y - o[1], need = M.R * 0.4;
   if (Math.abs(dx) > need && Math.abs(dx) > Math.abs(dy) * 1.2 && !mtouch.rolled) { rollReq = Math.sign(dx); mtouch.rolled = true; }
   if (Math.hypot(dx, dy) < M.R * 0.1) mtouch.jumped = mtouch.rolled = false;   // finger has settled: ready to roll again
-  mtouch.duck = mtouch.y > M.cy + M.R * 1.05;   // DUCK: finger slid past the bottom edge of the pad (Craig: walking back used to duck by mistake)
+  mtouch.duck = mtouch.y > M.cy + M.R * 0.98;   // DUCK: finger slid past the bottom edge of the pad (Craig: walking back used to duck by mistake)
 }
 function padMove() {
   if (mtouch && mtouch.aimed) return { f: 0, s: 0 };   // this finger was aiming: lift it before it walks again
@@ -2521,10 +2522,33 @@ function skelPose(F, R) {   // after the body is posed: bone colour on, the extr
     K.sock[i].position.copy(at); K.sock[i].scale.setScalar(hr * 0.3); K.eyes[i].position.copy(at).addScaledVector(fw, hr * 0.12); K.eyes[i].scale.setScalar(hr * 0.12 * (0.8 + 0.2 * Math.sin(performance.now() / 120 + i))); }
   K.jaw.position.copy(h).addScaledVector(fw, hr * 0.55).add(V(0, -hr * 0.75, 0)); K.jaw.scale.set(hr * 1.1, hr * 0.3, hr * 0.6); K.jaw.rotation.set(0, FY.yaw, 0);
 }
+function batParts(R) {   // a real bat (Craig: bats looked like little humans): round furry body, big ears, red eyes, two scalloped wings that flap
+  const G = new THREE.Group(), fur = new THREE.MeshStandardMaterial({ color: '#4a3a5c', roughness: 0.9, emissive: '#1a0e26' }), wingM = new THREE.MeshStandardMaterial({ color: '#6a4a86', roughness: 0.7, side: THREE.DoubleSide, emissive: '#3a1850' }), eyeM = new THREE.MeshBasicMaterial({ color: '#ff3040' });
+  const add = (m, x, y, z, sx, sy, sz) => { m.position.set(x, y, z); if (sx) m.scale.set(sx, sy, sz); m.castShadow = true; G.add(m); return m; };
+  add(new THREE.Mesh(sphGeo, fur), 0, 0, 0, 0.17, 0.2, 0.15);   // body
+  add(new THREE.Mesh(sphGeo, fur), 0, 0.2, 0.05, 0.12, 0.11, 0.11);   // head
+  for (const d of [-1, 1]) { const ear = add(new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 8), fur), d * 0.06, 0.32, 0.04); ear.rotation.z = -d * 0.3;
+    add(new THREE.Mesh(sphGeo, eyeM), d * 0.04, 0.22, 0.15, 0.022, 0.022, 0.022); }
+  const sh = new THREE.Shape(); sh.moveTo(0, 0.05); sh.lineTo(0.32, 0.16); sh.lineTo(0.62, 0.1); sh.quadraticCurveTo(0.54, -0.02, 0.5, -0.14); sh.quadraticCurveTo(0.42, -0.04, 0.33, -0.12); sh.quadraticCurveTo(0.25, -0.02, 0.16, -0.12); sh.quadraticCurveTo(0.1, -0.03, 0, -0.1); sh.lineTo(0, 0.05);
+  const wg = new THREE.ShapeGeometry(sh); wg.rotateX(-0.35);   // the wing spreads out to the side, facing front (a bat seen head-on shows its whole wing), swept back a little
+  R.batW = [-1, 1].map(d => { const pv = new THREE.Group(); pv.position.set(d * 0.1, 0.04, 0); pv.scale.x = d; const m = new THREE.Mesh(wg, wingM); m.castShadow = true; pv.add(m); G.add(pv); return pv; });
+  G.scale.setScalar(1.45); scene.add(G); R.batG = G;
+}
+function batPose(F, R) {
+  if (F.cre !== 'bat') { if (R.batG) { R.batG.visible = false; } return; }
+  if (!R.batG) batParts(R);
+  for (const m of R.all) m.visible = false; for (const j of R.joints || []) j.visible = false;   // no stick man under it
+  const t = performance.now() / 1000, ph = (F.idx || 0) * 1.7, G = R.batG, fv = fwdOf(F); G.visible = true;
+  if (F.ko) { G.position.set(F.x, 0.12, F.z); G.rotation.set(-1.3, Math.atan2(fv.x, fv.z), 0); R.batW.forEach(w => w.rotation.z = 0.1); return; }   // down: lies on the ground, wings flat
+  const hov = 1.25 + 0.12 * Math.sin(t * 5 + ph) + (F.y || 0), atk = F.mv ? 0.35 : 0;   // flies at head height; dips when it bites
+  G.position.set(F.x + fv.x * atk * 0.5, hov - atk * 0.4, F.z + fv.z * atk * 0.5); G.rotation.set(0.15 + atk, Math.atan2(fv.x, fv.z), 0.12 * Math.sin(t * 2 + ph));
+  const fl = Math.sin(t * 16 + ph); R.batW.forEach(w => w.rotation.z = 0.35 + fl * 0.8);
+}
 function poseRig(F, R) {   // the body, with limbs as thick as his size (the Stone Giant extra thick; a skeleton thin)
   LIMB_K = (F.sc || 1) * (F.slot === 'g0' ? 1.7 : 1) * (F.skel || zapX(F) ? 0.45 : 1);
   try { poseRig0(F, R); } finally { if (LIMB_K !== 1) { for (const j of R.joints) j.scale.multiplyScalar(LIMB_K); if (F.slot === 'g0') R.head.scale.multiplyScalar(1.25); } LIMB_K = 1; }
   skelPose(F, R); if (F.slot === 'g0') giantLook(F, R);
+  if (F.cre === 'bat' || R.batG) batPose(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
@@ -2693,11 +2717,12 @@ function drawHUD() {
     hx.font = '800 11px system-ui'; hx.fillStyle = 'rgba(255,225,170,.7)'; hx.fillText("you can't move while drawing", M.cx, M.cy + M.R + 16);
   } else {
   hx.fillStyle = 'rgba(110,200,255,.1)'; hx.beginPath(); hx.arc(M.cx, M.cy, M.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(120,200,255,.55)'; hx.lineWidth = 4; hx.stroke();
-  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ↑ & let go = JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('slide off the bottom = DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.font = '800 10px system-ui'; hx.fillText('flick ⇆ = ROLL', M.cx, M.cy + 20); hx.font = '800 12px system-ui';
+  hx.fillStyle = 'rgba(160,215,255,.6)'; hx.font = '800 12px system-ui'; hx.fillText('▲ AT HIM', M.cx, M.cy - M.R * 0.5); hx.fillText('BACK ▼', M.cx, M.cy + M.R * 0.58); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.fillText('flick ↑ & let go = JUMP', M.cx, M.cy - M.R * 0.78); hx.fillText('slide down here ▼ = DUCK', M.cx, M.cy + M.R * 0.84); hx.fillStyle = 'rgba(160,215,255,.6)'; hx.fillText('◀ CIRCLE', M.cx - M.R * 0.55, M.cy + 4); hx.fillText('CIRCLE ▶', M.cx + M.R * 0.55, M.cy + 4); hx.fillStyle = 'rgba(255,225,160,.75)'; hx.font = '800 10px system-ui'; hx.fillText('flick ⇆ = ROLL', M.cx, M.cy + 20); hx.font = '800 12px system-ui';
   hx.font = '800 14px system-ui'; hx.fillStyle = 'rgba(140,205,255,.85)'; hx.fillText('MOVE', M.cx, M.cy - M.R - 10);
   let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > M.R ? M.R / d : 1; kx += dx * f; ky += dy * f; }
   hx.fillStyle = mtouch ? (mtouch.duck ? 'rgba(255,200,120,.8)' : 'rgba(140,205,255,.7)') : 'rgba(140,205,255,.3)'; hx.beginPath(); hx.arc(kx, ky, 24, 0, 7); hx.fill();
-  if (mtouch && mtouch.duck) { hx.fillStyle = '#ffd27a'; hx.font = '900 13px system-ui'; hx.fillText('DUCKING', kx, ky + 40); }
+  { const dk = !!(mtouch && mtouch.duck), zy = M.cy + M.R + 8, zh = Math.min(52, H * 0.065); hx.fillStyle = dk ? 'rgba(255,200,120,.55)' : 'rgba(255,200,120,.14)'; hx.strokeStyle = 'rgba(255,200,120,.6)'; hx.lineWidth = 2; hx.beginPath(); hx.roundRect(M.cx - M.R * 0.8, zy, M.R * 1.6, zh, 12); hx.fill(); hx.stroke();   // the DUCK strip under the pad: slide your finger into it and hold
+    hx.fillStyle = dk ? '#2a1a08' : 'rgba(255,215,150,.9)'; hx.font = '900 14px system-ui'; hx.fillText(dk ? '⤓ DUCKING' : '⤓ DUCK (slide into here)', M.cx, zy + zh / 2 + 5); }
   }
   if (!P.archer) btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
   if (!P.archer && wpOf(P).sp) { const Pd = pad(), W0 = wpOf(P), cd = P.spCD || 0; hx.save(); hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = cd > 0 ? 'rgba(210,210,210,.7)' : W0.glow;   // the special sword's special: ready or not
@@ -2762,7 +2787,7 @@ const up = e => { const id = e.pointerId;
     if (c && !P.ko) { if (NET.role === 'guest') sendHost({ t: 'sw', k: c.k, power: c.power }); else P.queue = { ...c, at: performance.now() }; lastMove = { txt: MOVES[c.k].name + '  ×' + c.power.toFixed(1), at: performance.now() }; } touch = null; }
   if (acam.id === id) { acam.id = null; acam.held = false; if (performance.now() - acam.downAt < 280) acam.on = !acam.on; LOG.push('acam ' + (acam.on ? 'on' : 'off')); }   // quick tap = switch on/off; a hold = only while held
   if (jtouch && id === jtouch.id) jtouch = null; if (dtouch && id === dtouch.id) dtouch = null;
-  if (mtouch && id === mtouch.id && !mtouch.aimed) { const M = mpad(), up = mtouch.y0 - mtouch.y, sd = Math.abs(mtouch.x - mtouch.x0); if (performance.now() - mtouch.t0 < 450 && up > M.R * 0.3 && up > sd * 1.2) jumpReq = true; }   // JUMP: a quick flick up and let go
+  if (mtouch && id === mtouch.id && !mtouch.aimed) { const M = mpad(), up = mtouch.y0 - mtouch.y, sd = Math.abs(mtouch.x - mtouch.x0); if (performance.now() - mtouch.t0 < 750 && up > M.R * 0.25 && up > sd * 1.1) { jumpReq = true; lastMove = { txt: 'JUMP!', at: performance.now() }; } }   // JUMP: a quick flick up and let go
   if (stouch && id === stouch.id) stouch = null; if (mtouch && id === mtouch.id) mtouch = null; };
 hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keydown', e => { if (e.code === 'KeyT' && started && P && P.archer) quickTarget(); }); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);

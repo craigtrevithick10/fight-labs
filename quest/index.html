@@ -53,6 +53,62 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 @keyframes crack{from{stroke-dashoffset:200}to{stroke-dashoffset:0}}
 .dTap{font:700 12px system-ui;color:var(--dim);margin-top:8px;height:16px}
 #bFood{position:relative} #bFood.hungry{border-color:#ff6b5a;color:#ff6b5a;animation:hp 1s infinite} @keyframes hp{50%{background:#4a1a20}}
+/* bag (Craig 2026-12-08: a better-looking bag) */
+.card.wide{max-width:760px}
+.bagHead{display:flex;align-items:center;justify-content:space-between} .bagHead button{min-height:36px;padding:6px 14px}
+.tabs{display:flex;gap:6px;margin:4px 0 6px} .tabs .tab{flex:1;background:#2c2450;color:var(--ink);border:2px solid #3a3160} .tabs .tab.on{background:var(--gold);color:#241a00;border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}
+.itm{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:86px;padding:8px 4px 6px!important;border-radius:12px!important;
+  background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--rc) 28%,#2a2245),#1b1630 75%)!important;border:2px solid color-mix(in srgb,var(--rc) 75%,transparent)!important;color:var(--ink)!important}
+.itm .ii{font-size:34px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))} .itm .in{font:700 11px system-ui;color:#e8e0f4;text-align:center;line-height:1.1}
+.itm .ic{position:absolute;top:4px;right:5px;background:#000a;border:1px solid var(--rc);border-radius:9px;padding:0 6px;font:900 12px system-ui;color:#fff}
+.itm.none{opacity:.38} .itm.unk .ii{color:#5a5078;font-weight:900;font-size:30px} .itm.unk{background:#15112a!important;border-style:dashed!important}
+.itm.glow:not(.none){box-shadow:0 0 12px color-mix(in srgb,var(--rc) 70%,transparent),inset 0 0 10px color-mix(in srgb,var(--rc) 35%,transparent);animation:itmG 2.4s ease-in-out infinite}
+@keyframes itmG{50%{box-shadow:0 0 20px var(--rc),inset 0 0 14px color-mix(in srgb,var(--rc) 45%,transparent)}}
+.itm.sel{outline:3px solid #fff;outline-offset:1px} .itm.kit{min-height:92px}
+.idet{display:flex;gap:12px;align-items:center;margin:6px 0 4px;padding:10px;border-radius:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--rc,#666) 25%,#211b38),#211b38);border:2px solid var(--rc,#3a3160)}
+.idet.hint{border-style:dashed;justify-content:center} .idet .dI{font-size:52px;min-width:64px;text-align:center;filter:drop-shadow(0 0 10px var(--rc))}
+.rTag{display:inline-block;padding:1px 8px;border-radius:8px;background:var(--rc);color:#120c20;font:900 11px system-ui;letter-spacing:.5px}
+.hero{display:flex;gap:12px;align-items:center} .hBig{font-size:54px}
+.bar{position:relative;height:18px;border-radius:9px;background:#0006;margin-top:6px;overflow:hidden} .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px} .bar span{position:relative;font:800 11px system-ui;padding-left:8px;line-height:18px}
+/* loot reveal */
+.lootFx{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(40,28,70,.88),rgba(5,3,12,.96));overflow:hidden;touch-action:none;font-family:system-ui;color:#fff}
+.lootFx .lTitle{position:absolute;top:9%;font:900 30px system-ui;color:var(--gold);letter-spacing:2px;text-shadow:0 3px 0 #000,0 0 18px rgba(255,210,122,.5);animation:lPop .5s ease-out}
+.lootFx .lRays{position:absolute;left:50%;top:46%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;opacity:0;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--tc) 55%,transparent) 0 6deg,transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 0,transparent 55%);mask:radial-gradient(circle,#000 0,transparent 55%);transition:opacity .4s}
+.lootFx.burst .lRays{opacity:.75;animation:lSpin 14s linear infinite}
+@keyframes lSpin{to{transform:rotate(360deg)}}
+.lBox{position:relative;width:150px;height:118px;margin-top:-30px;transition:transform .3s,opacity .5s}
+.lBox .base{position:absolute;left:0;right:0;bottom:0;height:72px;border-radius:8px 8px 12px 12px;background:linear-gradient(#a0602c,#6a3a16);border:4px solid #3a1e08;box-shadow:inset 0 -10px 0 rgba(0,0,0,.25),0 10px 24px rgba(0,0,0,.6)}
+.lBox .base::before,.lBox .lid::before{content:'';position:absolute;left:22px;top:-4px;bottom:-4px;width:14px;background:linear-gradient(#ffd27a,#b8862c);border:2px solid #5a3e10}
+.lBox .base::after,.lBox .lid::after{content:'';position:absolute;right:22px;top:-4px;bottom:-4px;width:14px;background:linear-gradient(#ffd27a,#b8862c);border:2px solid #5a3e10}
+.lBox .lid{position:absolute;left:-4px;right:-4px;top:4px;height:46px;border-radius:40px 40px 6px 6px;background:linear-gradient(#b8743a,#7a4218);border:4px solid #3a1e08;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.3,1.6,.5,1);z-index:2}
+.lBox .lock{position:absolute;left:50%;top:40px;width:26px;height:30px;margin-left:-13px;border-radius:6px;background:linear-gradient(#ffe39a,#c8962c);border:3px solid #5a3e10;z-index:3;transition:opacity .2s}
+.lBox.bag .base{border-radius:50% 50% 40% 40%;background:linear-gradient(#9a7a4a,#5e4424);height:96px} .lBox.bag .lid{left:44px;right:44px;height:30px;top:0;border-radius:10px;background:#7a5a30} .lBox.bag .base::before,.lBox.bag .base::after,.lBox.bag .lid::before,.lBox.bag .lid::after{display:none} .lBox.bag .lock{top:20px;width:60px;margin-left:-30px;height:8px;border-radius:4px;background:#d8b878}
+.lBox.bones .base{background:linear-gradient(#4a3a5c,#241a30);border-color:#120a1a} .lBox.bones .lid{background:linear-gradient(#5a4870,#2e2240);border-color:#120a1a} .lBox.bones .lock{background:radial-gradient(#ff5060,#801020);border-color:#300}
+.lBox.shake{animation:lShake .14s linear 6}
+@keyframes lShake{25%{transform:translate(-5px,2px) rotate(-3deg)}75%{transform:translate(5px,-2px) rotate(3deg)}}
+.lBox.open .lid{transform:translateY(-34px) rotate(-28deg) translateX(-30px)} .lBox.open .lock{opacity:0} .lBox.open{transform:scale(.82) translateY(70px)}
+.lBox.open::after{content:'';position:absolute;left:10px;right:10px;top:36px;height:30px;border-radius:50%;background:radial-gradient(var(--tc),transparent 70%);filter:blur(4px);animation:lGlow 1.2s ease-in-out infinite alternate}
+@keyframes lGlow{from{opacity:.6}to{opacity:1;transform:scale(1.15)}}
+.lItems{position:absolute;top:21%;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:14px;padding:0 20px;max-height:46%;overflow:visible}
+.lItem{position:relative;display:flex;flex-direction:column;align-items:center;min-width:96px;padding:10px 10px 8px;border-radius:16px;background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--rc) 40%,#2a2245),#160f2a 80%);
+  border:3px solid var(--rc);box-shadow:0 0 16px color-mix(in srgb,var(--rc) 60%,transparent);animation:lFly .55s cubic-bezier(.2,1.5,.5,1) both}
+.lItem.now{animation:none}
+.lItem .lI{font-size:44px;line-height:1.1;filter:drop-shadow(0 0 8px var(--rc))} .lItem .lN{font:800 13px system-ui;margin-top:2px} .lItem .lR{font:900 10px system-ui;letter-spacing:1px;color:var(--rc)}
+.lItem.r2,.lItem.r3,.lItem.r4{min-width:130px;padding:14px} .lItem.r2 .lI,.lItem.r3 .lI,.lItem.r4 .lI{font-size:64px;animation:lBob 1.4s ease-in-out infinite} .lItem.r3,.lItem.r4{box-shadow:0 0 30px var(--rc),0 0 60px color-mix(in srgb,var(--rc) 50%,transparent)}
+.lNew{position:absolute;top:-10px;right:-10px;background:#ff3b6b;color:#fff;font:900 11px system-ui;padding:2px 7px;border-radius:9px;transform:rotate(12deg);box-shadow:0 2px 6px #0008}
+@keyframes lFly{from{transform:translateY(240px) scale(.2) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes lBob{50%{transform:translateY(-6px) scale(1.06)}}
+@keyframes lPop{from{transform:scale(.4);opacity:0}}
+.lSpark{position:absolute;left:50%;top:40%;width:7px;height:7px;border-radius:50%;pointer-events:none;box-shadow:0 0 8px currentColor;animation:lSp 1s ease-out forwards}
+@keyframes lSp{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.lBanner{position:absolute;top:15%;font:900 44px system-ui;color:var(--rc);letter-spacing:3px;text-shadow:0 0 20px var(--rc),0 4px 0 #000;opacity:0;pointer-events:none}
+.lBanner.show{animation:lBan 1.6s ease-out forwards}
+@keyframes lBan{0%{opacity:0;transform:scale(2.4)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+.lootFx.flash::before{content:'';position:absolute;inset:0;background:var(--tc);opacity:0;animation:lFl .5s ease-out;pointer-events:none}
+@keyframes lFl{0%{opacity:.55}100%{opacity:0}}
+.lTap{position:absolute;bottom:7%;font:800 15px system-ui;color:#cfc6e8;opacity:0;transition:opacity .4s} .lootFx.ready .lTap{opacity:1;animation:lBob 1.6s ease-in-out infinite}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div class="bar"><button id="bFood">🍖</button><button id="bBag">🎒</button><button id="bMenu">☰</button></div>
@@ -90,7 +146,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 2 (night)';
+const BUILD = 'quest 3 (loot)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -377,7 +433,7 @@ cv.addEventListener('pointerdown', e => { if (!J || overlayOpen()) return; if (J
   if (e.clientX < W * 0.62) touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }); });
 cv.addEventListener('pointermove', e => { if (J && J.hunt) huntMove(e.clientX, e.clientY); const T = touches.get(e.pointerId); if (T) { T.x = e.clientX; T.y = e.clientY; } });
 const endT = e => { touches.delete(e.pointerId); if (J && J.hunt) huntUp(); }; cv.addEventListener('pointerup', endT); cv.addEventListener('pointercancel', endT);
-const overlayOpen = () => !$('menu').hidden || !$('start').hidden || !$('help').hidden || !$('fight').hidden || !!document.querySelector('.dice');
+const overlayOpen = () => !$('menu').hidden || !$('start').hidden || !$('help').hidden || !$('fight').hidden || !!document.querySelector('.dice') || !!document.querySelector('.lootFx');
 
 // ── what the action button does here ──
 function context() {
@@ -501,7 +557,7 @@ function openChest(o, bonus = 0) {
   if (Math.random() < 0.25) { J.potions++; got.potion = 1; }
   if (Math.random() < 0.3) got.food = 1 + (Math.random() < 0.3 ? 1 : 0);
   for (const [k, v] of Object.entries(got)) if (k !== 'potion') J.mats[k] = (J.mats[k] || 0) + v;
-  say('📦 Loot box: ' + Object.entries(got).map(([k, v]) => (k === 'potion' ? '🧪 potion' : MATS[k] + ' ' + MAT_NAME[k]) + (v > 1 ? ' ×' + v : '')).join('   ')); save();
+  say('📦 Loot box opened!'); save(); lootShow(got, { title: '📦 LOOT BOX' });
 }
 
 // ── villages (sleep) and camp sites (forge / learn / brew) ──
@@ -513,7 +569,7 @@ const canHunt = () => J.cls === 'archer' || (J.cls === 'fighter' && J.bow);
 function eat() { if (!J || overlayOpen()) return; const n = 1 + J.party.length;
   if ((J.mats.food || 0) < n) { say('Not enough food: a meal for ' + (n > 1 ? 'your party' : 'you') + ' takes 🍖×' + n + '. Buy it in villages and friendly camps — or hunt.', true); return; }
   J.mats.food -= n; J.hunger = 0; J.hp = Math.min(1, J.hp + 0.1); say('🍖 You eat. Full again.' + (n > 1 ? ' (🍖×' + n + ' for the party)' : '')); save(); }
-function card(html) { $('menuCard').innerHTML = html; $('menu').hidden = false; touches.clear(); J.gather = null; }
+function card(html) { $('menuCard').classList.remove('wide'); $('menuCard').innerHTML = html; $('menu').hidden = false; touches.clear(); J.gather = null; }
 const closeMenu = () => { $('menu').hidden = true; };
 const matsLine = () => '<div style="margin:4px 0 8px;font-size:15px">' + Object.keys(MATS).filter(k => !(RARE.includes(k) || DROPS.includes(k)) || J.mats[k]).map(k => MATS[k] + ' ' + (J.mats[k] || 0)).join(' &nbsp; ') + '</div>';
 const statusLine = () => `<div style="color:var(--dim)">Level ${J.lv} ${J.cls} · health ${Math.round(J.hp * 100)}% · 🧪 ${J.potions}${J.party.length ? ' · friends: ' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(', ') : ''}</div>`;
@@ -576,22 +632,107 @@ function openSite(o, tab) {
   if ($('sPot')) $('sPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openSite(o); };
   $('sX').onclick = closeMenu;
 }
-function openBag() {
+// ── ITEMS: how rare each thing is, where it comes from, what it is for (Craig 2026-12-08: a better-looking bag; finds need theatre) ──
+const RAR = { common: ['COMMON', '#b9b2c9'], uncommon: ['UNCOMMON', '#6ee07a'], rare: ['RARE', '#4fb0ff'], epic: ['EPIC', '#c77dff'], legend: ['LEGENDARY', '#ffb84a'] };
+const ITEM_RAR = { wood: 'common', iron: 'common', feather: 'common', leather: 'common', herb: 'common', stone: 'common', food: 'common', potion: 'uncommon', mana: 'uncommon',
+  flesh: 'uncommon', bonedust: 'uncommon', wing: 'uncommon', claw: 'uncommon', silk: 'uncommon', ecto: 'uncommon', fang: 'uncommon',
+  venom: 'rare', tome: 'rare', heart: 'rare', ebone: 'rare', hide: 'rare', wisp: 'rare', blood: 'epic', book: 'epic', star: 'legend', scale: 'legend' };
+const ITEM_FROM = { wood: 'chop trees in a wood', iron: 'mines at the foot of cliffs', mana: 'glowing crystals and ruins', feather: 'hunting, loot boxes', leather: 'hunting, loot boxes',
+  herb: 'herb patches near lakes', stone: 'mines and loot boxes', food: 'buy in towns, hunt, loot boxes', potion: 'loot boxes, or brew with herbs', star: 'camps that guard treasure, lucky loot boxes',
+  scale: 'camps that guard treasure, lucky loot boxes', book: 'camps that guard treasure, lucky loot boxes', wisp: 'night: hard-to-catch wisp lights' };
+const itemIc = k => k === 'potion' ? '🧪' : MATS[k] || '❔', itemNm = k => k === 'potion' ? 'potion' : MAT_NAME[k] || k, rarOf = k => RAR[ITEM_RAR[k] || 'common'];
+const rarRank = k => ['common', 'uncommon', 'rare', 'epic', 'legend'].indexOf(ITEM_RAR[k] || 'common');
+function itemFrom(k) {
+  if (ITEM_FROM[k]) return ITEM_FROM[k];
+  const who = Object.entries(CREATURE).filter(([, c]) => c.drops.some(d => d[0] === k)).map(([, c]) => { const p = c.drops.find(d => d[0] === k)[1]; return c.n.toLowerCase() + (p < 0.2 ? ' (rarely)' : ''); });
+  return who.length ? 'night creatures: ' + who.join(', ') : 'somewhere out there…';
+}
+function itemUses(k) {   // the recipes that need it (yours first)
+  const u = [], has = c => c && c[k] > 0, mine = J.cls;
+  if (mine === 'archer') for (const a in ARROW_INFO) if (has(aCost(a))) u.push(ARROW_INFO[a][0] + ' ' + ARROW_INFO[a][1] + ' arrows');
+  if (mine === 'mage') { for (const s in SPELL_INFO) if (has(sCost(s))) u.push(SPELL_INFO[s][0]); for (const m in MERGE_LIST) if (has(mCost(m))) u.push('🔮 ' + MERGE_LIST[m]); }
+  if (mine === 'fighter') for (const w in WEAPON_TYPES) if (has(withNight(WEAPON_TYPES[w][2], NIGHT_NEED.w[w]))) u.push(WEAPON_TYPES[w][0]);
+  for (const s of ['sword', 'shield', 'armour']) for (const g of GEAR[s]) if (has(withNight(g.need, NIGHT_NEED.g[g.id]))) u.push(g.n);
+  if (k === 'herb') u.push('🧪 potions'); if (k === 'food') u.push('meals (keeps you from going hungry)'); if (k === 'potion') u.push('drink: +50% health');
+  if (J.cls === 'fighter' && ['wood', 'leather', 'feather'].includes(k)) u.push('🏹 hunting bow');
+  return u;
+}
+const BAG_GROUPS = [['🧺 Materials', ['wood', 'iron', 'stone', 'feather', 'leather', 'herb', 'mana']], ['🍖 Supplies', ['food', 'potion']], ['✨ Rare finds', ['star', 'scale', 'book']], ['🌙 Night ingredients', DROPS]];
+const itemCount = k => k === 'potion' ? J.potions || 0 : J.mats[k] || 0;
+const knownItem = k => itemCount(k) > 0 || (J.found || {})[k] || ITEM_RAR[k] === 'common' || k === 'mana' || k === 'potion';
+function tileHtml(k, n, big) {
+  const [, col] = rarOf(k), kn = knownItem(k), r = rarRank(k);
+  return `<button class="itm${kn ? '' : ' unk'}${n ? '' : ' none'}${r >= 2 ? ' glow' : ''}${big ? ' big' : ''}" data-k="${k}" style="--rc:${col}"><span class="ii">${kn ? itemIc(k) : '?'}</span>${n ? '<span class="ic">' + n + '</span>' : ''}<span class="in">${kn ? itemNm(k) : '???'}</span></button>`;
+}
+function itemDetail(k) {
+  const [rn, col] = rarOf(k), kn = knownItem(k), uses = itemUses(k);
+  if (!kn) return `<div class="idet" style="--rc:${col}"><div class="dI">?</div><div><b>Not found yet</b><br><small>Comes from: ${itemFrom(k)}</small></div></div>`;
+  return `<div class="idet" style="--rc:${col}"><div class="dI">${itemIc(k)}</div><div><b style="font-size:17px">${itemNm(k)}</b> <span class="rTag">${rn}</span><br>You have <b>${itemCount(k)}</b><br>
+    <small>Where from: ${itemFrom(k)}</small><br><small>Used for: ${uses.length ? uses.slice(0, 8).join(', ') + (uses.length > 8 ? ' + ' + (uses.length - 8) + ' more' : '') : 'nothing for a ' + J.cls + ' (trade it, or a friend can use it)'}</small></div></div>`;
+}
+function openBag(tab = 'items') {
   const lvList = []; for (let l = J.lv + 1; l <= Math.min(MAX_LV, J.lv + 2); l++) lvList.push('<b>Level ' + l + ':</b> ' + unlocksAt(l));
-  const kit = J.cls === 'archer' ? Object.entries(J.arrows).filter(([, v]) => v > 0).map(([k, v]) => ARROW_INFO[k][0] + ' ' + ARROW_INFO[k][1] + ' ×' + v).join(', ') || 'plain arrows only'
-    : J.cls === 'mage' ? J.spells.map(k => SPELL_INFO[k][0]).join(', ') + (J.join ? '<br>✨ Spell joining (MEGA)' + ((J.merges || []).length ? '<br>🔮 ' + J.merges.map(k => MERGE_LIST[k]).join(', ') : '') : '')
-    : [WEAPON_TYPES[J.wp || 'sword'][0], ...['sword', 'shield', 'armour'].map(s => J.gear[s] ? GEAR[s].find(g => g.id === J.gear[s]).n : 'no ' + s)].join(', ');
-  card(`<h3>🎒 ${J.cls.toUpperCase()} · level ${J.lv}</h3><div>EXP ${J.xp} / ${J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)}</div>${statusLine()}${matsLine()}
-    <h4>${J.cls === 'archer' ? 'Arrows (plain arrows never run out)' : J.cls === 'mage' ? 'Spells you know' : 'Gear'}</h4><div>${kit}</div>
-    <h4>Coming up</h4><div>${lvList.join('<br>') || 'You are at the top level.'}</div>
-    ${DROPS.some(k => J.mats[k]) ? '<h4>🌙 Night ingredients</h4><div style="font-size:15px">' + DROPS.filter(k => J.mats[k]).map(k => MATS[k] + ' ' + MAT_NAME[k] + ' ×' + J.mats[k]).join(' &nbsp; ') + '</div>' : ''}
-    <h4>Your name</h4><div>${repBar()}</div>
-    <h4>Food</h4><div>🍖 ${J.mats.food || 0} · ${['fed', 'HUNGRY — slower', 'STARVING — slower and half health'][hungerLv()]} · a meal takes 🍖×${1 + J.party.length}</div>
-    <h4>Journey</h4><div>Fights won ${J.wins} · lost ${J.losses} · map ${Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100)}% explored</div>
-    ${J.potions && J.hp < 1 ? '<button class="big alt" id="bPot">🧪 Drink a potion (+50%)</button>' : ''}<button class="big" id="bX">Back to the map 🗺</button>`);
-  if ($('bPot')) $('bPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openBag(); };
+  const tabs = `<div class="tabs">${[['items', '🎒 ITEMS'], ['kit', J.cls === 'archer' ? '🏹 ARROWS' : J.cls === 'mage' ? '✨ SPELLS' : '⚔ GEAR'], ['hero', '🧍 HERO']].map(([k, n]) => `<button class="tab${k === tab ? ' on' : ''}" data-t="${k}">${n}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'items') {
+    body = '<div id="iDet"><div class="idet hint"><small>Tap anything to see where it comes from and what it is for.</small></div></div>' + BAG_GROUPS.map(([h, ks]) => `<h4>${h}</h4><div class="grid">${ks.map(k => tileHtml(k, itemCount(k))).join('')}</div>`).join('');
+  } else if (tab === 'kit') {
+    const tiles = J.cls === 'archer' ? [['plain', '➶', 'PLAIN', '∞'], ...Object.entries(J.arrows).filter(([, v]) => v > 0).map(([k, v]) => [k, ARROW_INFO[k][0], ARROW_INFO[k][1], v])]
+      : J.cls === 'mage' ? [...J.spells.map(k => [k, '✨', SPELL_INFO[k][0], '']), ...(J.merges || []).map(k => [k, '🔮', MERGE_LIST[k], ''])]
+      : [...(J.wpns || ['sword']).map(k => [k, WEAPON_TYPES[k][0].split(' ')[0], WEAPON_TYPES[k][0].split(' ').slice(1).join(' ') + (J.wp === k ? ' ✓' : ''), '']), ...['sword', 'shield', 'armour'].filter(s => J.gear[s]).map(s => { const g = GEAR[s].find(g => g.id === J.gear[s]); return [s, s === 'sword' ? '🗡' : s === 'shield' ? '🛡' : '🦺', g.n, '']; })];
+    if (J.bow) tiles.push(['bow', '🏹', 'hunting bow', '']);
+    body = `<div class="grid">${tiles.map(([k, ic, n, c]) => `<div class="itm kit" style="--rc:#ffd27a"><span class="ii">${ic}</span>${c !== '' ? '<span class="ic">' + c + '</span>' : ''}<span class="in">${n}</span></div>`).join('')}</div>
+      ${J.join ? '<p>✨ You know SPELL JOINING (MEGA + merges).</p>' : ''}<h4>Coming up</h4><div>${lvList.join('<br>') || 'You are at the top level.'}</div><p><small>Make more at a camp site 🏕.</small></p>`;
+  } else {
+    const xpP = J.lv >= MAX_LV ? 100 : Math.round(J.xp / xpNeed(J.lv) * 100);
+    body = `<div class="hero"><div class="hBig">${J.cls === 'fighter' ? '⚔️' : J.cls === 'archer' ? '🏹' : '🧙'}</div><div style="flex:1"><b style="font-size:18px">${J.cls.toUpperCase()} · LEVEL ${J.lv}</b>
+      <div class="bar"><i style="width:${Math.round(J.hp * 100)}%;background:#ff6b5a"></i><span>health ${Math.round(J.hp * 100)}%</span></div><div class="bar"><i style="width:${xpP}%;background:#9dff8a"></i><span>EXP ${J.xp} / ${J.lv >= MAX_LV ? 'max' : xpNeed(J.lv)}</span></div></div></div>
+      ${J.party.length ? '<h4>Friends</h4><div>' + J.party.map(p => p.cls + ' ' + Math.round(p.hp * 100) + '%').join(' · ') + '</div>' : ''}
+      <h4>Your name</h4><div>${repBar()}</div>
+      <h4>Food</h4><div>🍖 ${J.mats.food || 0} · ${['fed', 'HUNGRY — slower', 'STARVING — slower and half health'][hungerLv()]} · a meal takes 🍖×${1 + J.party.length}</div>
+      <h4>Journey</h4><div>Fights won ${J.wins} · lost ${J.losses} · map ${Math.round(J.fog.reduce((a, b) => a + b, 0) / J.fog.length * 100)}% explored · ${Object.keys(J.found || {}).filter(k => ITEM_RAR[k] && ITEM_RAR[k] !== 'common').length} special items found</div>
+      ${J.potions && J.hp < 1 ? '<button class="big alt" id="bPot">🧪 Drink a potion (+50%)</button>' : ''}`;
+  }
+  card(`<div class="bagHead"><h3>🎒 BAG</h3><button class="alt" id="bX">✕</button></div>${tabs}<div class="bagBody">${body}</div>`);
+  $('menuCard').classList.add('wide');
+  document.querySelectorAll('#menuCard .tab').forEach(b => b.onclick = () => openBag(b.dataset.t));
+  document.querySelectorAll('#menuCard .itm[data-k]').forEach(b => b.onclick = () => { document.querySelectorAll('#menuCard .itm.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); $('iDet').innerHTML = itemDetail(b.dataset.k); });
+  if ($('bPot')) $('bPot').onclick = () => { J.potions--; J.hp = Math.min(1, J.hp + 0.5); save(); openBag('hero'); };
   $('bX').onclick = closeMenu;
 }
+
+// ── LOOT REVEAL: a chest that shakes, bursts open, and throws out each thing it held (rarer = bigger show) ──
+let AC = null;
+function chime(r) {   // a little sound, made on the spot (no sound files): higher and longer for rarer finds
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t0 = AC.currentTime, notes = [[523, 659], [587, 740, 880], [659, 784, 988], [523, 659, 784, 1047], [523, 659, 784, 1047, 1319]][r];
+    notes.forEach((f, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = r >= 3 ? 'triangle' : 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t0 + i * 0.07); g.gain.linearRampToValueAtTime(0.16, t0 + i * 0.07 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + i * 0.07 + 0.5 + r * 0.15); o.connect(g).connect(AC.destination); o.start(t0 + i * 0.07); o.stop(t0 + i * 0.07 + 0.8 + r * 0.15); }); } catch (e) {}
+}
+function thud() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t0 = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.setValueAtTime(140, t0); o.frequency.exponentialRampToValueAtTime(50, t0 + 0.25); g.gain.setValueAtTime(0.12, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3); o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + 0.32); } catch (e) {} }
+function lootShow(got, opt = {}, then) {   // got = { item: count }; opt.title, opt.box ('chest' | 'bag' | 'bones' | 'game')
+  const items = Object.entries(got).filter(([, v]) => v > 0).sort((a, b) => rarRank(a[0]) - rarRank(b[0]));
+  if (!items.length) { if (then) then(); return; }
+  const top = Math.max(...items.map(([k]) => rarRank(k))), box = opt.box || 'chest', topCol = RAR[['common', 'uncommon', 'rare', 'epic', 'legend'][top]][1];
+  const L = document.createElement('div'); L.className = 'lootFx'; L.style.setProperty('--tc', topCol);
+  L.innerHTML = `<div class="lRays"></div><div class="lTitle">${opt.title || 'LOOT!'}</div><div class="lBox ${box}"><div class="lid"></div><div class="base"></div><div class="lock"></div></div><div class="lItems"></div><div class="lBanner"></div><div class="lTap">tap to continue</div>`;
+  document.body.appendChild(L);
+  const B = L.querySelector('.lBox'), W = L.querySelector('.lItems'), ban = L.querySelector('.lBanner'); let done = false, timers = [];
+  const at = (ms, f) => timers.push(setTimeout(f, ms));
+  at(80, () => { B.classList.add('shake'); thud(); });
+  at(top >= 2 ? 1250 : 850, () => { B.classList.add('open'); L.classList.add('burst'); chime(Math.min(top, 1)); });
+  let t = top >= 2 ? 1550 : 1100;
+  items.forEach(([k, v], i) => { const r = rarRank(k), [rn, col] = rarOf(k);
+    if (r >= 2) t += 350;   // a pause before something special
+    at(t, () => { const d = document.createElement('div'); d.className = 'lItem r' + r; d.style.setProperty('--rc', col);
+      d.innerHTML = `<div class="lI">${itemIc(k)}</div><div class="lN">${itemNm(k)}${v > 1 ? ' ×' + v : ''}</div>${r >= 1 ? '<div class="lR">' + rn + '</div>' : ''}${(J.found || {})[k] || r < 1 ? '' : '<div class="lNew">NEW!</div>'}`;
+      W.appendChild(d); chime(r);
+      if (r >= 2) { L.classList.remove('flash'); void L.offsetWidth; L.classList.add('flash'); ban.textContent = rn + '!'; ban.style.setProperty('--rc', col); ban.classList.remove('show'); void ban.offsetWidth; ban.classList.add('show');
+        for (let s = 0; s < 18 + r * 6; s++) { const sp = document.createElement('i'); sp.className = 'lSpark'; const a = Math.random() * 6.28, dist = 60 + Math.random() * 120; sp.style.setProperty('--dx', Math.cos(a) * dist + 'px'); sp.style.setProperty('--dy', Math.sin(a) * dist + 'px'); sp.style.background = col; d.appendChild(sp); } } });
+    t += r >= 2 ? 900 : 420; });
+  at(t + 200, () => L.classList.add('ready'));
+  const finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); L.remove(); J.found = J.found || {}; for (const [k] of items) J.found[k] = 1; save(); if (then) then(); };
+  L.onclick = () => { if (L.classList.contains('ready')) finish(); else { timers.forEach(clearTimeout); timers = []; B.classList.add('open'); L.classList.add('burst', 'ready'); W.innerHTML = ''; for (const [k, v] of items) { const r = rarRank(k), [rn, col] = rarOf(k), d = document.createElement('div'); d.className = 'lItem r' + r + ' now'; d.style.setProperty('--rc', col); d.innerHTML = `<div class="lI">${itemIc(k)}</div><div class="lN">${itemNm(k)}${v > 1 ? ' ×' + v : ''}</div>${r >= 1 ? '<div class="lR">' + rn + '</div>' : ''}`; W.appendChild(d); } } };   // impatient tap: show it all at once
+}
+const lootTiles = loot => '<div class="grid">' + Object.entries(loot).filter(([, v]) => v > 0).sort((a, b) => rarRank(b[0]) - rarRank(a[0])).map(([k, v]) => tileHtml(k, v)).join('') + '</div>';
 function repBar() { const r = clamp(J.rep, -10, 10), p = (r + 10) / 20 * 100;
   return `<div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#ff6b5a">BANDIT</span><span style="color:#9dff8a">HERO</span></div><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#ff6b5a,#555 50%,#9dff8a);position:relative"><div style="position:absolute;left:calc(${p}% - 5px);top:-3px;width:10px;height:16px;background:#fff;border-radius:3px"></div></div><small>${r <= -4 ? 'Towns shut their gates on you. Good camps attack.' : r < 0 ? 'People are wary of you.' : r >= 4 ? 'People have heard good things about you.' : 'Nobody knows much about you yet.'}</small>`; }
 function unlocksAt(l) {
@@ -604,9 +745,10 @@ function unlocksAt(l) {
 // ── CAMP ENCOUNTERS (Craig 2026-12-08): not automatically enemies. Choose how to go in; your choices mould what happens ──
 function campFight(o, mods = {}) {   // the fight that a camp turns into
   let g = campGroup(o).slice();
+  if (o.leaderOut && !mods.duel) { g.sort((a, b) => b.lv - a.lv); if (g.length > 1) g = g.slice(1); }   // you beat their leader in a duel: he is still hurt
   if (mods.weak === 'leader' || mods.weak === 'few') { g.sort((a, b) => b.lv - a.lv); if (g.length > 1) g = mods.weak === 'leader' ? g.slice(1) : g.slice(0, -1); }
-  if (mods.duel) g = [campGroup(o).slice().sort((a, b) => b.lv - a.lv)[0]];
-  return { kind: 'camp', tier: o.tier, prize: mods.duel || o.kind === 'bandits' ? o.prize : null, ref: o, group: g, unaware: !!mods.unaware, foeSlow: mods.weak === 'drunk', duel: !!mods.duel, camp: o.kind, rush: !!mods.rush };
+  if (mods.duel) { const L = campGroup(o).slice().sort((a, b) => b.lv - a.lv)[0]; g = [{ ...L, lv: L.lv + 2, champ: 1 }]; }   // their champion: two levels up and much tougher (Craig: a duel was too easy)
+  return { kind: 'camp', tier: o.tier, prize: !mods.duel && o.kind === 'bandits' ? o.prize : null, ref: o, group: g, unaware: !!mods.unaware, foeSlow: mods.weak === 'drunk', surprised: !!mods.surprised, duel: !!mods.duel, camp: o.kind, rush: !!mods.rush };
 }
 function openCamp(o) {
   const K = CAMP_KINDS[o.kind], night = isNight(), info = o.known ? `<div style="background:#2c2450;border-radius:10px;padding:8px 10px;margin:6px 0">
@@ -626,9 +768,9 @@ function openCamp(o) {
     ${o.known && o.pass ? '<button class="big" id="cPass">🗝 Use the password you overheard</button>' : ''}
     <button class="big alt" id="cRush" style="background:#7a2020">⚔ Rush in attacking${o.known ? ' — hit their weak spot' : ''}</button>
     ${strong && o.kind !== 'hermit' ? '<button class="big alt" id="cStrong">💪 Show your strength (weak camps may run)</button>' : ''}
-    <button class="big alt" id="cDuel">🤺 Challenge their leader to a duel</button>
+    ${o.dueled ? '' : '<button class="big alt" id="cDuel">🤺 Challenge their leader to a duel <small>— just you, no friends; he is their best</small></button>'}
     <button class="big alt" id="cX">🚶 Walk on by</button>`);
-  $('cSneak').onclick = () => sneak(o); $('cGreet').onclick = () => greet(o, 0); $('cRush').onclick = () => rush(o); $('cDuel').onclick = () => { closeMenu(); startFight(campFight(o, { duel: true })); }; $('cX').onclick = closeMenu;
+  $('cSneak').onclick = () => sneak(o); $('cGreet').onclick = () => greet(o, 0); $('cRush').onclick = () => rush(o); if ($('cDuel')) $('cDuel').onclick = () => { closeMenu(); o.dueled = 1; o.met = 1; startFight(campFight(o, { duel: true })); }; $('cX').onclick = closeMenu;
   if ($('cOffer')) $('cOffer').onclick = () => { J.mats[offer[0]] -= offer[1]; greet(o, 4, true); };
   if ($('cPass')) $('cPass').onclick = () => { o.met = 1; say('They hear the password and wave you in.'); befriend(o, 11); };
   if ($('cStrong')) $('cStrong').onclick = () => showStrength(o);
@@ -642,10 +784,11 @@ async function sneak(o) {   // d20 + your sneak bonus vs their watch. A sharp-ey
   closeMenu(); const night = isNight(), bon = [];
   if (J.cls === 'archer') bon.push(['archer: light on his feet', 3]); if (J.cls === 'mage') bon.push(['mage: a hush spell', 1]); if (J.cls === 'fighter') bon.push(['fighter: clanking armour', J.gear.armour === 'ar3' || J.gear.armour === 'ar4' ? -3 : -1]);
   if (night) bon.push(['night: dark to hide in', 2]); if (J.party.length) bon.push(['friends with you', -J.party.length]); if (o.wary) bon.push(['they are wary', -2]);
-  const need = campWatch(o), r = await rollD20({ title: '👀 SNEAK AROUND THE CAMP', need, bon, sub: sharpEyes(o) ? 'They have a sharp-eyed archer — if you fail, he spots you.' : 'No sharp eyes here — a fail just means you see less.' });
+  const need = campWatch(o), r = await rollD20({ title: '👀 SNEAK AROUND THE CAMP', need, bon, sub: (sharpEyes(o) ? 'They have a sharp-eyed archer (harder). ' : '') + 'FAIL = caught: instant fight, and you start off guard.' });
   if (r.ok) { o.known = 1; say('You crept round unseen. Now you know who they are.'); save(); return openCamp(o); }
-  if (sharpEyes(o) || r.nat1) { say('‼ SPOTTED! Their archer saw you — they attack!', true); o.met = 1; o.known = 1; save(); return startFight(campFight(o, {})); }
-  o.wary = 1; say('You could not get close enough to see much — and they heard something.', true); save(); openCamp(o);
+  const K = CAMP_KINDS[o.kind]; if (K.good === true) J.rep -= 1;   // good people caught you spying on them
+  say('‼ CAUGHT SNEAKING! ' + (sharpEyes(o) ? 'Their archer spotted you' : 'They heard you') + ' — they jump you before you are ready!', true); o.met = 1; o.known = 1; o.wary = 1; save();
+  startFight(campFight(o, { surprised: true }));
 }
 function rush(o) {   // Craig: the camp is at a disadvantage — but if they were good people, you get marked as bandits
   closeMenu(); o.met = 1; const K = CAMP_KINDS[o.kind];
@@ -838,7 +981,7 @@ function huntStep(dt) {
 }
 function endHunt() { const h = J.hunt; J.hunt = null; if (!h) return;
   if (h.st === 'down') { const got = { food: h.P.food }; if (h.P.leather) got.leather = h.P.leather; if (Math.random() < 0.4) got.feather = 1; for (const [k, v] of Object.entries(got)) J.mats[k] = (J.mats[k] || 0) + v;
-    J.animals = J.animals.filter(a => a !== h.a); J.animT = 30; say('🏹 ' + h.kind.toUpperCase() + ': ' + Object.entries(got).map(([k, v]) => MATS[k] + '×' + v).join(' ')); }
+    J.animals = J.animals.filter(a => a !== h.a); J.animT = 30; say('🏹 ' + h.kind.toUpperCase() + '!'); save(); lootShow(got, { title: '🏹 ' + h.kind.toUpperCase(), box: 'bag' }); }
   else { const a = h.a; const nx = a.x + (a.x - J.x) * 2, ny = a.y + (a.y - J.y) * 2; if (okAt(J, nx, ny)) { a.x = nx; a.y = ny; a.tx = nx; a.ty = ny; } else J.animals = J.animals.filter(q => q !== a); say(h.msg || 'It got away.', true); }
   save(); }
 function huntDown(px, py) { const h = J.hunt; if (!h) return;
@@ -958,7 +1101,7 @@ function startFight(F) {
   if (J.inFight) return; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
   const q = { v: 1, cls: J.cls, name: 'LV' + J.lv, lv: J.lv, kind: F.kind, tier: F.tier, hp: Math.max(0.2, J.hp),
     hpMul: lvHp(J.lv) * gearV('armour', 1), dmgMul: lvDmg(J.lv) * gearV('sword', 1), shieldN: gearV('shield', 4), wp: J.wp || 'sword',
-    foes: groupFor(F), allies: J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0 };
+    foes: groupFor(F), allies: F.duel ? [] : J.party.map(p => ({ c: p.cls, hp: Math.max(0.3, p.hp) })), arrows: { ...J.arrows }, spells: J.spells.slice(), join: !!J.join, merges: (J.merges || []).slice(), unaware: !!F.unaware, foeSlow: !!F.foeSlow, surprised: !!F.surprised, hungry: hungerLv(), night: darkAt(J.clock) > 0.5, guarded: F.guarded || 0 };
   F.q = q; $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q));
   $('fight').hidden = false; say(F.kind === 'boss' ? '☠ THE FORT!' : F.kind === 'ambush' ? 'AMBUSH!' : F.kind === 'night' ? 'CREATURES!' : 'FIGHT!');
 }
@@ -980,11 +1123,11 @@ function endFight(r) {
   if (r.won) { J.wins++; J.hp = clamp(r.hp ?? J.hp, 0.15, 1);
     let note = '';
     if (F.ref && F.kind === 'camp' && F.duel && CAMP_KINDS[F.ref.kind].good !== false) { F.ref.friend = 1; F.ref.known = 1; note = 'You won the duel. They respect you now — friends.'; }
+    else if (F.ref && F.kind === 'camp' && F.duel) { F.ref.leaderOut = 1; F.ref.known = 1; F.ref.mood = 'wary'; note = 'You beat their leader. They let you walk away — but they still hold their camp' + (F.ref.prize ? ' and the ' + MAT_NAME[F.ref.prize] : '') + '. Their leader is hurt: if you fight them, he won\'t be in it.'; }
     else if (F.ref) F.ref.done = true;
-    if (F.kind === 'camp' && F.camp === 'bandits') { J.rep += 1; note = note || 'Bandits beaten — people are glad.'; }
-    if (F.kind === 'camp' && F.duel && F.camp === 'bandits') note = 'You beat their leader — the rest give in and hand over their loot.';
+    if (F.kind === 'camp' && F.camp === 'bandits' && !F.duel) { J.rep += 1; note = note || 'Bandits beaten — people are glad.'; }
     J.lastNote = note;
-    const n = F.kind === 'night' ? 0 : (F.kind === 'camp' ? 2 : 1) + F.tier, u = Math.min(1, F.tier / 5);
+    const n = F.kind === 'night' ? 0 : F.duel ? 1 : (F.kind === 'camp' ? 2 : 1) + F.tier, u = Math.min(1, F.tier / 5);
     for (let i = 0; i < n; i++) { const k = pick(u < 0.4 ? ['wood', 'iron', 'feather', 'leather', 'herb', 'food'] : ['iron', 'iron', 'mana', 'leather', 'feather', 'stone', 'herb', 'food']); loot[k] = (loot[k] || 0) + 1; }
     if (F.kind === 'night') for (const q of groupFor(F)) for (const [k, p] of (CREATURE[q.c] || {}).drops || []) if (Math.random() < p) loot[k] = (loot[k] || 0) + 1;
     if (F.prize) loot[F.prize] = (loot[F.prize] || 0) + 1;
@@ -994,6 +1137,7 @@ function endFight(r) {
   } else { J.losses++; J.x = J.home.x; J.y = J.home.y; J.hp = 1; J.party.forEach(p => p.hp = 1); for (const k in J.mats) J.mats[k] = Math.floor(J.mats[k] / 2); J.atStop = null;
     if (F.ref && F.kind === 'patrol') { F.ref.alert = 0; J.patrols.push(F.ref); } J.lastNote = ''; }
   save();
+  const showResult = () => {
   const up = J.lv > before ? `<h3 style="color:#9dff8a">⬆ LEVEL ${J.lv}!</h3><div>More health and damage.${(() => { const u = []; for (let l = before + 1; l <= J.lv; l++) u.push(unlocksAt(l)); return ' Unlocked: ' + u.join(', '); })()}</div>` : '';
   card(`<h2>${F.kind === 'boss' && r.won ? '🏆 THE BOSS IS BEATEN!' : r.won ? '✅ VICTORY' : '💀 DEFEATED'}</h2>
     ${r.won ? '' : '<p>You wake at ' + J.home.name + ', healed — but half your resources are gone.</p>'}
@@ -1002,10 +1146,11 @@ function endFight(r) {
     <div class="row"><span>Your damage (${Math.round(r.dealt || 0)})</span><b class="xp">+${mine}</b></div>
     <div class="row"><span>Friendly fire (${Math.round(r.ff || 0)} damage to your own side)</span><b class="${ff ? 'neg' : ''}">−${ff}</b></div>
     <div class="row"><span><b>Total</b></span><b class="${total < 0 ? 'neg' : 'xp'}">${total >= 0 ? '+' : ''}${total}</b></div>
-    ${J.lastNote ? '<p style="color:#9dff8a">' + J.lastNote + '</p>' : ''}${up}${lootTxt ? '<h4>' + (F.kind === 'night' ? 'Night drops' : 'Loot') + '</h4><div style="font-size:15px">' + lootTxt + '</div>' : ''}
+    ${J.lastNote ? '<p style="color:#9dff8a">' + J.lastNote + '</p>' : ''}${up}${lootTxt ? '<h4>' + (F.kind === 'night' ? '🌙 Night drops' : 'Loot') + '</h4>' + lootTiles(loot) : ''}
     <div style="margin-top:8px;color:var(--dim)">Level ${J.lv} · EXP ${J.xp} / ${xpNeed(J.lv)}</div>
     <button class="big" id="rX">Back to the map 🗺</button>`);
-  $('rX').onclick = closeMenu;
+  $('rX').onclick = closeMenu; };
+  if (r.won && lootTxt) lootShow(loot, { title: F.kind === 'night' ? '🌙 NIGHT DROPS' : F.kind === 'boss' ? '🏆 THE BOSS\'S HOARD' : '⚔ VICTORY LOOT', box: F.kind === 'night' ? 'bones' : 'chest' }, showResult); else showResult();
 }
 
 // ── DRAWING ──
