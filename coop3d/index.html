@@ -100,7 +100,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // ── renderer, scene, camera
-const gl = $('gl'), hud = $('hud'), hx = hud.getContext('2d');
+const gl = $('gl'), hud = $('hud'); let hx = hud.getContext('2d'); const HX0 = hx, padCv = document.createElement('canvas'), PX = padCv.getContext('2d');   // the touch pads are drawn on their own layer, then laid over see-through (Craig 2026-12-09)
 const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#1d1636'); scene.fog = new THREE.Fog('#1d1636', 16, 48);
@@ -244,7 +244,7 @@ function newRound() { crouchOn = false;   // alone or hosting: everyone back to 
   const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
     FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, wp: archer ? 'sword' : (F.wp = pickWp()), name: (archer ? 'RED ARCHER' : 'RED ' + WEAPONS[F.wp].who) + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
   spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
-  if (QUEST) questSetup(); if (HUNT) huntSetup();
+  if (QUEST) questSetup(); if (HUNT) huntSetup(); swarmSetup(QUEST && !HUNT ? (QUEST.foes || []).filter(q => q.c === 'bat') : []);   // bats come as one SWARM
 }
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
 const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
@@ -368,7 +368,7 @@ function landBlock(F) {   // nobody walks through a trunk, a dead tree or a boul
 }
 function questSetup() {   // your level + gear, the enemies the map sent, and your friends from the map
   for (const Hh of HUMANS) applyQS(Hh, Hh.pid === 'host' ? QUEST : ((NET.players.find(p => p.id === Hh.pid) || {}).qs || QUEST)); const H = P;
-  const list = (QUEST.foes || []).slice(0, 6), rng = q => q.c === 'archer' || q.c === 'mage' || (CREA[q.c] && CREA[q.c].mage), nA = list.filter(rng).length, nF = list.length - nA, cnt = { a: 0, f: 0 };
+  const list = (QUEST.foes || []).filter(q => q.c !== 'bat').slice(0, 6), rng = q => q.c === 'archer' || q.c === 'mage' || (CREA[q.c] && CREA[q.c].mage), nA = list.filter(rng).length, nF = list.length - nA, cnt = { a: 0, f: 0 };
   FOES = list.map((q, i) => { const boss = q.c === 'boss', archer = !!rng(q), k = archer ? cnt.a++ : cnt.f++, n = archer ? nA : nF, lv = q.lv || 1;
     const F = newF((k - (n - 1) / 2) * (archer ? 3 : 2.2), boss ? 10 : archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, true);
     Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, mage: q.c === 'mage' || q.c === 'necro', dummy: false, strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5,
@@ -405,7 +405,7 @@ function questGuestFail(hostLeft) { if (QT.sent) return; QT.sent = true; started
 function questStart() { if (QJOIN) return questJoin(); netClose(); NET.role = QHOST ? 'host' : 'solo'; NET.players = [{ id: 'host', name: QUEST.name || 'YOU', cls: myCls, wp: QUEST.wp }]; newRound(); round = 1; beginPlay(); $('bSet').hidden = true; if (QHOST) questHostNet();
   if (myArrow !== 'plain' && !((QUEST.arrows || {})[myArrow] > 0)) myArrow = 'plain'; }
 function questDone() { if (QT.sent) return; QT.sent = true; started = false;
-  const won = FOES.every(o => o.ko) && !HUMANS.every(h => h.ko);
+  const won = FOES.every(o => o.ko) && !swarmUp() && !HUMANS.every(h => h.ko);
   const r = { t: 'questEnd', won, dealt: Math.round(QT.dealt), ff: Math.round(QT.ff), hp: P.ko ? 0 : clamp(P.hp / (P.maxHp || 100), 0, 1), arrows: QUEST.arrows || {},
     allies: (QUEST.allies || []).map((a, i) => { const A = ALLIES.find(F => F.slot === 'q' + i); return A && !A.ko ? clamp(A.hp / (A.maxHp || 100), 0, 1) : 0; }) };
   for (const g of NET.guests) { const Hh = HUMANS.find(h => h.pid === g.pid); sendObj(g, { t: 'qend', won, dealt: Math.round(Hh && Hh.qDealt || 0), ff: Math.round(Hh && Hh.qFF || 0), hp: Hh && !Hh.ko ? clamp(Hh.hp / (Hh.maxHp || 100), 0, 1) : 0 }); }   // each friend gets their own result
@@ -533,19 +533,160 @@ function huntHud() {   // what the animal is doing, how far, and the big message
   if (HA.st !== 'down' && HA.st !== 'gone') { const q = scr(V(HA.x, HA.D.hit.by * 2 + 0.4, HA.z)); if (!q.ok || q.x < 0 || q.x > W || q.y < 0 || q.y > H) {   // off screen: a small arrow at the edge says which way it is
     const fv = fwdOf(P), ang = wrap(Math.atan2(HA.x - P.x, HA.z - P.z) - Math.atan2(fv.x, fv.z)), x = W / 2 - Math.sin(ang) * W * 0.42; hx.fillStyle = 'rgba(255,210,120,.85)'; hx.font = '900 22px system-ui'; hx.fillText(ang > 0 ? '◀ ' + HA.D.n : HA.D.n + ' ▶', clamp(x, 70, W - 70), H * 0.45); } }
 }
+// ══════════ BAT SWARM (Craig 2026-12-09): not a few big bats — a SWARM of small black bats that moves like a flock of starlings
+// (his photo: one huge dense shape that stretches, twists and folds like a sheet). Fast, erratic, always as one. You fight the
+// swarm, not single bats: each bat drops as soon as anything touches it (arrow, sword, spell), so the swarm shrinks — and when
+// it's down to under half it flies off. It attacks by swooping in and out (biting as it streams past), and spits.
+// How the shape is made: a leader flies the path; every bat follows the SAME path a little behind (0–0.9 s), so a curve in the
+// path becomes a long curved ribbon. Across the path each bat sits on a flat sheet that slowly turns — and twists along the
+// ribbon — which gives the folding look. The host runs it; friends' screens rebuild the same shape from the leader's path.
+let SW = null;
+const SW_N = nb => Math.min(520, 300 + 100 * (nb - 1));
+const SW_DMAX = 1.3;
+const swarmUp = () => !!(SW && !SW.done);
+const SWG = {};   // instanced meshes (made once, so hundreds of bats cost almost nothing): body, left wing, right wing; spit globs
+function swarmMeshes(n) {
+  if (SWG.n >= n) return; for (const k of ['body', 'wl', 'wr']) if (SWG[k]) scene.remove(SWG[k]);
+  const bm = new THREE.MeshStandardMaterial({ color: '#0b090e', roughness: 0.7, side: THREE.DoubleSide, fog: false }), sh = new THREE.Shape();   // no fog: always a sharp black shape against the sky
+  sh.moveTo(0, 0.02); sh.lineTo(0.2, 0.06); sh.lineTo(0.23, -0.02); sh.lineTo(0.17, -0.045); sh.lineTo(0.125, -0.02); sh.lineTo(0.08, -0.055); sh.lineTo(0.035, -0.03); sh.lineTo(0, -0.05);
+  const wg = new THREE.ShapeGeometry(sh); wg.rotateX(-Math.PI / 2); const wg2 = wg.clone(); wg2.scale(-1, 1, 1);
+  const bg = new THREE.SphereGeometry(0.045, 8, 6); bg.scale(1, 0.85, 1.7);
+  SWG.body = new THREE.InstancedMesh(bg, bm, n); SWG.wl = new THREE.InstancedMesh(wg, bm, n); SWG.wr = new THREE.InstancedMesh(wg2, bm, n);
+  for (const k of ['body', 'wl', 'wr']) { SWG[k].frustumCulled = false; SWG[k].count = 0; scene.add(SWG[k]); } SWG.body.castShadow = true;
+  SWG.n = n;
+  if (!SWG.spit) { SWG.spit = []; const sm = new THREE.MeshBasicMaterial({ color: '#7aff3a' }); for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), sm); m.visible = false; scene.add(m); SWG.spit.push(m); } }
+}
+function swarmBats(n, seed) {   // the same bats on every screen (same seed): how far behind the leader, where on the sheet, flap speed
+  let s = seed >>> 0 || 1; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const g = () => (r() + r() + r() + r() - 2) / 0.58, out = [];
+  for (let i = 0; i < n; i++) { out.push({ u: (i + r()) / n, d: 0, a: g(), b: g(), c: g() * 0.5, ph: r() * 6.28, sp: 0.8 + r() * 0.4, dead: 0, p: V(), v: V(), bit: 0, rot: 0 }); }
+  return out;
+}
+function swarmSetup(list) {   // (host / alone) the bats the map sent become one swarm
+  SW = null; if (SWG.body) for (const k of ['body', 'wl', 'wr']) SWG[k].count = 0; if (SWG.spit) SWG.spit.forEach(m => m.visible = false);
+  if (!list || !list.length) return;
+  const n = SW_N(list.length), lv = Math.max(...list.map(q => q.lv || 1)), seed = 1 + Math.floor(Math.random() * 1e9); swarmMeshes(n);
+  if (QUEST && QUEST.night) { scene.background.set('#2c4088'); scene.fog.color.set('#2c4088'); scene.fog.far = 40;   // a bright moonlit blue sky + a big moon, so the black swarm shows clearly (Craig: black on a dark sky is hard to see)
+    if (!SWG.moon) { SWG.moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f6f0d6', fog: false })); SWG.moon.position.set(-18, 22, 55); SWG.moon.lookAt(0, 2, 0); scene.add(SWG.moon);
+      SWG.glow = new THREE.Mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshBasicMaterial({ color: '#8fa8e8', transparent: true, opacity: 0.35, fog: false, depthWrite: false })); SWG.glow.position.set(-18.2, 22.1, 55.3); SWG.glow.lookAt(0, 2, 0); scene.add(SWG.glow); } }   // a moonlit blue sky, so the black swarm shows against it (like the starling photos)
+  SW = { n0: n, seed, lv, bats: swarmBats(n, seed), C: V(-12, 9, 20), v: V(4, 0, -2), st: 'circle', stT: 0, ang: Math.random() * 6.28, tgt: null, hist: [], t: 0, spitT: 2.5, spits: [], done: false, fleeT: 0, bite: {} };
+  for (let k = 0; k < 60; k++) { SW.t += 1 / 60; SW.C.addScaledVector(SW.v, 1 / 60); SW.hist.push({ t: SW.t, p: SW.C.clone() }); }   // a short path already flown, so it arrives as a shape
+  swarmPlace(0);
+}
+function swarmAt(t) { const h = SW.hist; for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= t) { const a = h[i], b = h[i + 1]; return b ? a.p.clone().lerp(b.p, (t - a.t) / (b.t - a.t || 1)) : a.p; } return h.length ? h[0].p : SW.C; }
+const SW_BINS = 40, swRho = new Float32Array(SW_BINS), swCdf = new Float32Array(SW_BINS + 1);
+function swarmDensity(t) {   // Craig's photos: big dense clumps joined by thin streams. Two clumps drift along the ribbon; the bats flow between them
+  const c1 = 0.25 + 0.14 * Math.sin(t * 0.5), c2 = 0.72 + 0.14 * Math.sin(t * 0.43 + 2), h2 = 0.55 + 0.4 * Math.sin(t * 0.3 + 1), w = 0.11; let mx = 0;
+  for (let i = 0; i < SW_BINS; i++) { const x = (i + 0.5) / SW_BINS; swRho[i] = 0.12 + Math.exp(-(((x - c1) / w) ** 2)) + h2 * Math.exp(-(((x - c2) / w) ** 2)); mx = Math.max(mx, swRho[i]); }
+  swCdf[0] = 0; for (let i = 0; i < SW_BINS; i++) swCdf[i + 1] = swCdf[i] + swRho[i]; const tot = swCdf[SW_BINS]; for (let i = 0; i <= SW_BINS; i++) swCdf[i] /= tot;
+  for (let i = 0; i < SW_BINS; i++) swRho[i] /= mx;
+}
+function swarmPlace(dt) {   // every live bat: on the leader's path (delayed), then out across a turning, twisting sheet — wide where the clumps are, thin in the streams
+  const W = SW.st === 'swoop' ? 0.55 : SW.st === 'flee' ? 1.1 : 1.0, th0 = SW.t * 0.7 + Math.sin(SW.t * 0.37) * 2, dir = V(), side = V(), up = V();
+  swarmDensity(SW.t);
+  for (const b of SW.bats) { if (b.dead) continue;
+    let k = 0; while (k < SW_BINS - 1 && swCdf[k + 1] < b.u) k++; const fr = (b.u - swCdf[k]) / ((swCdf[k + 1] - swCdf[k]) || 1), x = (k + fr) / SW_BINS; b.d = x * SW_DMAX; b.rho = swRho[k];
+    const tt = SW.t - b.d, c = swarmAt(tt), c2 = swarmAt(tt - 0.05);
+    dir.copy(c).sub(c2); if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1); dir.normalize(); side.set(dir.z, 0, -dir.x); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize(); up.crossVectors(dir, side);
+    const th = th0 + b.d * 3.2, bulge = 0.25 + Math.sqrt(b.rho) * 1.15, wa = b.a * 1.7 * bulge * W, wb = b.b * 0.32 * bulge * W, w = SW.t * 3 * b.sp + b.ph;
+    const cs = Math.cos(th), sn = Math.sin(th), ox = wa * cs - wb * sn, oy = wa * sn + wb * cs;
+    const np = c.clone().addScaledVector(side, ox).addScaledVector(up, oy).addScaledVector(dir, b.c * 0.3 * W).add(V(Math.sin(w) * 0.06, Math.cos(w * 1.3) * 0.05, Math.sin(w * 0.8) * 0.06));
+    np.y = Math.max(np.y, 0.5);
+    if (dt > 0) b.v.copy(np).sub(b.p).multiplyScalar(1 / dt); else b.v.copy(dir); b.p.copy(np); }
+}
+function swarmAlive() { let n = 0; for (const b of SW.bats) if (!b.dead) n++; return n; }
+function swarmKill(b, by) {   // one bat drops
+  if (b.dead) return; b.dead = 1; b.v.set(b.v.x * 0.25, -1, b.v.z * 0.25); b.rot = (Math.random() - 0.5) * 14; if (Math.random() < 0.3) spark(b.p, '#4a3a5a', 3, false);
+  if (by) { by.qDealt = (by.qDealt || 0) + 1; if (by === P) QT.dealt += 1; }
+  if (!SW.done && SW.st !== 'flee' && swarmAlive() <= Math.round(SW.n0 * 0.45)) { SW.st = 'flee'; SW.stT = 0; pop('THE SWARM FLIES OFF!', SW.C.clone(), '#ffd27a', 1.6); }
+}
+const humansUp = () => [...HUMANS, ...ALLIES].filter(H => !H.ko);
+function swarmStep(dt) {   // (host / alone) fly, swoop, bite, spit
+  if (!SW || SW.done) return; const S = SW; S.t += dt; S.stT += dt;
+  const hs = humansUp(); if (!hs.length) return;
+  const mid = hs.reduce((a, H) => a.add(V(H.x, 0, H.z)), V(0, 0, 0)).multiplyScalar(1 / hs.length);
+  let T, spd;
+  if (S.st === 'circle') { S.ang += dt * (0.55 + 0.45 * Math.sin(S.t * 0.9)); const R = 9 + 3 * Math.sin(S.t * 0.6);
+    T = V(mid.x + Math.cos(S.ang) * R, 5.5 + 2 * Math.sin(S.t * 1.3) + Math.sin(S.t * 3.7) * 0.7, mid.z + Math.sin(S.ang) * R); spd = 8.5;
+    if (S.stT > 3.4 + (S.t % 2)) { S.st = 'swoop'; S.stT = 0; S.tgt = hs[Math.floor(Math.random() * hs.length)]; S.out = null; }
+    S.spitT -= dt; if (S.spitT <= 0) { S.spitT = 1.6 + Math.random() * 1.6; swarmSpit(S, hs[Math.floor(Math.random() * hs.length)]); } }
+  else if (S.st === 'swoop') { const G = S.tgt && !S.tgt.ko ? S.tgt : hs[0];
+    if (!S.out) { T = V(G.x, 1.3, G.z); spd = 13; if (Math.hypot(S.C.x - G.x, S.C.z - G.z) < 1 || S.stT > 2.6) { const d = V(S.v.x, 0, S.v.z).normalize(); S.out = V(G.x + d.x * 9, 6, G.z + d.z * 9); S.stT = 0; } }
+    else { T = S.out; spd = 12; if (S.C.distanceTo(S.out) < 1.5 || S.stT > 1.8) { S.st = 'circle'; S.stT = 0; S.ang = Math.atan2(S.C.z - mid.z, S.C.x - mid.x); } } }
+  else { const away = V(S.C.x - mid.x, 0, S.C.z - mid.z).normalize(); T = V(S.C.x + away.x * 30, 26, S.C.z + away.z * 30); spd = 13; S.fleeT += dt;
+    if (S.fleeT > 4) { S.done = true; for (const b of S.bats) if (!b.dead) b.gone = 1; if (!(resetT > 0) && FOES.every(o => o.ko) && !HUMANS.every(h => h.ko)) { resetT = 2.8; RES = 'YOU WIN!'; } } }
+  T.add(V(Math.sin(S.t * 5.1) * 1.4, Math.sin(S.t * 6.3) * 0.6, Math.cos(S.t * 4.7) * 1.4));   // never a straight line: it jinks about
+  const want = T.clone().sub(S.C); if (want.length() > 0.01) want.setLength(spd); S.v.lerp(want, Math.min(1, dt * (S.st === 'swoop' ? 4 : 2.4)));
+  S.C.addScaledVector(S.v, dt); S.C.y = Math.max(S.C.y, S.st === 'swoop' ? 0.9 : 2.6);
+  S.hist.push({ t: S.t, p: S.C.clone() }); while (S.hist.length > 2 && S.hist[1].t < S.t - SW_DMAX - 0.2) S.hist.shift();
+  swarmPlace(dt);
+  // bites: bats that brush past you nip you (a raised shield blocks them). Each bat bites once per pass; you can only be bitten every 0.2 s
+  for (const H of hs) { if ((S.bite[H.slot] || 0) > S.t) continue; const a = V(H.x, H.y + 0.5, H.z), b2 = V(H.x, H.y + 1.85, H.z);
+    for (const b of S.bats) { if (b.dead || b.bit > S.t) continue; if (Math.abs(b.p.x - H.x) > 0.6 || Math.abs(b.p.z - H.z) > 0.6 || ptSeg(b.p, a, b2) > 0.42) continue; b.bit = S.t + 3; S.bite[H.slot] = S.t + 0.2;
+      if (!H.archer && H.sh > 0.5 && !H.noShield && wpOf(H).sh) { spark(b.p, '#ffd27a', 4); swarmKill(b, H); break; }
+      DMG_SRC = null; hurtBy(H, 2 + Math.round(S.lv * 0.5), b.p.clone(), 'BITE ', 0.2, V(S.v.x, 0, S.v.z).normalize()); break; } }
+  for (const s of S.spits) { if (s.done) continue; const prev = s.p.clone(); s.v.y -= 5 * dt; s.p.addScaledVector(s.v, dt); s.t += dt;
+    for (const H of hs) if (segSeg(prev, s.p, V(H.x, H.y + 0.3, H.z), V(H.x, H.y + 1.8, H.z)) < 0.32) { s.done = true; DMG_SRC = null; hurtBy(H, 3 + S.lv, s.p.clone(), 'SPIT ', 0.4, s.v.clone().setY(0).normalize()); H.slowT = Math.max(H.slowT || 0, 1); spark(s.p, '#7aff3a', 10); break; }
+    if (s.p.y < 0.05 || s.t > 3) { s.done = true; spark(V(s.p.x, 0.05, s.p.z), '#7aff3a', 6); } }
+  S.spits = S.spits.filter(s => !s.done);
+  // blades: a sword (axe, dagger, hammer…) swung through the swarm cuts down every bat it touches
+  for (const A of [...HUMANS, ...ALLIES]) { if (A.ko) continue; for (const [bl, sp] of [[A.blade, A.tipSpd], [A.blade2, A.tip2Spd]]) { if (!bl || !(sp > 3.5)) continue;
+    const mx = Math.min(bl.a.x, bl.b.x) - 0.4, Mx = Math.max(bl.a.x, bl.b.x) + 0.4, mz = Math.min(bl.a.z, bl.b.z) - 0.4, Mz = Math.max(bl.a.z, bl.b.z) + 0.4;
+    for (const b of S.bats) if (!b.dead && b.p.x > mx && b.p.x < Mx && b.p.z > mz && b.p.z < Mz && ptSeg(b.p, bl.a, bl.b) < 0.35) swarmKill(b, A); } }
+}
+function swarmSpit(S, H) { if (!H) return; const live = S.bats.filter(b => !b.dead); if (!live.length) return; const b = live[Math.floor(Math.random() * live.length)];
+  const tgt = V(H.x + (Math.random() - 0.5) * 0.6, 1.3, H.z + (Math.random() - 0.5) * 0.6), d = tgt.clone().sub(b.p), tt = Math.max(0.5, d.length() / 9);
+  S.spits.push({ p: b.p.clone(), v: V(d.x / tt, d.y / tt + 2.5 * tt, d.z / tt), t: 0 }); pop('SPIT!', b.p.clone(), '#7aff3a', 0.8); }
+function swarmArrow(a, prev) {   // (from arrowStep) an arrow through the swarm drops every bat it touches (up to 12), then flies on slower
+  if (!swarmUp() || a.team === 'red') return; let k = 0; const by = bySlot(a.owner) || null;
+  for (const b of SWARM_NEAR(prev, a.p, 0.3)) { swarmKill(b, by); if (++k >= 12) break; }
+  if (k) a.v.multiplyScalar(Math.pow(0.93, k));
+}
+function SWARM_NEAR(a, c, r) { const out = [], mx = Math.min(a.x, c.x) - r, Mx = Math.max(a.x, c.x) + r, mz = Math.min(a.z, c.z) - r, Mz = Math.max(a.z, c.z) + r;
+  for (const b of SW.bats) if (!b.dead && b.p.x > mx && b.p.x < Mx && b.p.z > mz && b.p.z < Mz && ptSeg(b.p, a, c) < r) out.push(b); return out; }
+function swarmSpell(at, R, F) {   // (from landSpell) a spell going off drops every bat within reach
+  if (!swarmUp()) return; R = Math.max(1.5, R || 1.5);
+  for (const b of SW.bats) if (!b.dead && Math.hypot(b.p.x - at.x, b.p.z - at.z) < R && Math.abs(b.p.y - at.y) < R + 2) swarmKill(b, F || null);
+}
+function swarmOrb(prev, p, F) { if (swarmUp()) for (const b of SWARM_NEAR(prev, p, 0.45)) swarmKill(b, F); }
+const _w = new THREE.Matrix4(), _r = new THREE.Matrix4(), _o = new THREE.Object3D();
+function swarmDraw(dt) {   // (every screen) fallen bats tumble down; draw them all
+  if (!SW || !SWG.body) return; let i = 0; const t = performance.now() / 1000;
+  if (NET.role === 'guest' && SW.hist && SW.hist.length) swarmPlace(dt);
+  for (const b of SW.bats) { if (b.gone) continue;
+    if (b.dead && b.p.y > 0.04) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.04) b.p.y = 0.04; }
+    _o.position.copy(b.p);
+    if (b.dead) _o.rotation.set(b.p.y > 0.05 ? t * b.rot : 1.4, b.ph, b.p.y > 0.05 ? t * b.rot * 0.7 : 0);
+    else { const dv = b.v.lengthSq() > 0.5 ? b.v : SW.v; _o.lookAt(b.p.x + dv.x, b.p.y + dv.y * 0.4, b.p.z + dv.z); }
+    _o.scale.setScalar(1.05); _o.updateMatrix(); SWG.body.setMatrixAt(i, _o.matrix);
+    const fl = b.dead ? (b.p.y > 0.05 ? 1.2 : 0.05) : Math.sin(t * 22 * b.sp + b.ph) * 0.9;
+    _r.makeRotationZ(fl); _w.multiplyMatrices(_o.matrix, _r); SWG.wl.setMatrixAt(i, _w); _r.makeRotationZ(-fl); _w.multiplyMatrices(_o.matrix, _r); SWG.wr.setMatrixAt(i, _w); i++; }
+  for (const k of ['body', 'wl', 'wr']) { SWG[k].count = i; SWG[k].instanceMatrix.needsUpdate = true; }
+  SWG.spit.forEach((m, j) => { const s = SW.spits[j]; m.visible = !!s; if (s) m.position.copy(s.p); });
+}
+function swarmPack() { if (!SW) return null; let d = ''; for (const q of SW.bats) d += q.gone ? '2' : q.dead ? '1' : '0';   // the leader + which bats are down: the friend's screen rebuilds the rest
+  return { n: SW.n0, s: SW.seed, t: +SW.t.toFixed(3), st: SW.st, c: [+SW.C.x.toFixed(2), +SW.C.y.toFixed(2), +SW.C.z.toFixed(2)], v: [SW.v.x, SW.v.y, SW.v.z], d, sp: SW.spits.map(s => [+s.p.x.toFixed(2), +s.p.y.toFixed(2), +s.p.z.toFixed(2)]), done: SW.done ? 1 : 0 }; }
+function swarmUnpack(m) {   // (a friend's screen) follow the host's swarm
+  if (!m) { if (SW) { SW = null; for (const k of ['body', 'wl', 'wr']) if (SWG[k]) SWG[k].count = 0; } return; }
+  if (!SW || SW.seed !== m.s) { swarmMeshes(m.n); SW = { n0: m.n, seed: m.s, bats: swarmBats(m.n, m.s), C: V(), v: V(), spits: [], st: m.st, t: m.t, hist: [] }; }
+  SW.t = m.t; SW.st = m.st; SW.C.set(...m.c); SW.v.set(...m.v); SW.done = !!m.done; SW.spits = m.sp.map(a => ({ p: V(...a) }));
+  SW.hist.push({ t: m.t, p: SW.C.clone() }); while (SW.hist.length > 2 && SW.hist[1].t < m.t - SW_DMAX - 0.3) SW.hist.shift();
+  for (let i = 0; i < SW.bats.length; i++) { const b = SW.bats[i], s = m.d[i]; if (s === '2') b.gone = 1; else if (s === '1' && !b.dead) { b.dead = 1; b.v.set(0, -1, 0); b.rot = (Math.random() - 0.5) * 14; } }
+}
 const rigs = {}; HUM_COL.forEach((c, i) => rigs['h' + i] = makeRig(c[0], c[1])); FOE_COL.forEach((c, i) => rigs['e' + i] = makeRig(c[0], c[1]));
 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
 let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
 const keys = {};
 
 // ── control layout (HUD)
-const mpad = () => { const R = Math.min(W * 0.15, H * 0.17); return { cx: R * 1.85 + 10, cy: H - R * 1.6 - 10, R }; };   // one-thumb pad: room all round for the jump / crouch / dodge zones past its edge   // lifted: room below to slide into DUCK without hitting the iPad's home-swipe edge
+const mpad = () => { const R = Math.min(W * 0.125, H * 0.14);   // (Craig 2026-12-09: a little smaller)
+ return { cx: R * 1.85 + 10, cy: H - R * 1.6 - 10, R }; };   // one-thumb pad: room all round for the jump / crouch / dodge zones past its edge   // lifted: room below to slide into DUCK without hitting the iPad's home-swipe edge
 const cbtn = () => { const Pd = pad(), r = Math.min(W, H) * 0.06; return { cx: Math.min(W - r - 8, Pd.cx + Pd.R * 0.98), cy: Math.max(r + 70, Pd.cy - Pd.R * 0.98), r }; };   // 🎥 arrow cam: top-right of the bow circle (Craig)
 const acam = { on: false, held: false, id: null, downAt: 0, ar: null, landT: 0 };   // tap = on/off for every shot · hold = only while held
 const sbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.07; return { cx: Math.max(r + 8, M.cx - M.R * 1.45), cy: M.cy - M.R * 1.2, r }; };   // up-left of the move pad, clear of its jump zone   // above the move pad, to the left (Craig)
 const jbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.06; return { cx: M.cx + M.R + r + 22, cy: M.cy - M.R * 0.5, r }; };   // JUMP: right of the move pad, up high (Craig: flicks on the pad got in the way of walking)
 const dbtn = () => { const M = mpad(), r = Math.min(W, H) * 0.06; return { cx: M.cx + M.R + r + 22, cy: M.cy + M.R * 0.45, r }; };   // DUCK (hold): right of the move pad, down low
-const pad = () => { const M = mpad(), R = Math.max(90, Math.min(H * 0.27, (W - 30 - (M.cx + M.R + 40)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
+const pad = () => { const M = mpad(), R = Math.max(78, Math.min(H * 0.225, (W - 30 - (M.cx + M.R + 40)) / 2)); return { cx: W - R - 30, cy: H - R - 30, R, r: R * 0.45 }; };
 
 // ── reading a flick (like the kick/punch game: only the last 450 ms counts). In 3D, left and right DO matter.
 function classifySword(pts, startInner) {
@@ -924,7 +1065,7 @@ function setArrow(k) { if (!ARROWS[k]) return; myArrow = k; try { localStorage.s
 $('rackX').onclick = () => { $('rack').hidden = true; };
 function koNow(G) {   // knocked out. The round ends when all of you are down, or all of them.
   G.ko = 0.001; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); for (const H of HUMANS) if (H.attacker === G) H.attacker = null;
-  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || FOES.every(o => o.ko))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
+  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || (FOES.every(o => o.ko) && !swarmUp()))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
 }
 function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
   if (G.bubT > 0) { bubblePop(G); return; }   // the mage's BUBBLE takes the hit
@@ -943,7 +1084,7 @@ function arrowStep(dt) {
     if (a.pk === 'cluster' && !a.split && a.v.y < 0 && a.t > 0.2) { a.split = true; let mid = null;   // top of the flight: 5 small arrows
       for (let i = 0; i < 5; i++) { const v = a.v.clone().applyAxisAngle(UPY, (i - 2) * 0.1); v.y += i % 2 ? 0.8 : -0.4; const c = childArrow(a, v, 0.6, 'cpart'); if (i === 2) mid = c; }
       if (acam.ar === a) acam.ar = mid; spark(a.p, '#ffb3f0', 14); pop('SPLIT', a.p, '#ffb3f0'); a.stuck = true; a.t = -1; continue; }
-    portalPass(a, prev); if (wallBlock(a, prev)) continue; if (HUNT && huntArrow(a, prev)) continue;
+    portalPass(a, prev); if (wallBlock(a, prev)) continue; if (HUNT && huntArrow(a, prev)) continue; swarmArrow(a, prev);
     if (a.pk === 'raise' && a.team === 'blue') { const B = downedOn(prev, a.p, 2.2, 8); if (B) { a.stuck = true; a.t = 2; a.p.set(B.x, 0.15, B.z); raiseNear(a, a.p.clone()); continue; } }
     let done = false;
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
@@ -1309,7 +1450,7 @@ function castSpell(F, k, el, draw, yw, charged, mod = {}) {   // (host) F throws
 function orbStep(dt) {   // (host) spells in the air
   for (const o of orbs) { if (o.stuck) continue; const prev = o.p.clone(); o.v.y -= SPELLS[o.k].g * dt;
     if (o.home && !o.home.ko && o.t > 0.1) { const want = chest(o.home).sub(o.p), sp = o.v.length(); if (want.dot(o.v) > 0) o.v.lerp(want.normalize().multiplyScalar(sp), 1 - Math.exp(-6 * dt)).setLength(sp); }
-     o.p.addScaledVector(o.v, dt); o.t += dt; let hit = null;
+     o.p.addScaledVector(o.v, dt); o.t += dt; let hit = null; swarmOrb(prev, o.p, o.F);
     for (const G of foesOf(o.F)) { if (G.ko) continue;
       if ((o.k === 'bolt' || o.k === 'darts') && !G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && ptSeg(W3(G, shieldPos(G)), prev, o.p) < 0.35) { const sc = W3(G, shieldPos(G)); o.stuck = true; fx('zap', sc.x, sc.y, sc.z, '#ffd27a'); pop('BLOCKED', sc, '#ffd27a'); break; }
       if (bodyHit(G, prev, o.p)) { hit = G; break; } }
@@ -1332,6 +1473,7 @@ function dot(G, amt) { if (G.ko) return; qTally(G, amt, null); G.hp = Math.max(0
 const timer = (T, fn) => { let t = 0; return { step(dt) { t += dt; if (t >= T) { fn(); return false; } return true; } }; };
 const AMP_ONE = { blink: 1, swap: 1, shadow: 1, giant: 1 };   // MEGA for these = one big blast where it lands (no extra copies)
 function landSpell(o, at, hitF) {   // (host) a thrown spell came down: its own effect, the merged spell's effect, and for MEGA two more copies either side
+  swarmSpell(at, ((SPELLS[o.k] && SPELLS[o.k].rad) || 1.5) * RADK * (o.k2 ? 1.5 : 1) + 0.5, o.F);   // it drops every bat of a swarm within reach
   if (o.k2) { const MX = MERGES[MKEY(o.k, o.k2)]; o.stuck = true; o.p.copy(at);
     if (MX) { const d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(o.F)); d.normalize(); MX.land(o.F, at.clone().setY(0), d, hitF); } else bigMerge(o, at, hitF); return; }
   landOne(o, at, hitF);
@@ -2736,7 +2878,7 @@ function update(dt) {   // alone or hosting: the whole fight
   for (const H of everyone()) { H.restT = (H.restT || 0) - dt; const A = H.attacker; if (A && (A.ko || A.focus !== H || (A.st !== 'attack' && A.st !== 'closein'))) H.attacker = null; }   // one red fighter attacks each of you at a time
   for (const F of [...HUMANS, ...ALLIES, ...FOES]) { if (F.ko) continue; F.focus = F.confT > 0 ? nearestFoe(F, (F.team === 'red' ? FOES : [...HUMANS, ...ALLIES]).filter(o => o !== F)) || F.focus : F.human && F.lock && !F.lock.ko ? F.lock : nearestFoe(F, foesOf(F)) || F.focus;   // confused = goes for his own side
     if (F.human && F.aimPt) { if (Math.hypot(F.aimPt.x - F.x, F.aimPt.z - F.z) < 1.2) F.aimPt = null; else { F.yaw = Math.atan2(F.aimPt.x - F.x, F.aimPt.z - F.z); continue; } }
-    if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); }   // each faces his nearest enemy
+    if (F.focus && !F.focus.ko) F.yaw = Math.atan2(F.focus.x - F.x, F.focus.z - F.z); else if (F.human && swarmUp()) F.yaw += wrap(Math.atan2(SW.C.x - F.x, SW.C.z - F.z) - F.yaw) * Math.min(1, dt * 3); }   // only the swarm left: turn (smoothly) to keep facing it   // each faces his nearest enemy
   for (const F of everyone()) { statusStep(F, dt); F.fx = fxStr(F); }
   for (const H of HUMANS) humanStep(H, H.slowmoT > 0 ? dt * 0.35 : dt); for (const F of [...ALLIES, ...FOES]) aiStep(F, F.slowmoT > 0 ? dt * 0.35 : dt);   // slow-mo = his clock runs slow
   const all = [...HUMANS, ...ALLIES, ...FOES].filter(F => !F.ko);   // nobody walks through anybody (but you can jump over)
@@ -2746,15 +2888,16 @@ function update(dt) {   // alone or hosting: the whole fight
   DMG_SRC = null; for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { hitBoth(H, F); hitBoth(F, H); }
   if (QUEST) for (const A of ALLIES) if (A.qAlly) hitBoth(P, A);
   for (const F of FOES) if (F.confT > 0) for (const O of FOES) if (O !== F) hitBoth(F, O);
-  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone); if (HUNT) huntStep(dt);
+  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone); if (HUNT) huntStep(dt); swarmStep(dt);
   if (resetT > 0) { resetT -= dt; if (resetT <= 0) { if (QUEST) questDone(); else { newRound(); round++; } } }
 }
 function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); magicVis(dt); landStep(dt); }
 function camStep(dt) {   // the camera: behind your right shoulder, looking past you at the one you're focused on
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
-  const Fz = P.aimPt || P.focus || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
+  const Fz = P.aimPt || P.focus || (swarmUp() ? SW.C : null) || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
   let fovT = (W < H ? 70 : 55) - dz * 6;
-  const Fo = P.aimPt || P.focus || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
+  const Fo = P.aimPt || P.focus || (swarmUp() ? SW.C : null) || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
+  if (!P.aimPt && !(P.focus && !P.focus.ko) && swarmUp()) look.y = 1 + Math.max(0, SW.C.y - 1) * 0.5;   // tilt up to keep the swarm in view
   let kc = 1 - Math.exp(-6 * dt);
   if ((acam.on || acam.held) && acam.ar && P.archer) { const a = acam.ar;
     if (a.stuck) acam.landT += dt;
@@ -2772,7 +2915,7 @@ function camStep(dt) {   // the camera: behind your right shoulder, looking past
 }
 function aimImpact() {
   if (P.mage && spell.loaded && !GROUND[spell.loaded]) return spellPath(P, spell.loaded, bow.aim.el, bow.draw, -bow.yf).end;   // follow the arrow's path (gravity too) to the man you're aiming at, or to the ground
-  const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed), Fo = HUNT ? (HA && HA.st !== 'down' && HA.st !== 'gone' ? HA : null) : P.focus && !P.focus.ko ? P.focus : null, D = Fo ? Math.hypot(Fo.x - p.x, Fo.z - p.z) : 1e9, o = p.clone();
+  const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed), Fo = HUNT ? (HA && HA.st !== 'down' && HA.st !== 'gone' ? HA : null) : P.focus && !P.focus.ko ? P.focus : swarmUp() ? SW.C : null, D = Fo ? Math.hypot(Fo.x - p.x, Fo.z - p.z) : 1e9, o = p.clone();
   const gv = myArrow === 'homing' ? 3 : 9.8; for (let i = 0; i < 400; i++) { v.y -= gv * 0.01; const q0 = p.clone(); p.addScaledVector(v, 0.01); if (p.y <= 0) { p.y = 0.02; break; } if (HUNT && huntBlock(q0, p)) break; if (Math.hypot(p.x - o.x, p.z - o.z) >= D) break; }
   return p;
 }
@@ -3065,7 +3208,7 @@ function hpBar(x, y, w, F, col, name, right) {
 }
 function btn(B, on, col, txt) { hx.fillStyle = on ? `rgba(${col},.75)` : `rgba(${col},.28)`; hx.beginPath(); hx.arc(B.cx, B.cy, B.r, 0, 7); hx.fill(); hx.strokeStyle = `rgba(${col},.9)`; hx.lineWidth = 3; hx.stroke(); hx.fillStyle = '#f6eedf'; hx.font = '800 ' + Math.round(clamp(B.r * 0.22, 10, 13)) + 'px system-ui'; hx.textAlign = 'center'; hx.fillText(txt, B.cx, B.cy + 5); }
 function drawHUD() {
-  hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = 'round'; hx.lineJoin = 'round';
+  hx = HX0; hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = 'round'; hx.lineJoin = 'round';
   // sword trails
   for (const E of FOES) if (E.wn && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.25, s: 0 })); hx.textAlign = 'center'; hx.fillStyle = '#ffb14a'; hx.font = '900 40px system-ui'; hx.fillText('!', s.x, s.y); hx.font = '800 15px system-ui'; hx.fillText(E.wn, s.x, s.y + 20); }
   for (const E of FOES) if (E.stat && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.35, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.lineWidth = 4; hx.strokeStyle = 'rgba(10,8,20,.8)'; hx.strokeText(E.stat, s.x, s.y); hx.fillStyle = E.stat === 'FROZEN' ? '#bfefff' : E.stat === 'CAGED' ? '#ffc080' : '#fff27a'; hx.fillText(E.stat, s.x, s.y); }
@@ -3088,6 +3231,8 @@ function drawHUD() {
     for (let d = 1.2; d < Math.min(L, 34); d += 0.8) { const q = scr(V(P.x + fv.x * d, 0.03, P.z + fv.z * d)); if (q.ok) { hx.beginPath(); hx.arc(q.x, q.y, clamp(5 - d * 0.12, 1.5, 4), 0, 7); hx.fill(); } }
     if (P.aimPt) { const q = scr(V(P.aimPt.x, 0.03, P.aimPt.z)); if (q.ok) { hx.strokeStyle = 'rgba(255,230,160,.9)'; hx.lineWidth = 2; hx.beginPath(); hx.arc(q.x, q.y, 9, 0, 7); hx.stroke(); } } }
   if (P.mage && !P.ko && bow.drawing && touch && spell.loaded) drawMageAim();
+  if (padCv.width !== hud.width || padCv.height !== hud.height) { padCv.width = hud.width; padCv.height = hud.height; }
+  PX.setTransform(DPR, 0, 0, DPR, 0, 0); PX.clearRect(0, 0, W, H); PX.lineCap = 'round'; PX.lineJoin = 'round'; hx = PX;   // ── the pads, on their own layer
   if (P.mage) drawMagePad(); else if (P.archer) {   // ── the bow pad
     const Pd = pad(); hx.textAlign = 'center';
     hx.fillStyle = 'rgba(150,220,140,.12)'; hx.beginPath(); hx.arc(Pd.cx, Pd.cy, Pd.R, 0, 7); hx.fill(); hx.strokeStyle = 'rgba(160,230,150,.6)'; hx.lineWidth = 4; hx.stroke();
@@ -3148,6 +3293,7 @@ function drawHUD() {
     let kx = M.cx, ky = M.cy; if (mtouch) { const dx = mtouch.x - M.cx, dy = mtouch.y - M.cy, d = Math.hypot(dx, dy), f = d > S + R * 0.2 ? (S + R * 0.2) / d : 1; kx += dx * f; ky += dy * f; }   // the thumb dot follows you out into the zones
     hx.fillStyle = mtouch ? (cr ? 'rgba(255,200,120,.85)' : 'rgba(140,205,255,.75)') : `rgba(${base},.3)`; hx.beginPath(); hx.arc(kx, ky, cr ? 20 : 24, 0, 7); hx.fill(); }
   }
+  hx = HX0; hx.save(); hx.setTransform(1, 0, 0, 1, 0, 0); hx.globalAlpha = touch || mtouch ? 0.72 : 0.45; hx.drawImage(padCv, 0, 0); hx.restore();   // see-through pads: fainter when you're not touching them
   if (!P.archer) btn(sbtn(), !!stouch, '200,160,110', '🛡 SHIELD');
   if (!P.archer && wpOf(P).sp) { const Pd = pad(), W0 = wpOf(P), cd = P.spCD || 0; hx.save(); hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = cd > 0 ? 'rgba(210,210,210,.7)' : W0.glow;   // the special sword's special: ready or not
     hx.fillText(W0.ic + ' ' + W0.sp.name + ' — swipe ' + W0.sp.shape + (cd > 0 ? ' · ' + Math.ceil(cd) + 's' : ' · READY!'), Pd.cx, Pd.cy - Pd.R - 38); hx.restore(); }
@@ -3174,7 +3320,7 @@ function frame(ms) { requestAnimationFrame(frame);
       for (const F of everyone()) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
         const op = F === P ? (aimZoom ? 0.12 : 1) : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
       for (const k in rigs) if (!used.has(k)) for (const m of rigs[k].all) m.visible = false;
-      animalStep(dt); giantAura();   // polymorphed men: hide the body, show the animal
+      animalStep(dt); giantAura(); swarmDraw(dt);   // polymorphed men: hide the body, show the animal
       poseArrows(); for (const Z of (NET.role === 'guest' ? [...GZ.values()] : ZONES)) poseZone(Z); fx3Step(dt);
       const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
     }
@@ -3298,7 +3444,7 @@ function hostSendSnap() {
     wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
-  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
+  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
   NET.ev = [];
 }
 // guest
@@ -3326,6 +3472,7 @@ function onHostMsg(raw) {
 }
 const GF = {}, GA = new Map(), GZ = new Map(), GO = new Map();   // guest: everyone and every arrow, as the host last sent them
 function guestApply(m) {
+  swarmUnpack(m.sw);
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
@@ -3404,7 +3551,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { QUEST, fireArrow, pad, mpad, get HA() { return HA; }, get HB() { return HB; }, huntDone, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { get SW() { return SW; }, swarmKill, swarmPack, swarmUnpack, QUEST, fireArrow, pad, mpad, get HA() { return HA; }, get HB() { return HB; }, huntDone, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
