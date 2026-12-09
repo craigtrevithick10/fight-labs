@@ -248,7 +248,7 @@ function newRound() { crouchOn = false;   // alone or hosting: everyone back to 
 }
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
 const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
-  ghoul: { col: '#bdb3a0', dark: '#8a8070', wp: 'daggers', spd: 1.1, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.75 },
+  ghoul: { col: '#d6ccb6', dark: '#a89c86', wp: 'daggers', spd: 1.25, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.75 },
   werewolf: { col: '#7a5634', dark: '#4e3620', wp: 'daggers', spd: 1.45, hp: 1.7, sc: 1.3 }, necro: { col: '#2c4a34', dark: '#1a2c20', mage: 1, hp: 1.1 }, vampire: { col: '#5a0c18', dark: '#2a0610', wp: 'sword', spd: 1.2, hp: 2.4, sc: 1.1 } };
 // ── FIGHT LANDS (Craig 2026-12-08): the 3D fight looks like the place on the map where it started — forest (huge trunks,
 //    green canopy overhead), scorched (ash, dead trees, smouldering smoke and embers), snow, rock, coast, village, grass.
@@ -811,6 +811,7 @@ function checkHit(A, G) {
   if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
   if (!part) return;
   G.lastPart = part; G.lastBy = A;
+  if (ghostPass(G, bl.b, !!AW.el)) { A.hitCD = 0.3; return; }
   const dmg = Math.round(clamp(spd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1) * AW.dmg * (A.wp === 'spear' && A.mv && A.mv.k === 'stab' ? 1.6 : 1));
   if (G.bubT > 0) { bubblePop(G); A.hitCD = 0.4; return; }   // the mage's BUBBLE takes the hit
   if (G.sleepT > 0) G.sleepT = 0;
@@ -1101,6 +1102,7 @@ function arrowStep(dt) {
       if (ptSeg(head, prev, a.p) < 0.16 * sk + big) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17 * sk + big) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14 * sk + big) part = 'legs';
       if (!part) continue;
       const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1) * a.dmgMul * pkMul(a.pk) * (G.curseT > 0 ? 2 : 1)), hp = a.p.clone();
+      if (ghostPass(G, a.p, a.pk === 'soul')) { a.hit.add(G); continue; }
       a.hit.add(G); G.lastPart = part; G.lastBy = bySlot(a.owner) || null;
       if (part === 'legs') { G.slowT = 1.8; pop('SLOWED', V(G.x, 0.6, G.z), '#7ad7ff'); }
       DMG_SRC = bySlot(a.owner) || null; hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize());
@@ -2485,7 +2487,7 @@ Object.assign(FXN, {
 //  SKELETON falls into a BONE PILE and rebuilds in 5 s unless the pile is smashed (3 hits; 1 from a hammer / axe / heavy arrow / spell). Throws bones from range.
 //  SPIDER   a real 8-legged body. Poison BITE (a lunge; a raised shield stops it), WEB SHOT (stuck 2 s; a shield blocks it), in the woods it hangs in a tree and DROPS on a thread.
 const CR3 = { proj: [], hands: [], seq: 0, handT: 7, mesh: new Map() };   // (host) bones + webs in the air, hands in the ground; (both) their meshes by id
-const CR3_NET = ['zombie', 'skeleton', 'spider'];
+const CR3_NET = ['zombie', 'skeleton', 'spider', 'ghoul', 'ghost', 'werewolf'];
 const creRemains = G => !!(G.ko && G.team === 'red' && (G.riseT > 0 || G.pileT > 0));
 const creWaiting = () => FOES.some(creRemains);
 function creWin() { if (!(resetT > 0) && FOES.every(o => o.ko) && !swarmUp() && !creWaiting() && !HUMANS.every(h => h.ko)) { resetT = 2.8; RES = 'YOU WIN!'; } }
@@ -2530,7 +2532,7 @@ function creProj(dt) {   // (host)
 }
 function creSetup() {   // (host, end of newRound) spiders in the woods start up in a tree
   CR3.proj = []; CR3.hands = []; CR3.handT = 6 + Math.random() * 3; const used = new Set();
-  if (FOES.some(f => CR3_NET.includes(f.cre))) moonSky();
+  if (FOES.some(f => CR3_NET.includes(f.cre))) moonSky(); cr4Setup();
   for (const F of FOES) { if (F.cre !== 'spider' || !LAND.trunks.length) continue;
     let best = null, bd = 1e9; for (const T of LAND.trunks) { if (used.has(T)) continue; const d = Math.hypot(T.x - F.x * 0.5, T.z - 1); if (d < bd && Math.hypot(T.x, T.z) < ARENA - 3 && Math.hypot(T.x, T.z + 7) > 8) { bd = d; best = T; } }
     if (!best) continue; used.add(best); const to = V(-best.x, 0, -4 - best.z).normalize();
@@ -2562,6 +2564,7 @@ function spiderBite(F, T) {
 }
 function creHold(F, dt) {   // (host, from aiStep) the creature's own moves take over this frame
   if (F.cre === 'spider' && !F.ko) { spiderAI(F, dt); return true; }
+  if (CR4_AI[F.cre] && !F.ko) { CR4_AI[F.cre](F, dt); return true; }
   if (!F.grab) return false;
   const T = F.grab; F.grabT += dt; const hit = F.hurt > 0 && F.lastBy !== T;
   if (F.ko || T.ko || T.wig >= 1 || hit || F.grabT > 4.5 || F.frozenT > 0 || F.webT > 0) { creLetGo(F, T.wig >= 1 ? 'BROKE FREE!' : hit ? 'KNOCKED OFF!' : ''); return false; }
@@ -2595,7 +2598,7 @@ function creStep(dt) {   // (host, every frame after the fighters move)
       if (vs.length) { const v = vs[Math.floor(Math.random() * vs.length)]; CR3.hands.push({ id: ++CR3.seq, x: v.x + v.vx * 0.6, z: v.z + v.vz * 0.6, t: 0 }); } } }
   for (const h of CR3.hands) { h.t += dt; if (h.t >= 0.9 && !h.up) { h.up = 1; fx('handUp', h.x, h.z);
     for (const G of [...HUMANS, ...ALLIES]) if (!G.ko && Math.hypot(G.x - h.x, G.z - h.z) < 0.85) { G.heldT = Math.max(G.heldT || 0, 1.6); G.mv = null; DMG_SRC = null; hurtBy(G, 5, V(G.x, 0.5, G.z), 'GRABBED ', 0, V(1, 0, 0)); } } }
-  CR3.hands = CR3.hands.filter(h => h.t < 3); creProj(dt);
+  CR3.hands = CR3.hands.filter(h => h.t < 3); creProj(dt); cr4Step(dt);
 }
 // ── (both screens) drawing
 const CR3M = { bone: new THREE.MeshStandardMaterial({ color: '#e8e2cc', roughness: 0.55 }), rag: new THREE.MeshStandardMaterial({ color: '#6a5240', roughness: 1, side: THREE.DoubleSide }), glowG: new THREE.MeshBasicMaterial({ color: '#d8ff60' }), dark: new THREE.MeshBasicMaterial({ color: '#160c08' }),
@@ -2675,6 +2678,7 @@ function crePose(F, R) {   // (both screens, end of poseRig)
   if (F.cre === 'zombie') { zombiePose(F, R); for (const m of Object.values(R.zP)) m.visible = true; }
   else if (F.cre === 'spider') spiderPose(F, R);
   else if (F.cre === 'skeleton') pilePose(F, R);
+  cr4Pose(F, R);
 }
 function handMesh() { const g = new THREE.Group(), mound = new THREE.Mesh(domeGeo, CR3M.dirt); mound.scale.set(0.4, 0.14, 0.4); mound.receiveShadow = true; g.add(mound); const arm = new THREE.Group(); g.add(arm);
   const fore = new THREE.Mesh(cyl1, CR3M.skin); fore.scale.set(0.05, 0.6, 0.05); fore.position.y = 0.3; arm.add(fore); const palm = new THREE.Mesh(sphGeo, CR3M.skin); palm.scale.set(0.08, 0.07, 0.05); palm.position.y = 0.62; arm.add(palm);
@@ -2698,6 +2702,270 @@ Object.assign(FXN, {
   dirt(x, z) { rocks(V(x, 0.1, z), 5, 2.5, 0.06); for (let i = 0; i < 14; i++) puff(V(x + (Math.random() - 0.5) * 0.9, 0.1, z + (Math.random() - 0.5) * 0.9), '#4a3a2a', { smoke: true, alpha: 0.5, v: V(0, 0.8 + Math.random(), 0), life: 0.9, size: 0.4, grow: 2 }); },
   handUp(x, z) { FXN.dirt(x, z); shock(V(x, 0, z), '#6a5a3a', 1.1, 0.35); },
   webHit(x, y, z) { for (let i = 0; i < 12; i++) puff(V(x, y, z), '#f4f8ff', { v: rv3().multiplyScalar(2.2), drag: 3, life: 0.5, size: 0.06 }); },
+});
+
+// ══ NIGHT CREATURES, round 3 (Craig 2026-12-09: "next creatures" → ghoul, ghost, werewolf, off the review page) ══
+//  GHOUL    pale, thin, on all fours, very long arms with three claws, bumpy spine, big white eyes. Circles you, darts in for a CLAW FLURRY (3 quick slashes).
+//           POUNCE: it crouches (you can see it getting ready), then leaps 5–9 m onto you and knocks you down; a raised shield stuns it instead. FEED: eats a downed creature to heal.
+//  GHOST    see-through and glowing, no legs (trails off into mist), empty black eyes. COLD TOUCH hurts and slows. WAIL stuns everyone close. FADE: goes almost invisible, appears behind you.
+//           Swords and arrows go straight through it unless it is solid (just as it attacks, and a moment after); spells, fire / ice / storm weapons and SOUL arrows always hurt it.
+//  WEREWOLF big and hunched, wolf head, claws, bent wolf legs, tail. CLAW COMBO (left right left), CHARGE, LEAP SLAM (knocks back everyone near),
+//           HOWL → FRENZY for 6 s (red glow, faster, hits harder). Fire scares it back.
+const CR4_AI = { ghoul: ghoulAI, ghost: ghostAI, werewolf: wolfAI };
+function cr4Setup() { for (const F of FOES) Object.assign(F, { bm: null, cst: '', frenzyT: 0, solidT: 0, solid: false, eaten: 0, howled: 0, feedT: 0, dartT: 0, backT: 0, scareT: 0 }); for (const G of everyone()) G.chillT = 0; }
+const cr4Done = F => { F.blade = F.blade2 = null; F.tipSpd = 0; F.trail = []; };
+function cr4Free(F) { const T = F.focus; if (T && T.attacker === F) { T.attacker = null; T.restT = 0.5; } F.st = 'hover'; }
+function bHit(F, T, dmg, label, push, blockable = true) {   // (host) a claw / touch / pounce landing on you; a raised shield in front stops it
+  const toF = V(F.x - T.x, 0, F.z - T.z).normalize();
+  if (blockable && !T.archer && T.sh > 0.5 && !T.noShield && wpOf(T).sh && fwdOf(T).dot(toF) > 0.3) { const sc = W3(T, shieldPos(T)); spark(sc, '#ffd27a', 10); pop('BLOCKED', sc, '#ffd27a'); shove(F, T, 3); return false; }
+  DMG_SRC = null; hurtBy(T, Math.round(dmg * (F.qd || 1) * (F.frenzyT > 0 ? 1.35 : 1)), chest(T), label, push, V(T.x - F.x, 0, T.z - F.z).normalize()); return true;
+}
+function knockDown(G, s = 0.9) { G.heldT = Math.max(G.heldT || 0, s); G.stunT = Math.max(G.stunT || 0, s); G.mv = null; G.vy = Math.max(G.vy || 0, 3); G.y = Math.max(G.y, 0.01); pop('KNOCKED DOWN', V(G.x, 2.4, G.z), '#ffb07a', 1); }
+function chill(G, s) { if (!(G.chillT > 0)) G.chillK0 = G.spdK || 1; G.chillT = s; G.spdK = G.chillK0 * 0.5; pop('CHILLED', V(G.x, 2.4, G.z), '#bfe8ff', 1); }
+function bLeap(F, to, dur, h, tgt) { const r = Math.hypot(to.x, to.z), k = r > ARENA - 1 ? (ARENA - 1) / r : 1; F.bm = { k: 'leap', t: 0, dur, h, a: V(F.x, 0, F.z), b: V(to.x * k, 0, to.z * k), tgt }; }
+function bLeapStep(F, dt) { const m = F.bm; m.t += dt; const k = Math.min(1, m.t / m.dur);
+  F.x = lerp(m.a.x, m.b.x, k); F.z = lerp(m.a.z, m.b.z, k); F.y = Math.sin(k * Math.PI) * m.h; F.vy = 0; F.vx = (m.b.x - m.a.x) / m.dur; F.vz = (m.b.z - m.a.z) / m.dur; F.kx = F.kz = 0; F.bob = F.y; F.m = 0.3;
+  F.hurt = Math.max(0, F.hurt - dt); F.flash = Math.max(0, F.flash - dt); if (k >= 1) { F.y = 0; F.bob = 0; F.vx = F.vz = 0; } return k >= 1; }
+const tgtOf = F => F.focus && !F.focus.ko ? F.focus : null;
+function feedBody(F) { let best = null, bd = 10; for (const G of FOES) { if (G === F || !G.ko || G.eaten || G.team !== 'red' || G.pile === 2) continue; const d = Math.hypot(G.x - F.x, G.z - F.z); if (d < bd) { bd = d; best = G; } } return best; }
+
+function ghoulAI(F, dt) {
+  const T = tgtOf(F), d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99; let fw = 0, st = 0; F.wn = ''; F.cst = '';
+  F.clawCD = Math.max(0, (F.clawCD ?? 1) - dt); F.pounceCD = (F.pounceCD ?? 2.5 + Math.random() * 2) - dt; F.backT = Math.max(0, (F.backT || 0) - dt);
+  const m = F.bm;
+  if (m && m.k === 'leap') { F.cst = 'l'; F.wn = 'POUNCE!';
+    if (bLeapStep(F, dt)) { F.bm = null; fx('pounceLand', F.x, F.z); const V0 = m.tgt;
+      if (V0 && !V0.ko && Math.hypot(V0.x - F.x, V0.z - F.z) < 1.4) { if (bHit(F, V0, 11, 'POUNCE ', 4)) knockDown(V0); else { F.stunT = 1.6; pop('STUNNED', V(F.x, 1.4, F.z), '#ffd27a', 1.1); } }
+      F.backT = 0.4; cr4Free(F); }
+    cr4Done(F); return; }
+  if (m && m.k === 'crouch') { F.cst = 'c'; F.wn = 'POUNCE'; m.t += dt;
+    if (m.t >= 0.75) { if (T) { const lx = T.x + (T.vx || 0) * 0.35, lz = T.z + (T.vz || 0) * 0.35, D = Math.hypot(lx - F.x, lz - F.z) || 1, k = Math.min(1, 9.5 / D);
+        bLeap(F, V(F.x + (lx - F.x) * k, 0, F.z + (lz - F.z) * k), 0.32 + D * k * 0.045, 0.9 + D * k * 0.09, T); } else F.bm = null; }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (F.feedT > 0) { const B = F.feedB; F.feedT -= dt; F.cst = 'e'; F.wn = 'FEEDING'; if (B) F.yaw = Math.atan2(B.x - F.x, B.z - F.z);
+    if (Math.random() < dt * 6) puff(V(F.x + Math.sin(F.yaw) * 0.6, 0.3, F.z + Math.cos(F.yaw) * 0.6), '#8a1a1a', { v: rv3().multiplyScalar(1).setY(1), grav: 4, life: 0.5, size: 0.06 });
+    if (F.hurt > 0.2) { F.feedT = 0; pop('STOPPED FEEDING', V(F.x, 1.6, F.z), '#e8dcc0', 1); }
+    else if (F.feedT <= 0) { F.hp = Math.min(F.maxHp, F.hp + Math.round(F.maxHp * 0.35)); if (B) { B.eaten = 1; if (B.riseT > 0) B.riseT = 0; if (B.pileT > 0) { B.pileT = 0; B.pile = 2; } } pop('+HP  IT ATE!', V(F.x, 1.8, F.z), '#9fff7a', 1.3); creWin(); }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (m && m.k === 'claw') { F.wn = 'CLAW'; m.t += dt; fw = T ? clamp((d - 1.1) * 3, -1, 2) : 0;
+    while (m.n < 3 && m.t >= 0.1 + m.n * 0.17) { m.n++; F.clawN = m.n; if (T && d < 1.75) { const c = chest(T); fx('swipe', c.x, c.y, c.z, '#e8dcc0'); bHit(F, T, 4, 'CLAW ', 1.2); } }
+    if (m.t > 0.62) { F.bm = null; F.backT = 0.6; F.clawCD = 1.5 + Math.random(); cr4Free(F); } }
+  else if (T && !F.dummy && !(F.sleepT > 0)) { const waiting = T.attacker && T.attacker !== F, B = F.hp < F.maxHp * 0.55 && d > 3 ? feedBody(F) : null;
+    if (B) { const db = Math.hypot(B.x - F.x, B.z - F.z); F.yaw = Math.atan2(B.x - F.x, B.z - F.z); if (db > 0.9) fw = 4.5; else { F.feedT = 2.2; F.feedB = B; pop('IT FEEDS!', V(F.x, 1.6, F.z), '#e8dcc0', 1.2); } }
+    else if (F.backT > 0) { fw = -4.5; st = F.strafe * 1.5; }
+    else if (F.dartT > 0) { F.dartT -= dt; fw = 6; F.st = 'attack'; if (d < 1.3 || F.dartT <= 0) { F.dartT = 0; F.bm = { k: 'claw', t: 0, n: 0 }; } }
+    else if (F.pounceCD <= 0 && d > 4.5 && d < 9.5) { F.bm = { k: 'crouch', t: 0 }; F.pounceCD = 6 + Math.random() * 3; F.st = 'hover'; }
+    else if (d < 3.8 && F.clawCD <= 0 && !waiting) { F.dartT = 0.8; T.attacker = F; F.st = 'attack'; }
+    else if (d < 4.4) { fw = clamp((d - 3.2) * 2, -3, 3); st = F.strafe * 3.2; if (Math.random() < dt * 0.4) F.strafe = -F.strafe; F.st = 'hover'; }
+    else { fw = 4.2; st = Math.sin(performance.now() / 350 + F.idx * 2) * 1.8; F.st = 'approach'; } }
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt); cr4Done(F);
+}
+
+function ghostAI(F, dt) {
+  const T = tgtOf(F), d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99; let fw = 0, st = 0; F.wn = ''; F.cst = '';
+  F.touchCD = Math.max(0, (F.touchCD ?? 1.5) - dt); F.wailCD = (F.wailCD ?? 5 + Math.random() * 2) - dt; F.fadeCD = (F.fadeCD ?? 6 + Math.random() * 3) - dt; F.solidT = Math.max(0, (F.solidT || 0) - dt); F.backT = Math.max(0, (F.backT || 0) - dt);
+  const m = F.bm;
+  if (m && m.k === 'fade') { m.t += dt; F.cst = 'f';
+    if (m.t >= 1.3) { const B = m.tgt; if (B && !B.ko) { const bv = fwdOf(B); F.x = B.x - bv.x * 1.3; F.z = B.z - bv.z * 1.3; F.yaw = Math.atan2(B.x - F.x, B.z - F.z); F.focus = B; } F.vx = F.vz = 0;
+      F.bm = { k: 'touch', t: 0.15 }; fx('fadeIn', F.x, F.z); pop('BEHIND YOU!', V(F.x, 2.4, F.z), '#cfe6ff', 1.3); }
+    bodyStep(F, 0, 0, false, false, false, dt); F.solid = false; cr4Done(F); return; }
+  if (m && m.k === 'touch') { m.t += dt; F.wn = 'COLD TOUCH'; F.solidT = Math.max(F.solidT, 0.9); fw = T ? clamp((d - 0.9) * 4, -1, 5) : 0; F.st = 'attack';
+    if (m.t >= 0.55 && !m.done) { m.done = 1; if (T && d < 1.7) { const c = chest(T); fx('coldTouch', c.x, c.y, c.z); if (bHit(F, T, 8, 'COLD ', 1.5)) chill(T, 2.5); } }
+    if (m.t >= 0.8) { F.bm = null; F.touchCD = 1.8 + Math.random() * 0.8; F.backT = 0.5; cr4Free(F); } }
+  else if (m && m.k === 'wail') { m.t += dt; F.wn = 'WAIL'; F.solidT = Math.max(F.solidT, 0.6);
+    if (m.t >= 0.7 && !m.done) { m.done = 1; fx('wail', F.x, F.z);
+      for (const G of [...HUMANS, ...ALLIES]) if (!G.ko && Math.hypot(G.x - F.x, G.z - F.z) < 5.5) { G.heldT = Math.max(G.heldT || 0, 1); G.stunT = Math.max(G.stunT || 0, 1); G.mv = null; pop('STUNNED', V(G.x, 2.4, G.z), '#cfe6ff', 1); } }
+    if (m.t >= 1.1) { F.bm = null; F.wailCD = 10 + Math.random() * 3; } }
+  else if (T && !F.dummy && !(F.sleepT > 0)) { const waiting = T.attacker && T.attacker !== F;
+    if (F.wailCD <= 0 && d < 4.5) F.bm = { k: 'wail', t: 0 };
+    else if (F.fadeCD <= 0 && d > 2.2 && d < 12) { F.bm = { k: 'fade', t: 0, tgt: T }; F.fadeCD = 8 + Math.random() * 4; fx('fadeOut', F.x, F.z); }
+    else if (F.backT > 0) fw = -2.5;
+    else if (d < 2.4 && F.touchCD <= 0 && !waiting) { F.bm = { k: 'touch', t: 0 }; T.attacker = F; F.st = 'attack'; }
+    else if (d < 3) { fw = clamp((d - 2) * 1.5, -1.5, 1.5); st = F.strafe * 1.4; F.st = 'hover'; }
+    else { fw = 2.6; st = Math.sin(performance.now() / 700 + F.idx) * 1; F.st = 'approach'; } }
+  F.solid = F.solidT > 0; if (!F.cst && F.solid) F.cst = 's';
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt); cr4Done(F);
+}
+function ghostPass(G, at, magic) {   // (host) a sword or an arrow goes straight through a ghost that isn't solid
+  if (G.cre !== 'ghost' || G.solid || magic) return false;
+  if (!(G.passT > performance.now())) { G.passT = performance.now() + 500; pop('WHOOSH… IT GOES THROUGH!', V(G.x, 2.4, G.z), '#cfe6ff', 1); fx('fadeOut', at.x, at.z); }
+  return true;
+}
+
+function wolfAI(F, dt) {
+  const T = tgtOf(F), d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99; let fw = 0, st = 0; F.wn = '';
+  F.comboCD = Math.max(0, (F.comboCD ?? 1) - dt); F.chargeCD = (F.chargeCD ?? 4 + Math.random() * 2) - dt; F.leapCD = (F.leapCD ?? 6 + Math.random() * 3) - dt; F.howlCD = (F.howlCD ?? 14 + Math.random() * 4) - dt;
+  F.backT = Math.max(0, (F.backT || 0) - dt); F.frenzyT = Math.max(0, (F.frenzyT || 0) - dt); F.spdK0 = F.spdK0 || F.spdK || 1; F.spdK = F.spdK0 * (F.frenzyT > 0 ? 1.35 : 1);
+  F.cst = F.frenzyT > 0 ? 'r' : '';
+  if (F.frenzyT > 0 && Math.random() < dt * 10) puff(V(F.x + (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 1.8, F.z + (Math.random() - 0.5) * 0.8), '#ff3a2a', { v: V(0, 1.2, 0), life: 0.6, size: 0.09 });
+  if (F.burnT > 0 && !F.scared) { F.scared = 1; F.scareT = 1.4; pop('SCARED OF FIRE!', V(F.x, 2.8, F.z), '#ffb35a', 1.2); } if (!(F.burnT > 0)) F.scared = 0;
+  const m = F.bm;
+  if (m && m.k === 'leap') { F.wn = 'LEAP SLAM'; F.cst += 'l';
+    if (bLeapStep(F, dt)) { F.bm = null; fx('slam', F.x, F.z);
+      for (const G of [...HUMANS, ...ALLIES]) { const dd = Math.hypot(G.x - F.x, G.z - F.z); if (G.ko || dd > 3.2) continue; const k = 1 - dd / 3.2 * 0.5;
+        DMG_SRC = null; hurtBy(G, Math.round(11 * (F.qd || 1) * (F.frenzyT > 0 ? 1.35 : 1)), chest(G), 'SLAM ', 9 * k, V(G.x - F.x, 0, G.z - F.z).normalize()); G.vy = Math.max(G.vy || 0, 3.5); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.6); }
+      F.backT = 0.4; }
+    cr4Done(F); return; }
+  if (m && m.k === 'crouch') { F.wn = 'LEAP SLAM'; m.t += dt;
+    if (m.t >= 0.45) { if (T) { const D = Math.hypot(T.x - F.x, T.z - F.z) || 1, k = Math.max(0, D - 0.8) / D; bLeap(F, V(F.x + (T.x - F.x) * k, 0, F.z + (T.z - F.z) * k), 0.7, 2.2, T); } else F.bm = null; }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (m && m.k === 'howl') { m.t += dt; F.wn = 'HOWL'; F.cst += 'h';
+    if (m.t >= 0.35 && !m.done) { m.done = 1; fx('howl', F.x, F.z); }
+    if (m.t >= 1.4) { F.bm = null; F.frenzyT = 6; pop('FRENZY!', V(F.x, 3, F.z), '#ff4a3a', 1.5); }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (m && m.k === 'charge') { m.t += dt; F.wn = 'CHARGE!';
+    if (m.t >= 0.5) { F.yaw = m.yaw; fw = 7;
+      for (const G of [...HUMANS, ...ALLIES]) { if (G.ko || m.hit.has(G) || Math.hypot(G.x - F.x, G.z - F.z) > 1.25 * (F.sc || 1)) continue; m.hit.add(G);
+        if (bHit(F, G, 12, 'CHARGE ', 10)) { G.vy = Math.max(G.vy || 0, 3); G.y = Math.max(G.y, 0.01); G.stunT = Math.max(G.stunT || 0, 0.7); } else { F.stunT = 1; m.t = 9; } }
+      if (Math.random() < dt * 14) fx('dirt', F.x, F.z); }
+    if (m.t > 1.6) { F.bm = null; F.backT = 0.3; } }
+  else if (m && m.k === 'combo') { m.t += dt; F.wn = 'CLAW COMBO'; fw = T ? clamp((d - 1.5) * 3, -1, 2.5) : 0; F.st = 'attack';
+    while (m.n < 3 && m.t >= 0.22 + m.n * 0.26) { m.n++; F.clawN = m.n; if (T && d < 2.4) { const c = chest(T); fx('swipe', c.x, c.y, c.z, '#ffb35a'); bHit(F, T, 7, 'CLAW ', 2.5); } }
+    if (m.t > 1.0) { F.bm = null; F.comboCD = 1.8 + Math.random(); F.backT = 0.35; cr4Free(F); } }
+  else if (T && !F.dummy && !(F.sleepT > 0)) {
+    if (F.scareT > 0) { F.scareT -= dt; fw = -3.5; }
+    else if (F.frenzyT <= 0 && (!F.howled && F.hp < F.maxHp * 0.65 || F.howlCD <= 0)) { F.howled = 1; F.howlCD = 18 + Math.random() * 5; F.bm = { k: 'howl', t: 0 }; }
+    else if (F.backT > 0) fw = -2.5;
+    else if (F.leapCD <= 0 && d > 3.5 && d < 8.5) { F.bm = { k: 'crouch', t: 0 }; F.leapCD = 8 + Math.random() * 3; }
+    else if (F.chargeCD <= 0 && d > 6 && d < 14) { F.bm = { k: 'charge', t: 0, yaw: Math.atan2(T.x - F.x, T.z - F.z), hit: new Set() }; F.chargeCD = 7 + Math.random() * 3; pop('IT CHARGES!', V(F.x, 2.9, F.z), '#ffb35a', 1.2); }
+    else if (d < 2.3 && F.comboCD <= 0) { F.bm = { k: 'combo', t: 0, n: 0 }; T.attacker = F; F.st = 'attack'; }
+    else if (d < 3.2) { fw = clamp((d - 2) * 2, -1.5, 2); st = F.strafe * 1.6; F.st = 'hover'; if (Math.random() < dt * 0.4) F.strafe = -F.strafe; }
+    else { fw = 2.8; st = Math.sin(performance.now() / 500 + F.idx) * 1.2; F.st = 'approach'; } }
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt); cr4Done(F);
+}
+function cr4Step(dt) {   // (host, from creStep) cold wearing off; a knocked-out or stunned creature drops what it was doing
+  for (const G of everyone()) if (G.chillT > 0) { G.chillT -= dt; if (Math.random() < dt * 8) puff(V(G.x + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 1.4, G.z + (Math.random() - 0.5) * 0.5), '#cfefff', { v: V(0, -0.3, 0), life: 0.6, size: 0.06 }); if (G.chillT <= 0) G.spdK = G.chillK0 || 1; }
+  for (const F of FOES) if (CR4_AI[F.cre] && F.bm && (F.ko || F.stunT > 0 || F.frozenT > 0 || F.webT > 0)) { if (F.bm.k === 'leap') { F.vy = 0; } F.bm = null; F.dartT = 0; F.feedT = 0; F.cst = ''; F.frenzyT = F.ko ? 0 : F.frenzyT; cr4Free(F); }
+}
+
+// ── (both screens) drawing
+const CR4M = { eyeW: new THREE.MeshBasicMaterial({ color: '#f6f6ea' }), eyeY: new THREE.MeshBasicMaterial({ color: '#ffd23a' }), eyeR: new THREE.MeshBasicMaterial({ color: '#ff3a2a' }), claw: new THREE.MeshStandardMaterial({ color: '#2e2620', roughness: 0.5 }),
+  wclaw: new THREE.MeshStandardMaterial({ color: '#e8e0cc', roughness: 0.4 }) };
+const cone4Geo = new THREE.ConeGeometry(1, 1, 6), tailGeo = new THREE.CylinderGeometry(1, 0.08, 1, 10, 1, true);
+function coneAt(m, at, dir, len, r) { const d = dir.clone().normalize(); m.position.copy(at).addScaledVector(d, len / 2); m.scale.set(r, len, r); m.quaternion.setFromUnitVectors(UPY, d); }
+const KIT = ['blade', 'guard', 'grip', 'shield', 'rim', 'dag2', 'dgrip2', 'haft', 'axe', 'ham', 'spearH', 'club', 'bow', 'nock', 'staff', 'gem', 'hat', 'brim', 'orb'];
+function hideKit(R) { for (const k of KIT) if (R[k]) R[k].visible = false; if (R.str) for (const s of R.str) s.visible = false; }
+function bodyAt(F, lift = 0) { const fv = fwdOf(F), rt = rightOf(F), sc = F.sc || 1, B = (F.bob || 0) + lift; return { fv, rt, sc, at: (f, u, s) => V(F.x + (fv.x * f + rt.x * s) * sc, u * sc + B, F.z + (fv.z * f + rt.z * s) * sc), gr: (f, u, s) => V(F.x + (fv.x * f + rt.x * s) * sc, u * sc + Math.max(0, F.y || 0), F.z + (fv.z * f + rt.z * s) * sc) }; }
+function clawsAt(list, hand, dir, rt, s, sc, len) { list.forEach((c, i) => { c.visible = true; coneAt(c, hand.clone().addScaledVector(rt, (i - 1) * 0.035 * sc * s), dir.clone().addScaledVector(rt, (i - 1) * 0.35), len * sc, 0.016 * sc); }); }
+
+function ghoulParts(R) { const mk = (g, m) => cr3mk(R, g, m); R.ghP = { eyes: [mk(sphGeo, CR4M.eyeW), mk(sphGeo, CR4M.eyeW)], pup: [mk(sphGeo, CR3M.dark), mk(sphGeo, CR3M.dark)], mouth: mk(sphGeo, CR3M.dark), spine: [0, 1, 2, 3, 4].map(() => mk(sphGeo, R.mat)),
+  claws: [0, 1, 2, 3, 4, 5].map(() => mk(cone4Geo, CR4M.claw)) }; R.ghP.eyes.forEach(e => e.castShadow = false); }
+function ghoulPose(F, R) {
+  if (!R.ghP) ghoulParts(R); const P4 = R.ghP; hideKit(R); const { fv, rt, sc, at, gr } = bodyAt(F), t = performance.now() / 1000, up = UPY;
+  const cr = (F.cst || '').includes('c') ? 1 : 0, air = (F.cst || '').includes('l') ? 1 : 0, feed = (F.cst || '').includes('e') ? 1 : 0, claw = F.wn === 'CLAW';
+  let hip, neck;
+  if (!F.ko) { const low = cr * 0.2 + feed * 0.12; LIMB_K = sc;
+    hip = at(-0.32, 0.58 - low + air * 0.1, 0); neck = at(0.28, 0.6 - low * 1.3 + (claw ? 0.15 : 0), 0); setLimb(R.torso, hip, neck, 0.085);
+    R.head.position.copy(at(0.5, 0.6 - low * 1.5 - feed * 0.25 + (claw ? 0.15 : 0), 0)); R.head.scale.setScalar(0.12 * sc);
+    const ph = F.ph, wk = clamp(F.m, 0, 1);
+    for (const [i, s, li] of [[0, 1, 0], [1, -1, 2]]) { const A = ph + (s > 0 ? 0 : Math.PI), sw = Math.sin(A) * 0.24 * wk, lift = Math.max(0, Math.cos(A)) * 0.12 * wk;
+      const hs = hip.clone().addScaledVector(rt, s * 0.09 * sc), ft = air ? at(-0.8, 0.45, s * 0.14) : gr(-0.42 + sw - cr * 0.08, lift, s * 0.17), kn = hs.clone().lerp(ft, 0.5).addScaledVector(up, (0.26 - air * 0.15) * sc).addScaledVector(fv, 0.18 * sc).addScaledVector(rt, s * 0.07 * sc);
+      setLimb(R.legs[li], hs, kn, 0.05); setLimb(R.legs[li + 1], kn, ft, 0.04); setLimb(R.feet[i], ft, ft.clone().addScaledVector(fv, 0.13 * sc), 0.035); R.joints[i].position.copy(kn); R.joints[i].scale.setScalar(0.05 * sc); }
+    for (const [s, ui, li, ji, k] of [[1, 0, 1, 2, 0], [-1, 2, 3, 3, 3]]) { const A = ph + (s > 0 ? Math.PI : 0), sw = Math.sin(A) * 0.28 * wk, lift = Math.max(0, Math.cos(A)) * 0.14 * wk;
+      const sh = neck.clone().addScaledVector(rt, s * 0.13 * sc).addScaledVector(up, -0.03 * sc);
+      let hd = gr(0.86 + sw + cr * 0.05, lift, s * 0.34);
+      if (air) hd = at(1.05, 0.85, s * 0.22);
+      if (claw) { const act = (F.clawN || 1) % 2 ? s > 0 : s < 0, p = (t * 9 + (s > 0 ? 0 : 1.6)) % 3.2; hd = act ? at(0.75 + Math.min(p, 1) * 0.15, 1.05 - Math.min(p, 1) * 0.6, s * (0.3 - Math.min(p, 1) * 0.3)) : at(0.7, 0.55, s * 0.3); }
+      if (feed) hd = gr(0.68, 0.05, s * 0.14);
+      const el = sh.clone().lerp(hd, 0.5).addScaledVector(up, (claw || air ? 0.15 : 0.34) * sc).addScaledVector(rt, s * 0.24 * sc);
+      setLimb(R.arms[ui], sh, el, 0.038); setLimb(R.arms[li], el, hd, 0.033); R.joints[ji].position.copy(el); R.joints[ji].scale.setScalar(0.04 * sc);
+      clawsAt(P4.claws.slice(k, k + 3), hd, hd.clone().sub(el).setY(claw || air ? hd.clone().sub(el).y : -0.2).normalize().add(fv.clone().multiplyScalar(0.6)), rt, s, sc, 0.13); }
+    LIMB_K = 1;
+    P4.spine.forEach((b, i) => { b.position.copy(hip.clone().lerp(neck, 0.1 + i * 0.19)).addScaledVector(up, 0.075 * sc); b.scale.setScalar((0.035 + (i % 2) * 0.01) * sc); });
+  } else { for (const c of [...P4.claws, ...P4.spine]) c.visible = false; }
+  const h = R.head.position, hr = R.head.scale.x;
+  for (const i of [0, 1]) { const s = i ? -1 : 1, e = h.clone().addScaledVector(fv, hr * 0.7).addScaledVector(rt, s * hr * 0.42).addScaledVector(up, hr * 0.18); P4.eyes[i].position.copy(e); P4.eyes[i].scale.setScalar(hr * 0.34);
+    P4.pup[i].position.copy(e).addScaledVector(fv, hr * 0.3); P4.pup[i].scale.setScalar(hr * 0.08); }
+  P4.mouth.position.copy(h).addScaledVector(fv, hr * 0.8).addScaledVector(up, -hr * 0.42); P4.mouth.scale.set(hr * 0.45, hr * (claw || feed ? 0.3 : 0.14), hr * 0.2);
+}
+
+function ghostParts(R) { const mist = new THREE.MeshStandardMaterial({ color: '#cfe6ff', emissive: '#3a5a80', transparent: true, opacity: 0.4, depthWrite: false, roughness: 1, side: THREE.DoubleSide }), eyeM = new THREE.MeshBasicMaterial({ color: '#05070c', transparent: true });
+  const mk = (g, m) => { const x = cr3mk(R, g, m); x.castShadow = false; return x; };
+  R.goP = { mist, eyeM, tail: mk(tailGeo, mist), wisp: [0, 1, 2].map(() => mk(sphGeo, mist)), eyes: [mk(sphGeo, eyeM), mk(sphGeo, eyeM)], mouth: mk(sphGeo, eyeM) }; }
+function ghostPose(F, R) {
+  if (!R.goP) ghostParts(R); const P4 = R.goP; hideKit(R); for (const m of [...R.legs, ...R.feet, R.joints[0], R.joints[1]]) m.visible = false;
+  const t = performance.now() / 1000, cs = F.cst || '', fade = cs.includes('f'), solid = cs.includes('s') || F.wn === 'COLD TOUCH' || F.wn === 'WAIL', wail = F.wn === 'WAIL', touch = F.wn === 'COLD TOUCH';
+  const want = F.ko ? Math.max(0, 0.42 * (1 - F.ko / 1.2)) : fade ? 0.05 : solid ? 0.85 : 0.42; R.goOp = lerp(R.goOp ?? want, want, 0.15); R.goOn = 1;
+  for (const m of [R.mat, R.matD, P4.mist]) { m.transparent = true; m.opacity = R.goOp; m.depthWrite = R.goOp > 0.8; } P4.eyeM.opacity = Math.min(1, R.goOp * 2);
+  if (!(F.flash > 0)) { const e = solid ? '#7aa0d0' : '#2c4c74'; R.mat.emissive.set(e); R.matD.emissive.set(e); }
+  const lift = F.ko ? 0 : 0.35 + Math.sin(t * 2 + (F.idx || 0)) * 0.1, { fv, rt, sc, at } = bodyAt(F, lift), up = UPY;
+  if (!F.ko) { LIMB_K = sc; const hip = at(-0.02, 1.0, 0), neck = at(0.06, 1.5, 0); setLimb(R.torso, hip, neck, 0.11); R.head.position.copy(at(0.08, 1.7, 0)); R.head.scale.setScalar(0.13 * sc);
+    for (const [s, ui, li, ji] of [[1, 0, 1, 2], [-1, 2, 3, 3]]) { const sh = at(0.05, 1.44, s * 0.19);
+      const hd = wail ? at(0.15, 2.0, s * 0.55) : touch ? at(0.8, 1.38, s * 0.14) : at(0.42, 1.05 + Math.sin(t * 2.5 + s) * 0.07, s * 0.3), el = sh.clone().lerp(hd, 0.5).addScaledVector(rt, s * 0.08 * sc).addScaledVector(up, -0.04 * sc);
+      setLimb(R.arms[ui], sh, el, 0.04); setLimb(R.arms[li], el, hd, 0.035); R.joints[ji].position.copy(el); R.joints[ji].scale.setScalar(0.04 * sc); }
+    LIMB_K = 1; P4.tail.visible = true; const tip = at(-0.75, 0.3 + Math.sin(t * 3) * 0.08, Math.sin(t * 2) * 0.15); segM(P4.tail, tip, hip.clone().addScaledVector(up, 0.05 * sc), 0.16 * sc);
+    P4.wisp.forEach((w, i) => { w.visible = true; const k = (t * 0.6 + i / 3) % 1; w.position.copy(tip.clone().lerp(hip, 0.3 - k * 0.3)).add(V(Math.sin(t * 3 + i * 2) * 0.12, -k * 0.25, Math.cos(t * 2 + i) * 0.12)); w.scale.setScalar((0.05 + k * 0.05) * sc); });
+    if (!fade && Math.random() < 0.12) puff(tip.clone(), '#cfe6ff', { v: V(0, 0.3, 0), life: 0.8, size: 0.12, alpha: 0.4 });
+  } else { P4.tail.visible = false; for (const w of P4.wisp) w.visible = false; }
+  const h = R.head.position, hr = R.head.scale.x;
+  for (const i of [0, 1]) { const s = i ? -1 : 1; P4.eyes[i].position.copy(h).addScaledVector(fv, hr * 0.8).addScaledVector(rt, s * hr * 0.36).addScaledVector(up, hr * 0.12); P4.eyes[i].scale.set(hr * 0.22, hr * 0.32, hr * 0.12); P4.eyes[i].rotation.y = F.yaw; }
+  P4.mouth.position.copy(h).addScaledVector(fv, hr * 0.82).addScaledVector(up, -hr * 0.4); P4.mouth.scale.set(hr * 0.22, hr * (wail ? 0.5 : 0.26), hr * 0.12); P4.mouth.rotation.y = F.yaw;
+}
+
+function wolfParts(R) { const mk = (g, m) => cr3mk(R, g, m);
+  R.wfP = { snout: mk(boxGeo0, R.matD), nose: mk(sphGeo, CR3M.dark), ears: [mk(cone4Geo, R.matD), mk(cone4Geo, R.matD)], eyes: [mk(sphGeo, CR4M.eyeY), mk(sphGeo, CR4M.eyeY)], fangs: [mk(cone4Geo, CR4M.wclaw), mk(cone4Geo, CR4M.wclaw)],
+    tufts: [0, 1, 2, 3, 4, 5].map(() => mk(cone4Geo, R.matD)), tail: [mk(cyl1, R.matD), mk(cyl1, R.matD), mk(sphGeo, R.matD)], claws: [0, 1, 2, 3, 4, 5].map(() => mk(cone4Geo, CR4M.wclaw)) };
+  for (const e of R.wfP.eyes) e.castShadow = false; }
+function wolfPose(F, R) {
+  if (!R.wfP) wolfParts(R); const P4 = R.wfP; hideKit(R); const { fv, rt, sc, at, gr } = bodyAt(F), t = performance.now() / 1000, up = UPY, cs = F.cst || '';
+  const howl = F.wn === 'HOWL', combo = F.wn === 'CLAW COMBO', charge = F.wn === 'CHARGE!', air = cs.includes('l'), crouch = F.wn === 'LEAP SLAM' && !air, fr = cs.includes('r');
+  for (const e of P4.eyes) e.material = fr ? CR4M.eyeR : CR4M.eyeY;
+  if (fr && !(F.flash > 0)) { const g = 0.5 + 0.5 * Math.sin(t * 10), c = new THREE.Color('#ff2a10').multiplyScalar(0.18 + g * 0.24); R.mat.emissive.copy(c); R.matD.emissive.copy(c); }
+  let hip, neck;
+  if (!F.ko) { LIMB_K = sc; const lean = howl ? -0.15 : charge ? 0.75 : crouch ? 0.6 : 0.42, hipY = 0.92 - (crouch ? 0.25 : 0) - (charge ? 0.08 : 0);
+    hip = at(-0.05, hipY, 0); neck = hip.clone().addScaledVector(fv, Math.sin(lean) * 0.6 * sc).addScaledVector(up, Math.cos(lean) * 0.6 * sc); setLimb(R.torso, hip, neck, 0.15);
+    R.head.position.copy(neck).addScaledVector(fv, (howl ? 0.04 : 0.16) * sc).addScaledVector(up, (howl ? 0.17 : 0.1) * sc); R.head.scale.setScalar(0.15 * sc);
+    const ph = F.ph, wk = clamp(F.m, 0, 1), amp = 0.34 * wk;
+    for (const [i, s, li] of [[0, 1, 0], [1, -1, 2]]) { const A = ph + (s > 0 ? 0 : Math.PI), sw = Math.sin(A) * amp, lift = Math.max(0, Math.cos(A)) * 0.2 * wk;
+      const toe = air ? at(-0.05, 0.3, s * 0.16) : gr(0.14 + (F.mvF || 1) * sw, lift, s * 0.16 + (F.mvS || 0) * sw), hock = toe.clone().addScaledVector(fv, -0.24 * sc).addScaledVector(up, 0.24 * sc), hs = hip.clone().addScaledVector(rt, s * 0.13 * sc);
+      const kn = hs.clone().lerp(hock, 0.5).addScaledVector(fv, 0.22 * sc);
+      setLimb(R.legs[li], hs, kn, 0.075); setLimb(R.legs[li + 1], kn, hock, 0.055); setLimb(R.feet[i], hock, toe, 0.045); R.joints[i].position.copy(kn); R.joints[i].scale.setScalar(0.07 * sc); }
+    for (const [s, ui, li, ji, k] of [[1, 0, 1, 2, 0], [-1, 2, 3, 3, 3]]) { const sh = neck.clone().addScaledVector(rt, s * 0.21 * sc).addScaledVector(up, -0.06 * sc);
+      let hd = at(0.45 + Math.sin(t * 2 + s) * 0.04, 0.6, s * 0.34);
+      if (combo) { const act = Math.sin(t * 12) * s > 0, p = (Math.sin(t * 12) * s + 1) / 2; hd = act ? at(0.35 + p * 0.65, 1.6 - p * 0.85, s * (0.5 - p * 0.55)) : at(0.4, 0.8, s * 0.4); }
+      else if (howl) hd = at(0.05, 0.95, s * 0.5); else if (charge) hd = at(-0.35, 0.65, s * 0.32); else if (air) hd = at(0.3, 1.95, s * 0.36); else if (crouch) hd = gr(0.5, 0.05, s * 0.4);
+      const el = sh.clone().lerp(hd, 0.5).addScaledVector(rt, s * 0.15 * sc).addScaledVector(up, -0.06 * sc);
+      setLimb(R.arms[ui], sh, el, 0.065); setLimb(R.arms[li], el, hd, 0.055); R.joints[ji].position.copy(el); R.joints[ji].scale.setScalar(0.065 * sc);
+      clawsAt(P4.claws.slice(k, k + 3), hd, hd.clone().sub(el), rt, s, sc, 0.16); }
+    LIMB_K = 1;
+    const tuft = up.clone().multiplyScalar(0.55).addScaledVector(fv, -0.85).normalize();
+    P4.tufts.forEach((c, i) => { c.visible = true; coneAt(c, hip.clone().lerp(neck, 0.15 + i * 0.15).addScaledVector(fv, -0.1 * sc).addScaledVector(up, 0.06 * sc).addScaledVector(rt, (i % 2 ? 0.04 : -0.04) * sc), tuft, 0.2 * sc, 0.06 * sc); });
+    const sway = Math.sin(t * (fr ? 9 : 4)) * 0.1, p0 = hip.clone().addScaledVector(fv, -0.12 * sc), p1 = p0.clone().addScaledVector(fv, -0.28 * sc).addScaledVector(up, 0.04 * sc).addScaledVector(rt, sway * sc), p2 = p1.clone().addScaledVector(fv, -0.24 * sc).addScaledVector(up, -0.14 * sc).addScaledVector(rt, sway * 1.6 * sc);
+    for (const m of P4.tail) m.visible = true; segM(P4.tail[0], p0, p1, 0.065 * sc); segM(P4.tail[1], p1, p2, 0.075 * sc); P4.tail[2].position.copy(p2); P4.tail[2].scale.set(0.09 * sc, 0.09 * sc, 0.09 * sc);
+  } else { for (const m of [...P4.tufts, ...P4.tail, ...P4.claws]) m.visible = false; }
+  const h = R.head.position, hr = R.head.scale.x, sd = howl && !F.ko ? fv.clone().multiplyScalar(0.45).add(V(0, 0.9, 0)).normalize() : fv.clone().add(V(0, -0.12, 0)).normalize();
+  P4.snout.position.copy(h).addScaledVector(sd, hr * 1.05).addScaledVector(up, -hr * 0.12); P4.snout.quaternion.setFromUnitVectors(V(0, 0, 1), sd); P4.snout.scale.set(hr * 0.62, hr * 0.5, hr * 1.35);
+  P4.nose.position.copy(h).addScaledVector(sd, hr * 1.75).addScaledVector(up, -hr * 0.02); P4.nose.scale.setScalar(hr * 0.16);
+  const rtS = sd.clone().cross(up).normalize().negate();
+  for (const i of [0, 1]) { const s = i ? -1 : 1;
+    P4.fangs[i].position.copy(h).addScaledVector(sd, hr * 1.45).addScaledVector(rtS, s * hr * 0.18).addScaledVector(up, -hr * 0.42); P4.fangs[i].scale.set(hr * 0.06, hr * 0.28, hr * 0.06); P4.fangs[i].quaternion.setFromUnitVectors(UPY, V(0, -1, 0));
+    P4.eyes[i].position.copy(h).addScaledVector(fv, hr * 0.72).addScaledVector(rt, s * hr * 0.42).addScaledVector(up, hr * 0.28); P4.eyes[i].scale.setScalar(hr * 0.16);
+    coneAt(P4.ears[i], h.clone().addScaledVector(up, hr * 0.7).addScaledVector(rt, s * hr * 0.5).addScaledVector(fv, -hr * 0.15), up.clone().addScaledVector(rt, s * 0.25).addScaledVector(fv, -0.15), hr * 0.85, hr * 0.26); }
+}
+function cr4Pose(F, R) {   // (both screens, from crePose)
+  if (R.ghP) { for (const m of [...R.ghP.eyes, ...R.ghP.pup, R.ghP.mouth, ...R.ghP.spine, ...R.ghP.claws]) m.visible = false; }
+  if (R.goP) { for (const m of [R.goP.tail, ...R.goP.wisp, ...R.goP.eyes, R.goP.mouth]) m.visible = false; }
+  if (R.wfP) { const W = R.wfP; for (const m of [W.snout, W.nose, ...W.ears, ...W.eyes, ...W.fangs, ...W.tufts, ...W.tail, ...W.claws]) m.visible = false; }
+  if (R.goOn && F.cre !== 'ghost') { R.goOn = 0; R.goOp = undefined; for (const m of [R.mat, R.matD]) { m.transparent = false; m.opacity = 1; m.depthWrite = true; } }
+  if (F.polyA) return;
+  if (F.cre === 'ghoul') { ghoulPose(F, R); for (const m of [...R.ghP.eyes, ...R.ghP.pup, R.ghP.mouth]) m.visible = true; }
+  else if (F.cre === 'ghost') { ghostPose(F, R); for (const m of [...R.goP.eyes, R.goP.mouth]) m.visible = R.goOp > 0.03; }
+  else if (F.cre === 'werewolf') { wolfPose(F, R); const W = R.wfP; for (const m of [W.snout, W.nose, ...W.ears, ...W.eyes, ...W.fangs]) m.visible = true; }
+}
+Object.assign(FXN, {
+  pounceLand(x, z) { FXN.dirt(x, z); shock(V(x, 0, z), '#bdb3a0', 1.4, 0.35); },
+  swipe(x, y, z, col) { mburst(V(x, y, z), col, 10, 3.2, { life: 0.25, size: 0.05 }); },
+  coldTouch(x, y, z) { mburst(V(x, y, z), '#bfefff', 18, 2.5, { life: 0.6, size: 0.07 }); flash(V(x, y, z), '#9fdcff', 20, 0.3, 5); },
+  wail(x, z) { flash(V(x, 2, z), '#cfe6ff', 40, 0.6, 12); for (const [y, d] of [[0.06, 0.7], [1.2, 0.55], [2, 0.45]]) shock(V(x, 0, z), '#cfe6ff', 5.5, d, y);
+    for (let i = 0; i < 24; i++) puff(V(x, 1.8, z), '#e8f4ff', { v: rv3().setY(0).normalize().multiplyScalar(5), drag: 2, life: 0.7, size: 0.1 }); },
+  fadeOut(x, z) { for (let i = 0; i < 22; i++) puff(V(x + (Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 1.6, z + (Math.random() - 0.5) * 0.6), '#cfe6ff', { smoke: i % 2 === 0, alpha: 0.4, v: rv3().multiplyScalar(1.2), life: 0.9, size: 0.3, grow: 2 }); },
+  fadeIn(x, z) { FXN.fadeOut(x, z); flash(V(x, 1.5, z), '#cfe6ff', 25, 0.35, 6); shock(V(x, 0, z), '#cfe6ff', 1.6, 0.4); },
+  howl(x, z) { flash(V(x, 2.5, z), '#ff8a3a', 45, 0.8, 14); for (const [y, d] of [[0.06, 0.8], [2.2, 0.6]]) shock(V(x, 0, z), '#ff6a2a', 6, d, y);
+    for (let i = 0; i < 30; i++) puff(V(x, 2.4, z), i % 2 ? '#ff4a2a' : '#ffb35a', { v: rv3().multiplyScalar(3).setY(2 + Math.random() * 2), drag: 2, life: 0.9, size: 0.1 }); },
+  slam(x, z) { FXN.dirt(x, z); shock(V(x, 0, z), '#c08050', 3.2, 0.5); shock(V(x, 0, z), '#ffd0a0', 2.2, 0.35); rocks(V(x, 0.1, z), 10, 4, 0.08); flash(V(x, 0.5, z), '#ffb070', 30, 0.3, 8); },
 });
 
 // WEB: a webbed man gets white strands from his arms, body, legs and head down to the ground round him, and bands wrapped round his chest and arms
@@ -3668,7 +3936,7 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const gs = NET.guests.filter(g => g.open); if (!gs.length) return;
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0, ce: F.cre || '', pl: F.pile || 0, pt: +(F.pileT || 0).toFixed(2), hg: F.hang ? 1 : 0, gb: F.grab ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0, ce: F.cre || '', pl: F.pile || 0, pt: +(F.pileT || 0).toFixed(2), hg: F.hang ? 1 : 0, gb: F.grab ? 1 : 0, cs: F.cst || '' }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
   const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), cp: CR3.proj.map(q => [q.id, q.k, +q.p.x.toFixed(2), +q.p.y.toFixed(2), +q.p.z.toFixed(2)]), hd: CR3.hands.map(h => [h.id, h.x, h.z, +h.t.toFixed(2)]), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
@@ -3704,7 +3972,7 @@ function guestApply(m) {
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, gel: q.ge || null, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0, creC: q.ce || '', cre: CR3_NET.includes(q.ce) ? q.ce : F.cre, pile: q.pl || 0, pileT: q.pt || 0, hang: !!q.hg, grab: q.gb ? 1 : null });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, gel: q.ge || null, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0, creC: q.ce || '', cre: CR3_NET.includes(q.ce) ? q.ce : F.cre, pile: q.pl || 0, pileT: q.pt || 0, hang: !!q.hg, grab: q.gb ? 1 : null, cst: q.cs || '' });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
