@@ -249,7 +249,7 @@ function newRound() { crouchOn = false;   // alone or hosting: everyone back to 
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
 const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
   ghoul: { col: '#d6ccb6', dark: '#a89c86', wp: 'daggers', spd: 1.25, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.75 },
-  werewolf: { col: '#7a5634', dark: '#4e3620', wp: 'daggers', spd: 1.45, hp: 1.7, sc: 1.3 }, necro: { col: '#2c4a34', dark: '#1a2c20', mage: 1, hp: 1.1 }, vampire: { col: '#5a0c18', dark: '#2a0610', wp: 'sword', spd: 1.2, hp: 2.4, sc: 1.1 } };
+  werewolf: { col: '#7a5634', dark: '#4e3620', wp: 'daggers', spd: 1.45, hp: 1.7, sc: 1.3 }, necro: { col: '#1c1a24', dark: '#121018', mage: 1, hp: 1.5 }, vampire: { col: '#221a22', dark: '#140e14', wp: 'sword', spd: 1.2, hp: 2.4, sc: 1.12 } };
 // ── FIGHT LANDS (Craig 2026-12-08): the 3D fight looks like the place on the map where it started — forest (huge trunks,
 //    green canopy overhead), scorched (ash, dead trees, smouldering smoke and embers), snow, rock, coast, village, grass.
 function landTex(base, blobs, n = 2200, extra) {   // a painted ground texture
@@ -1074,6 +1074,7 @@ function koNow(G) {   // knocked out. The round ends when all of you are down, o
   if (!(resetT > 0) && (HUMANS.every(h => h.ko) || (FOES.every(o => o.ko) && !swarmUp() && !creWaiting()))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
 }
 function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
+  if (G.bm && G.bm.k === 'bats') return;   // the vampire as a cloud of bats can't be hit
   if (G.bubT > 0) { bubblePop(G); return; }   // the mage's BUBBLE takes the hit
   if (G.sleepT > 0) { G.sleepT = 0; pop('WOKE UP!', V(G.x, 2.5, G.z), '#b8a8ff', 0.9); }
   dmg = qScale(G, dmg); qTally(G, dmg, DMG_SRC); G.hp = Math.max(0, G.hp - dmg); G.hurt = 0.35; G.flash = 0.14; G.kx += dir.x * push; G.kz += dir.z * push; freeze = 0.05;
@@ -2487,12 +2488,14 @@ Object.assign(FXN, {
 //  SKELETON falls into a BONE PILE and rebuilds in 5 s unless the pile is smashed (3 hits; 1 from a hammer / axe / heavy arrow / spell). Throws bones from range.
 //  SPIDER   a real 8-legged body. Poison BITE (a lunge; a raised shield stops it), WEB SHOT (stuck 2 s; a shield blocks it), in the woods it hangs in a tree and DROPS on a thread.
 const CR3 = { proj: [], hands: [], seq: 0, handT: 7, mesh: new Map() };   // (host) bones + webs in the air, hands in the ground; (both) their meshes by id
-const CR3_NET = ['zombie', 'skeleton', 'spider', 'ghoul', 'ghost', 'werewolf'];
+const CR3_NET = ['zombie', 'skeleton', 'spider', 'ghoul', 'ghost', 'werewolf', 'necro', 'vampire'];
 const creRemains = G => !!(G.ko && G.team === 'red' && (G.riseT > 0 || G.pileT > 0));
 const creWaiting = () => FOES.some(creRemains);
 function creWin() { if (!(resetT > 0) && FOES.every(o => o.ko) && !swarmUp() && !creWaiting() && !HUMANS.every(h => h.ko)) { resetT = 2.8; RES = 'YOU WIN!'; } }
 function creKO(G) {   // (host, first thing in koNow) a zombie goes down but gets up once; a skeleton falls into a bone pile
   if (G.team !== 'red' || G.raised) return false;
+  if (G.minion) { G.pile = 2; G.pileT = 0; fx('boneFall', G.x, G.z); return false; }   // the necromancer's skeletons don't rebuild
+  if (G.cre === 'necro') { for (const E of FOES) if (E.minion && E.master === G && !E.ko) { E.hp = 0; pop('HIS MAGIC BREAKS', V(E.x, 2.2, E.z), '#5dff8a', 1); koNow(E); } return false; }
   const down = () => { for (const H of everyone()) if (H.attacker === G) H.attacker = null; if (G.grab) creLetGo(G, ''); };
   if (G.cre === 'zombie' && !G.rose && G.lastPart !== 'head' && !(G.burnT > 0)) { G.ko = 0.001; G.rose = true; G.riseT = 3.4; down(); pop('DOWN…?', V(G.x, 2.1, G.z), '#b8e07a', 1.1); return true; }
   if (G.cre === 'skeleton') { G.ko = 0.001; G.pileT = 5; G.pileHP = 3; G.pile = 1; down(); pop('FALLS TO BITS', V(G.x, 1.8, G.z), '#e8e2cc', 1.1); fx('boneFall', G.x, G.z); return true; }
@@ -2512,27 +2515,28 @@ function creArrow(a, prev) {   // (host, arrowStep) an arrow into a bone pile / 
   return false;
 }
 function creSpell(at, R, F) { if (F && F.team === 'red') return; for (const G of FOES) if (creRemains(G)) { const c = remainsAt(G); if (Math.hypot(c.x - at.x, c.z - at.z) < R) remainsHit(G, 3, c); } }
-function creLetGo(F, msg) { const T = F.grab; F.grab = null; F.grabCD = 5; F.st = 'recover'; F.stT = 0.8; F.wn = '';
+function creLetGo(F, msg) { const T = F.grab; F.grab = null; F.grabCD = F.cre === 'vampire' ? 7 : 5; F.st = 'recover'; F.stT = 0.8; F.wn = '';
   if (T) { T.grabbedBy = null; T.heldT = 0; if (T.attacker === F) { T.attacker = null; T.restT = 0.6; } shove(F, T, 3.2); if (msg) pop(msg, V(T.x, 2.3, T.z), '#9fffb0', 1.2); } }
 function creThrow(F, T, k) {   // (host) a bone or a web glob, lobbed to where he will be
-  const o = W3(F, k === 'web' ? { f: 0.5, u: 0.75, s: 0 } : { f: 0.3, u: 1.6, s: 0.2 }), sp = k === 'web' ? 10 : 13, aim = V(T.x + (T.vx || 0) * 0.3, 1.2 + (T.bob || 0), T.z + (T.vz || 0) * 0.3), D = Math.hypot(aim.x - o.x, aim.z - o.z), t = Math.max(0.25, D / sp);
+  const o = W3(F, k === 'web' ? { f: 0.5, u: 0.75, s: 0 } : k === 'bolt' ? { f: 0.6, u: 1.45, s: 0.12 } : { f: 0.3, u: 1.6, s: 0.2 }), sp = k === 'web' ? 10 : k === 'bolt' ? 15 : 13, aim = V(T.x + (T.vx || 0) * 0.3, 1.2 + (T.bob || 0), T.z + (T.vz || 0) * 0.3), D = Math.hypot(aim.x - o.x, aim.z - o.z), t = Math.max(0.25, D / sp);
   CR3.n = (CR3.n || 0) + 1; CR3[k] = (CR3[k] || 0) + 1;
-  CR3.proj.push({ id: ++CR3.seq, k, p: o, v: V((aim.x - o.x) / t, (aim.y - o.y + 4.9 * t * t) / t, (aim.z - o.z) / t), t: 0, owner: F.slot });
+  CR3.proj.push({ id: ++CR3.seq, k, p: o, v: V((aim.x - o.x) / t, (aim.y - o.y + (k === 'bolt' ? 0 : 4.9) * t * t) / t, (aim.z - o.z) / t), t: 0, owner: F.slot });
 }
 function creProj(dt) {   // (host)
-  for (const q of CR3.proj) { const prev = q.p.clone(); q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt); q.t += dt;
+  for (const q of CR3.proj) { const prev = q.p.clone(); q.v.y -= (q.k === 'bolt' ? 0 : 9.8) * dt; q.p.addScaledVector(q.v, dt); q.t += dt;
     for (const G of [...HUMANS, ...ALLIES]) { if (G.ko) continue; const sk = G.sc || 1, sc = W3(G, shieldPos(G));
       if (!G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && ptSeg(sc, prev, q.p) < 0.36 * sk) { q.dead = 1; spark(sc, q.k === 'web' ? '#ffffff' : '#ffd27a', 8); pop('BLOCKED', sc, '#ffd27a'); break; }
       if (segSeg(prev, q.p, W3(G, HIP), W3(G, HEAD)) < 0.26 * sk) { q.dead = 1; DMG_SRC = null; const dir = q.v.clone().setY(0).normalize();
         if (q.k === 'web') { G.webT = Math.max(G.webT || 0, 2.2); G.mv = null; pop('WEBBED!', V(G.x, 2.3, G.z), '#eef3fa', 1.2); fx('webHit', q.p.x, q.p.y, q.p.z); }
+        else if (q.k === 'bolt') { const B = bySlot(q.owner); hurtBy(G, Math.round(9 * (B && B.qd || 1)), q.p.clone(), 'BOLT ', 2, dir); fx('blink', q.p.x, q.p.z); }
         else hurtBy(G, 8, q.p.clone(), 'BONE ', 1.6, dir); break; } }
-    if (q.p.y < 0.05) { q.dead = 1; if (q.k === 'web') fx('webHit', q.p.x, 0.05, q.p.z); else spark(q.p, '#e8e2cc', 5); }
+    if (q.p.y < 0.05) { q.dead = 1; if (q.k === 'bolt') spark(q.p, '#5dff8a', 8); else if (q.k === 'web') fx('webHit', q.p.x, 0.05, q.p.z); else spark(q.p, '#e8e2cc', 5); }
     if (q.t > 4) q.dead = 1; }
   CR3.proj = CR3.proj.filter(q => !q.dead);
 }
 function creSetup() {   // (host, end of newRound) spiders in the woods start up in a tree
   CR3.proj = []; CR3.hands = []; CR3.handT = 6 + Math.random() * 3; const used = new Set();
-  if (FOES.some(f => CR3_NET.includes(f.cre))) moonSky(); cr4Setup();
+  if (FOES.some(f => CR3_NET.includes(f.cre))) moonSky(); cr4Setup(); cr5Setup();
   for (const F of FOES) { if (F.cre !== 'spider' || !LAND.trunks.length) continue;
     let best = null, bd = 1e9; for (const T of LAND.trunks) { if (used.has(T)) continue; const d = Math.hypot(T.x - F.x * 0.5, T.z - 1); if (d < bd && Math.hypot(T.x, T.z) < ARENA - 3 && Math.hypot(T.x, T.z + 7) > 8) { bd = d; best = T; } }
     if (!best) continue; used.add(best); const to = V(-best.x, 0, -4 - best.z).normalize();
@@ -2565,11 +2569,12 @@ function spiderBite(F, T) {
 function creHold(F, dt) {   // (host, from aiStep) the creature's own moves take over this frame
   if (F.cre === 'spider' && !F.ko) { spiderAI(F, dt); return true; }
   if (CR4_AI[F.cre] && !F.ko) { CR4_AI[F.cre](F, dt); return true; }
+  if (F.cre === 'vampire' && !F.ko && vampHold(F, dt)) return true;
   if (!F.grab) return false;
   const T = F.grab; F.grabT += dt; const hit = F.hurt > 0 && F.lastBy !== T;
-  if (F.ko || T.ko || T.wig >= 1 || hit || F.grabT > 4.5 || F.frozenT > 0 || F.webT > 0) { creLetGo(F, T.wig >= 1 ? 'BROKE FREE!' : hit ? 'KNOCKED OFF!' : ''); return false; }
+  if (F.ko || T.ko || T.wig >= 1 || hit || F.grabT > (F.cre === 'vampire' ? 3 : 4.5) || F.frozenT > 0 || F.webT > 0) { creLetGo(F, T.wig >= 1 ? 'BROKE FREE!' : hit ? 'KNOCKED OFF!' : ''); return false; }
   const dx = F.x - T.x, dz = F.z - T.z, dd = Math.hypot(dx, dz) || 1; F.x = T.x + dx / dd * 0.5; F.z = T.z + dz / dd * 0.5; F.yaw = Math.atan2(T.x - F.x, T.z - F.z); F.vx = F.vz = 0;
-  T.heldT = Math.max(T.heldT || 0, 0.15); T.mv = null; F.mv = null; F.biteT = (F.biteT || 0) - dt; if (F.biteT <= 0) { F.biteT = 0.6; tickHurt(T, Math.round(4 * (F.qd || 1)), 'BITE ', '#b8e07a'); }
+  T.heldT = Math.max(T.heldT || 0, 0.15); T.mv = null; F.mv = null; F.biteT = (F.biteT || 0) - dt; if (F.biteT <= 0) { F.biteT = 0.6; const vb = F.cre === 'vampire', b = Math.round((vb ? 6 : 4) * (F.qd || 1)); tickHurt(T, b, 'BITE ', vb ? '#ff5a6e' : '#b8e07a'); if (vb) { F.hp = Math.min(F.maxHp, F.hp + b); pop('+' + b, V(F.x, 2.4, F.z), '#ff5a6e', 0.8); } }
   bodyStep(F, 0, 0, false, false, false, dt); armStep(F, { f: 0.55, u: 1.35, s: 0.05 }, 1 - Math.exp(-8 * dt), false, dt); F.blade = F.blade2 = null; F.tipSpd = 0; F.wn = 'GRAB'; return true;
 }
 function creStep(dt) {   // (host, every frame after the fighters move)
@@ -2581,7 +2586,7 @@ function creStep(dt) {   // (host, every frame after the fighters move)
   for (const G of everyone()) if (G.poisonT > 0) { G.poisonT -= dt; if (!G.ko) { dot(G, 1.5 * dt); if (Math.random() < dt * 5) puff(V(G.x + (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 1.2 + (G.bob || 0), G.z + (Math.random() - 0.5) * 0.4), '#7aff4a', { v: V(0, 0.8, 0), life: 0.6, size: 0.07 }); } }
   for (const F of FOES) {
     if (F.team !== 'red') { F.riseT = F.pileT = 0; F.pile = 0; continue; }   // raised by your mage: his now
-    if (F.cre === 'zombie' && !F.ko && !F.grab && !((F.grabCD = Math.max(0, (F.grabCD || 0) - dt)) > 0)) { const T = F.focus;
+    if ((F.cre === 'zombie' || F.cre === 'vampire' && !F.bm) && !F.ko && !F.grab && !((F.grabCD = Math.max(0, (F.grabCD || 0) - dt)) > 0)) { const T = F.focus;
       if (T && !T.ko && !T.grabbedBy && (F.st === 'closein' || F.st === 'attack') && Math.hypot(T.x - F.x, T.z - F.z) < 1.3 && !F.dummy) {
         if (T.sh > 0.5 && !T.archer && !T.noShield) F.grabCD = 1.2;   // a raised shield keeps its hands off you
         else { F.grab = T; F.grabT = 0; F.mv = null; T.grabbedBy = F; T.wig = 0; T.wigP = null; T.wigPop = 0.9; pop(T.human ? 'GRABBED! WIGGLE!' : 'GRABBED!', V(T.x, 2.3, T.z), '#b8e07a', 1.3); } } }
@@ -2598,7 +2603,7 @@ function creStep(dt) {   // (host, every frame after the fighters move)
       if (vs.length) { const v = vs[Math.floor(Math.random() * vs.length)]; CR3.hands.push({ id: ++CR3.seq, x: v.x + v.vx * 0.6, z: v.z + v.vz * 0.6, t: 0 }); } } }
   for (const h of CR3.hands) { h.t += dt; if (h.t >= 0.9 && !h.up) { h.up = 1; fx('handUp', h.x, h.z);
     for (const G of [...HUMANS, ...ALLIES]) if (!G.ko && Math.hypot(G.x - h.x, G.z - h.z) < 0.85) { G.heldT = Math.max(G.heldT || 0, 1.6); G.mv = null; DMG_SRC = null; hurtBy(G, 5, V(G.x, 0.5, G.z), 'GRABBED ', 0, V(1, 0, 0)); } } }
-  CR3.hands = CR3.hands.filter(h => h.t < 3); creProj(dt); cr4Step(dt);
+  CR3.hands = CR3.hands.filter(h => h.t < 3); creProj(dt); cr4Step(dt); cr5Step(dt);
 }
 // ── (both screens) drawing
 const CR3M = { bone: new THREE.MeshStandardMaterial({ color: '#e8e2cc', roughness: 0.55 }), rag: new THREE.MeshStandardMaterial({ color: '#6a5240', roughness: 1, side: THREE.DoubleSide }), glowG: new THREE.MeshBasicMaterial({ color: '#d8ff60' }), dark: new THREE.MeshBasicMaterial({ color: '#160c08' }),
@@ -2678,21 +2683,23 @@ function crePose(F, R) {   // (both screens, end of poseRig)
   if (F.cre === 'zombie') { zombiePose(F, R); for (const m of Object.values(R.zP)) m.visible = true; }
   else if (F.cre === 'spider') spiderPose(F, R);
   else if (F.cre === 'skeleton') pilePose(F, R);
-  cr4Pose(F, R);
+  cr4Pose(F, R); cr5Pose(F, R);
 }
 function handMesh() { const g = new THREE.Group(), mound = new THREE.Mesh(domeGeo, CR3M.dirt); mound.scale.set(0.4, 0.14, 0.4); mound.receiveShadow = true; g.add(mound); const arm = new THREE.Group(); g.add(arm);
   const fore = new THREE.Mesh(cyl1, CR3M.skin); fore.scale.set(0.05, 0.6, 0.05); fore.position.y = 0.3; arm.add(fore); const palm = new THREE.Mesh(sphGeo, CR3M.skin); palm.scale.set(0.08, 0.07, 0.05); palm.position.y = 0.62; arm.add(palm);
   for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(cyl1, CR3M.skin); f.scale.set(0.016, 0.13, 0.016); f.position.set((i - 1.5) * 0.035, 0.72, 0.02); f.rotation.x = 0.25; arm.add(f); }
   const th = new THREE.Mesh(cyl1, CR3M.skin); th.scale.set(0.018, 0.1, 0.018); th.position.set(0.08, 0.62, 0.03); th.rotation.z = -0.7; arm.add(th); g.userData.arm = arm; g.userData.mound = mound; g.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene.add(g); return g; }
-function projMesh(k) { if (k === 'bone') { const g = boneMesh(null); scene.add(g); return g; } const g = new THREE.Group(), b = new THREE.Mesh(sphGeo, CR3M.web); b.scale.setScalar(0.13); g.add(b);
+function projMesh(k) { if (k === 'bolt') { const g = new THREE.Group(), c = new THREE.Mesh(sphGeo, new THREE.MeshBasicMaterial({ color: '#d8ffe0' })), o = new THREE.Mesh(sphGeo, CR5M.glowG); c.scale.setScalar(0.09); o.scale.setScalar(0.22); g.add(c, o); scene.add(g); return g; }
+  if (k === 'bone') { const g = boneMesh(null); scene.add(g); return g; } const g = new THREE.Group(), b = new THREE.Mesh(sphGeo, CR3M.web); b.scale.setScalar(0.13); g.add(b);
   for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(cyl1, CR3M.web); s.scale.set(0.01, 0.42, 0.01); s.rotation.set(i * 1.1, i * 0.7, i * 0.5); g.add(s); } scene.add(g); return g; }
 function creDraw() {   // (both screens) bones / webs in the air, hands in the ground
   const guest = NET.role === 'guest', t = performance.now() / 1000, seen = new Set();
   const P0 = guest ? (CR3.gp || []) : CR3.proj.map(q => [q.id, q.k, q.p.x, q.p.y, q.p.z]), H0 = guest ? (CR3.gh || []) : CR3.hands.map(h => [h.id, h.x, h.z, h.t]);
-  for (const [id, k, x, y, z] of P0) { const key = 'p' + id; seen.add(key); let m = CR3.mesh.get(key); if (!m) CR3.mesh.set(key, m = projMesh(k)); m.position.set(x, y, z); m.rotation.set(t * 11, t * 7, 0); }
+  for (const [id, k, x, y, z] of P0) { const key = 'p' + id; seen.add(key); let m = CR3.mesh.get(key); if (!m) CR3.mesh.set(key, m = projMesh(k)); m.position.set(x, y, z); m.rotation.set(t * 11, t * 7, 0); if (k === 'bolt') puff(V(x, y, z), '#5dff8a', { life: 0.3, size: 0.1 }); }
   for (const [id, x, z, ht] of H0) { const key = 'h' + id; seen.add(key); let m = CR3.mesh.get(key); if (!m) CR3.mesh.set(key, m = handMesh()); m.position.set(x, 0, z);
     const grow = clamp(ht / 0.9, 0, 1), up = ht < 0.9 ? -0.9 : ht < 1.15 ? lerp(-0.9, 0, (ht - 0.9) / 0.25) : ht < 2.4 ? 0 : lerp(0, -0.9, (ht - 2.4) / 0.6);
     m.userData.mound.scale.set(0.4 * grow, 0.14 * grow, 0.4 * grow); m.userData.mound.position.x = ht < 0.9 ? Math.sin(t * 40) * 0.02 : 0; m.userData.arm.position.y = up; m.userData.arm.rotation.z = Math.sin(t * 5 + id) * 0.15; }
+  for (const id of beamDraw(guest ? (CR3.gb || []) : CR3.beams.map(b => [b.id, b.a, b.b, b.c]))) seen.add('b' + id);
   for (const [key, m] of CR3.mesh) if (!seen.has(key)) { scene.remove(m); CR3.mesh.delete(key); }
 }
 Object.assign(FXN, {
@@ -2788,7 +2795,8 @@ function ghostAI(F, dt) {
   F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
   bodyStep(F, fw * sl, st * sl, false, false, false, dt); cr4Done(F);
 }
-function ghostPass(G, at, magic) {   // (host) a sword or an arrow goes straight through a ghost that isn't solid
+function ghostPass(G, at, magic) {   // (host) a sword or an arrow goes straight through a ghost that isn't solid (or the vampire's bats)
+  if (G.bm && G.bm.k === 'bats') return true;
   if (G.cre !== 'ghost' || G.solid || magic) return false;
   if (!(G.passT > performance.now())) { G.passT = performance.now() + 500; pop('WHOOSH… IT GOES THROUGH!', V(G.x, 2.4, G.z), '#cfe6ff', 1); fx('fadeOut', at.x, at.z); }
   return true;
@@ -2967,6 +2975,179 @@ Object.assign(FXN, {
     for (let i = 0; i < 30; i++) puff(V(x, 2.4, z), i % 2 ? '#ff4a2a' : '#ffb35a', { v: rv3().multiplyScalar(3).setY(2 + Math.random() * 2), drag: 2, life: 0.9, size: 0.1 }); },
   slam(x, z) { FXN.dirt(x, z); shock(V(x, 0, z), '#c08050', 3.2, 0.5); shock(V(x, 0, z), '#ffd0a0', 2.2, 0.35); rocks(V(x, 0.1, z), 10, 4, 0.08); flash(V(x, 0.5, z), '#ffb070', 30, 0.3, 8); },
 });
+
+// ══ NIGHT CREATURES, round 4: the two boss-like ones (Craig 2026-12-09 "yep both boss like creatures next") ══
+//  NECROMANCER  hooded robe with a green glowing hem, no face (two green eyes), bony hands, staff with a skull in green fire. Keeps his distance.
+//               GREEN BOLTS · DRAIN (a green beam: takes your health and heals him; hit him to break it) · RAISE THE DEAD (green circle, skeletons climb out;
+//               downed creatures near him come back as skeletons) · BLINK away when you get close. When he falls, his skeletons fall apart.
+//  VAMPIRE      tall and thin, pale face, black hair, red eyes, fangs, high-collared black cape lined in red, a thin sword. Fast sword DASHES,
+//               BITE (grabs you, drains you, heals himself: wiggle free, a friend knocks him off, a raised shield stops it), BAT FORM (bursts into bats that
+//               can't be hit, streams round you, comes back together behind you), GAZE (pulls you toward him; a raised shield blocks it). Fire burns him badly.
+['n0', 'n1', 'n2'].forEach(s => rigs[s] = makeRig('#d8d4c8', '#a8a498'));   // the necromancer's raised skeletons
+CR3.beams = [];
+function cr5Setup() { CR3.beams = []; for (const F of FOES) { if (F.cre === 'vampire') { F.grabCD = 3; F.noShield = true; } F.blinkCD = 0; } }
+const beamOf = (F, k) => { const m = F.bm; return m && m.k === k ? m : null; };
+function endBeam(F) { const m = F.bm; if (m && m.beam) CR3.beams = CR3.beams.filter(b => b.id !== m.beam); F.bm = null; }
+function addBeam(F, T, col) { const id = ++CR3.seq; CR3.beams.push({ id, a: F.slot, b: T.slot, c: col }); return id; }
+
+function necroAI(F, dt) {
+  const T = tgtOf(F), d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99; let fw = 0, st = 0; F.wn = ''; F.cst = '';
+  F.boltCD = (F.boltCD ?? 1.5 + Math.random()) - dt; F.drainCD = (F.drainCD ?? 6 + Math.random() * 2) - dt; F.raiseCD = (F.raiseCD ?? 3 + Math.random()) - dt; F.blinkCD = Math.max(0, (F.blinkCD || 0) - dt);
+  const near = [...HUMANS, ...ALLIES].find(G => !G.ko && Math.hypot(G.x - F.x, G.z - F.z) < 2.8);
+  if (near && F.blinkCD <= 0 && !(F.bm && F.bm.k === 'raise' && F.bm.t > 0.9)) necroBlink(F, near);
+  const m = F.bm;
+  if (m && m.k === 'drain') { m.t += dt; F.wn = 'DRAIN'; const B = m.tgt;
+    if (!B || B.ko || F.hurt > 0.2 || Math.hypot(B.x - F.x, B.z - F.z) > 11 || m.t > 2.6) { if (F.hurt > 0.2 && B) pop('DRAIN BROKEN!', V(F.x, 2.4, F.z), '#5dff8a', 1); endBeam(F); F.drainCD = 9 + Math.random() * 3; }
+    else { const k = 5 * (F.qd || 1) * dt; dot(B, k); F.hp = Math.min(F.maxHp, F.hp + k); if (Math.random() < dt * 8) puff(chest(B).lerp(V(F.x, 1.6, F.z), Math.random()), '#5dff8a', { v: V(0, 0.4, 0), life: 0.4, size: 0.08 }); }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (m && m.k === 'raise') { m.t += dt; F.wn = 'RAISE THE DEAD'; if (!m.done && m.t >= 1.2) { m.done = 1; necroRaise(F, m.at); } if (m.t >= 1.7) F.bm = null;
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return; }
+  if (m && m.k === 'bolt') { m.t += dt; F.wn = 'BOLT'; if (!m.done && m.t >= 0.35) { m.done = 1; if (T) creThrow(F, T, 'bolt'); } if (m.t >= 0.6) F.bm = null; }
+  else if (T && !F.dummy && !(F.sleepT > 0)) { const mine = FOES.filter(o => o.minion && o.master === F && !o.ko).length;
+    if (F.raiseCD <= 0 && mine < 3) { F.raiseCD = 14 + Math.random() * 4; const k = Math.min(3.5, d * 0.5) / (d || 1), at = V(F.x + (T.x - F.x) * k, 0, F.z + (T.z - F.z) * k);
+      F.bm = { k: 'raise', t: 0, at }; fx('raiseCircle', at.x, at.z); pop('RAISE THE DEAD!', V(F.x, 2.6, F.z), '#5dff8a', 1.4); }
+    else if (F.drainCD <= 0 && d < 9) { F.bm = { k: 'drain', t: 0, tgt: T }; F.bm.beam = addBeam(F, T, '#5dff8a'); pop('DRAIN!', V(T.x, 2.5, T.z), '#5dff8a', 1.1); }
+    else if (F.boltCD <= 0 && d < 18) { F.boltCD = 2.6 + Math.random(); F.bm = { k: 'bolt', t: 0 }; }
+    else { fw = d < 7 ? -2.4 : d > 12 ? 2 : 0; st = F.strafe * 1.4; if (Math.random() < dt * 0.3) F.strafe = -F.strafe; } }
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt); cr4Done(F);
+}
+function necroBlink(F, G) { F.blinkCD = 6 + Math.random() * 2; const a = Math.atan2(F.x - G.x, F.z - G.z) + (Math.random() - 0.5) * 1.2; let x = G.x + Math.sin(a) * 10, z = G.z + Math.cos(a) * 10; const r = Math.hypot(x, z);
+  if (r > ARENA - 2) { x *= (ARENA - 2) / r; z *= (ARENA - 2) / r; }
+  fx('blink', F.x, F.z); if (F.bm && F.bm.beam) endBeam(F); F.bm = null; F.x = x; F.z = z; F.vx = F.vz = F.kx = F.kz = 0; fx('blink', x, z); pop('BLINK!', V(x, 2.4, z), '#5dff8a', 1.1); }
+function necroRaise(F, at) {   // (host) downed creatures near him first, then fresh skeletons out of the ground, up to 3 of his
+  let want = 3 - FOES.filter(o => o.minion && o.master === F && !o.ko).length; const up = E => { fx('skelUp', E.x, E.z); pop('A SKELETON CLIMBS OUT!', V(E.x, 2.3, E.z), '#5dff8a', 1.1); };
+  for (const E of FOES) { if (want <= 0) break; if (E === F || !E.ko || E.eaten || E.minion || creRemains(E) || E.cre === 'mega' || E.cre === 'necro' || E.cre === 'vampire' || Math.hypot(E.x - F.x, E.z - F.z) > 8) continue;
+    Object.assign(E, { skel: true, cre: 'skeleton', creC: '', ko: 0, hp: 50, maxHp: 50, minion: true, master: F, st: 'approach', stT: 0.8, mv: null, bm: null, cst: '', burnT: 0, frozenT: 0, webT: 0, pile: 0, pileT: 0, riseT: 0, wp: 'sword', archer: false, mage: false, noShield: false, shHits: 0, name: 'SKELETON', spdK: 0.95, grab: null, sc: 1, sc0: 1, stunT: 0.8 });
+    up(E); want--; }
+  const ring = [0, 2.1, -2.1];
+  for (const s of ['n0', 'n1', 'n2']) { if (want <= 0) break; const old = FOES.find(o => o.slot === s); if (old && !old.ko) continue; if (old) FOES = FOES.filter(o => o !== old);
+    const a = Math.atan2(at.x - F.x, at.z - F.z) + ring[3 - want] * 0.5, p = V(at.x + Math.sin(a) * 0.9 * (want - 1), 0, at.z + Math.cos(a) * 0.9 * (want - 1)), E = newF(clamp(p.x, -ARENA + 1, ARENA - 1), clamp(p.z, -ARENA + 1, ARENA - 1), true);
+    Object.assign(E, { team: 'red', slot: s, idx: 40 + +s[1], archer: false, mage: false, dummy: false, strafe: s === 'n1' ? -1 : 1, st: 'approach', stT: 0.8, yaw: F.yaw, bw: { drawing: false, draw: 0, el: 0 }, acd: 1, name: 'SKELETON',
+      maxHp: 40, hp: 40, qd: F.qd || 1, wp: 'sword', skel: true, cre: 'skeleton', spdK: 0.95, minion: true, master: F, stunT: 0.8 });
+    FOES.push(E); up(E); want--; }
+}
+
+function vampHold(F, dt) {   // (host, from creHold) the vampire's specials; between them he fences like a red swordsman
+  const T = tgtOf(F), d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99; F.cst = '';
+  F.batCD = (F.batCD ?? 6 + Math.random() * 2) - dt; F.gazeCD = (F.gazeCD ?? 4 + Math.random() * 2) - dt; F.dashCD = (F.dashCD ?? 2) - dt;
+  const m = F.bm;
+  if (m && m.k === 'bats') { m.t += dt; F.cst = 'b'; F.wn = ''; const B = m.tgt && !m.tgt.ko ? m.tgt : T;
+    if (B) { const a = m.a0 + m.t * 3.2, r = Math.max(1.6, 3 - m.t * 0.6); F.x = B.x + Math.sin(a) * r; F.z = B.z + Math.cos(a) * r; m.nib = (m.nib || 0.3) - dt; if (m.nib <= 0 && r < 2.6) { m.nib = 0.5; tickHurt(B, 2, 'BATS ', '#c8b0ff'); } }
+    F.vx = F.vz = F.kx = F.kz = 0; F.hurt = Math.max(0, F.hurt - dt); F.flash = Math.max(0, F.flash - dt);
+    if (m.t >= 2.2) { if (B) { const bv = fwdOf(B); F.x = B.x - bv.x * 1.4; F.z = B.z - bv.z * 1.4; F.yaw = Math.atan2(B.x - F.x, B.z - F.z); if (!B.attacker) B.attacker = F; }
+      F.bm = null; F.cst = ''; F.batCD = 11 + Math.random() * 3; F.dashCD = 1; F.st = 'closein'; F.stT = 1.5; fx('vampForm', F.x, F.z); pop('BEHIND YOU!', V(F.x, 2.6, F.z), '#ff5a6e', 1.3); }
+    cr4Done(F); return true; }
+  if (m && m.k === 'gaze') { m.t += dt; F.wn = 'GAZE'; const B = m.tgt;
+    if (!B || B.ko || m.t > 1.9 || F.hurt > 0.2) { endBeam(F); F.gazeCD = 9 + Math.random() * 3; }
+    else if (m.t > 0.4) { const toF = V(F.x - B.x, 0, F.z - B.z), dd = toF.length() || 1; toF.divideScalar(dd);
+      if (!B.archer && B.sh > 0.5 && !B.noShield && wpOf(B).sh && fwdOf(B).dot(toF) > 0.3) { if (!m.blk) { m.blk = 1; pop('SHIELD BLOCKS THE GAZE', V(B.x, 2.5, B.z), '#ffd27a', 1.1); } }
+      else if (dd > 1.4) { B.x += toF.x * 1.8 * dt; B.z += toF.z * 1.8 * dt; if (!m.said) { m.said = 1; pop('PULLED IN!', V(B.x, 2.5, B.z), '#ff5a6e', 1.1); } } }
+    bodyStep(F, 0, 0, false, false, false, dt); cr4Done(F); return true; }
+  if (m && m.k === 'dash') { m.t += dt; F.wn = 'DASH'; F.yaw = m.yaw; bodyStep(F, 9, 0, false, false, false, dt); cr4Done(F);
+    if (Math.random() < 0.6) puff(V(F.x, 0.4 + Math.random() * 1.4, F.z), '#2a0a14', { smoke: true, alpha: 0.4, v: V(0, 0.3, 0), life: 0.4, size: 0.25 });
+    if (m.t > 0.3 || d < 1.7) { F.bm = null; F.st = 'closein'; F.stT = 1; if (T && !T.attacker) T.attacker = F; } return true; }
+  if (F.grab || !T || F.dummy || F.sleepT > 0 || F.ko) return false;
+  if (F.batCD <= 0 && d < 8) { if (T.attacker === F) { T.attacker = null; T.restT = 0.4; } F.mv = null; F.st = 'hover'; F.bm = { k: 'bats', t: 0, tgt: T, a0: Math.atan2(F.x - T.x, F.z - T.z) }; fx('vampBats', F.x, F.z); pop('BAT FORM!', V(F.x, 2.6, F.z), '#c8b0ff', 1.3); return true; }
+  if (F.gazeCD <= 0 && d > 4 && d < 10 && F.st !== 'attack') { F.mv = null; F.bm = { k: 'gaze', t: 0, tgt: T }; F.bm.beam = addBeam(F, T, '#ff2a40'); pop('HIS GAZE…', V(F.x, 2.6, F.z), '#ff5a6e', 1.1); return true; }
+  if (F.dashCD <= 0 && d > 3.2 && d < 8 && F.st !== 'attack') { F.dashCD = 2.5 + Math.random() * 1.5; F.mv = null; F.bm = { k: 'dash', t: 0, yaw: Math.atan2(T.x - F.x, T.z - F.z) }; return true; }
+  return false;
+}
+function cr5Step(dt) {   // (host, from creStep)
+  for (const F of FOES) { if (F.bm && (F.cre === 'necro' || F.cre === 'vampire') && (F.ko || F.stunT > 0 || F.frozenT > 0 || F.webT > 0)) { if (F.bm.k === 'bats' && !F.ko) fx('vampForm', F.x, F.z); endBeam(F); F.cst = ''; }
+    if (F.cre === 'vampire' && F.burnT > 0 && !F.ko) { dot(F, 4 * dt); F.burnPop = (F.burnPop || 0) - dt; if (F.burnPop <= 0) { F.burnPop = 1.2; pop('FIRE BURNS HIM!', V(F.x, 2.7, F.z), '#ffb35a', 1); } } }
+  CR3.beams = CR3.beams.filter(b => { const F = bySlot(b.a); return F && F.bm && F.bm.beam === b.id; });
+}
+
+// ── (both screens) drawing
+const CR5M = { robe: new THREE.MeshStandardMaterial({ color: '#17151e', roughness: 0.95, side: THREE.DoubleSide }), hem: new THREE.MeshBasicMaterial({ color: '#3aff7a' }), eyeG: new THREE.MeshBasicMaterial({ color: '#5dff8a' }), void: new THREE.MeshBasicMaterial({ color: '#030304' }),
+  wood: new THREE.MeshStandardMaterial({ color: '#3a2a1c', roughness: 0.9 }), glowG: new THREE.MeshBasicMaterial({ color: '#7aff9a', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
+  pale: new THREE.MeshStandardMaterial({ color: '#e6dcd6', roughness: 0.6 }), hair: new THREE.MeshStandardMaterial({ color: '#0c0a0e', roughness: 0.4 }), redE: new THREE.MeshBasicMaterial({ color: '#ff1a2a' }),
+  cape: new THREE.MeshStandardMaterial({ color: '#0e0b10', roughness: 0.8, side: THREE.DoubleSide }), lining: new THREE.MeshStandardMaterial({ color: '#9a0c1e', emissive: '#300408', roughness: 0.6, side: THREE.DoubleSide }),
+  bat: new THREE.MeshBasicMaterial({ color: '#140c1c', side: THREE.DoubleSide }), beamC: c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }) };
+const robeGeo = new THREE.CylinderGeometry(0.15, 0.42, 1, 14, 1, true), hemGeo = new THREE.TorusGeometry(1, 0.05, 6, 24).rotateX(Math.PI / 2), collarGeo = new THREE.CylinderGeometry(1, 0.7, 1, 12, 1, true, Math.PI * 0.5, Math.PI);
+const miniBatGeo = (() => { const s = new THREE.Shape(), P = [[0, 0.04], [0.07, 0.06], [0.16, 0.08], [0.22, 0.03], [0.17, 0.0], [0.13, -0.03], [0.08, -0.01], [0.04, -0.05], [0, -0.03]]; s.moveTo(0, 0.04); for (const [x, y] of P.slice(1)) s.lineTo(x, y); for (const [x, y] of P.slice(0, -1).reverse()) s.lineTo(-x, y); return new THREE.ShapeGeometry(s); })();
+function quadGeo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(18), 3)); g.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]); return g; }
+function setQuad(g, v) { const p = g.attributes.position.array; v.forEach((q, i) => { p[i * 3] = q.x; p[i * 3 + 1] = q.y; p[i * 3 + 2] = q.z; }); g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+
+function necroParts(R) { const mk = (g, m) => cr3mk(R, g, m);
+  R.nkP = { robe: mk(robeGeo, CR5M.robe), hem: mk(hemGeo, CR5M.hem), hood: mk(sphGeo, CR5M.robe), tip: mk(cone4Geo, CR5M.robe), face: mk(sphGeo, CR5M.void), eyes: [mk(sphGeo, CR5M.eyeG), mk(sphGeo, CR5M.eyeG)], hands: [mk(sphGeo, CR3M.bone), mk(sphGeo, CR3M.bone)],
+    staff: mk(cyl1, CR5M.wood), skull: mk(sphGeo, CR3M.bone), sock: [mk(sphGeo, CR5M.void), mk(sphGeo, CR5M.void)], fire: mk(sphGeo, CR5M.glowG) };
+  for (const k of ['hem', 'face', 'fire']) R.nkP[k].castShadow = false; for (const e of R.nkP.eyes) e.castShadow = false; }
+function necroPose(F, R) {
+  if (!R.nkP) necroParts(R); const N = R.nkP; hideKit(R); for (const m of [...R.legs, ...R.feet, R.joints[0], R.joints[1]]) m.visible = false;
+  const { fv, rt, sc, at, gr } = bodyAt(F), t = performance.now() / 1000, up = UPY, w = F.wn || '', cast = w === 'BOLT' || w === 'DRAIN', raise = w === 'RAISE THE DEAD';
+  const h = R.head.position, hr = R.head.scale.x;
+  if (!F.ko) { R.torso.visible = false; LIMB_K = sc;
+    const neck = at(0.03, 1.5, 0); segM(N.robe, gr(0, 0, 0), neck, sc); N.hem.position.copy(gr(0, 0.03, 0)); N.hem.scale.setScalar(0.42 * sc);
+    for (const [s, ui, li, ji, hi] of [[1, 0, 1, 2, 0], [-1, 2, 3, 3, 1]]) { const sh = at(0.04, 1.43, s * 0.2);
+      let hd = s > 0 ? (cast ? at(0.62, 1.45, 0.12) : at(0.3, 1.0, 0.26)) : at(0.28, 1.15, -0.32); if (raise) hd = at(0.25, 2.05 + Math.sin(t * 6) * 0.05, s * 0.4);
+      const el = sh.clone().lerp(hd, 0.5).addScaledVector(rt, s * 0.08 * sc).addScaledVector(up, -0.05 * sc);
+      setLimb(R.arms[ui], sh, el, 0.05); setLimb(R.arms[li], el, hd, 0.045); R.joints[ji].position.copy(el); R.joints[ji].scale.setScalar(0.05 * sc); N.hands[hi].position.copy(hd); N.hands[hi].scale.setScalar(0.05 * sc); }
+    LIMB_K = 1; const sh2 = N.hands[1].position, top = raise ? at(0.25, 2.9, -0.4) : sh2.clone().addScaledVector(up, 0.8 * sc);
+    segM(N.staff, raise ? at(0.25, 1.2, -0.4) : sh2.clone().addScaledVector(up, -0.95 * sc), top, 0.025 * sc); N.skull.position.copy(top).addScaledVector(up, 0.08 * sc); N.skull.scale.set(0.09 * sc, 0.09 * sc, 0.1 * sc);
+    for (const i of [0, 1]) { N.sock[i].position.copy(N.skull.position).addScaledVector(fv, 0.07 * sc).addScaledVector(rt, (i ? -1 : 1) * 0.035 * sc).addScaledVector(up, 0.01 * sc); N.sock[i].scale.setScalar(0.025 * sc); }
+    N.fire.position.copy(N.skull.position).addScaledVector(up, 0.1 * sc); N.fire.scale.set((0.07 + Math.sin(t * 13) * 0.015 + (cast || raise ? 0.04 : 0)) * sc, (0.12 + Math.sin(t * 17) * 0.03) * sc, (0.07 + (cast || raise ? 0.04 : 0)) * sc);
+    if (Math.random() < 0.5) puff(N.skull.position.clone().add(V((Math.random() - 0.5) * 0.1, 0.05, (Math.random() - 0.5) * 0.1)), '#5dff8a', { v: V(0, 1 + Math.random(), 0), life: 0.45, size: 0.07 });
+    if (Math.random() < 0.15) puff(gr((Math.random() - 0.5) * 0.7, 0.05, (Math.random() - 0.5) * 0.7), '#3aff7a', { v: V(0, 0.3, 0), life: 0.5, size: 0.05 });
+  } else { for (const m of [N.robe, N.hem, N.staff, N.skull, N.fire, ...N.sock, ...N.hands]) m.visible = false; }
+  N.hood.position.copy(h).addScaledVector(fv, -hr * 0.45).addScaledVector(up, hr * 0.12); N.hood.scale.set(hr * 1.3, hr * 1.38, hr * 1.3);
+  coneAt(N.tip, h.clone().addScaledVector(fv, -hr * 0.9).addScaledVector(up, hr * 0.7), fv.clone().multiplyScalar(-1).add(V(0, 0.5, 0)), hr * 0.9, hr * 0.42);
+  N.face.position.copy(h).addScaledVector(fv, hr * 0.25); N.face.scale.set(hr * 0.92, hr * 1.02, hr * 0.6);
+  for (const i of [0, 1]) { N.eyes[i].position.copy(h).addScaledVector(fv, hr * 0.86).addScaledVector(rt, (i ? -1 : 1) * hr * 0.3).addScaledVector(up, hr * 0.08); N.eyes[i].scale.setScalar(hr * (0.13 + 0.03 * Math.sin(t * 7 + i))); }
+}
+
+function vampParts(R) { const mk = (g, m) => cr3mk(R, g, m), bg = new THREE.Group(); scene.add(bg); R.all.push(bg);
+  R.vpP = { face: mk(sphGeo, CR5M.pale), hair: mk(domeGeo, CR5M.hair), eyes: [mk(sphGeo, CR5M.redE), mk(sphGeo, CR5M.redE)], fangs: [mk(cone4Geo, CR4M.wclaw), mk(cone4Geo, CR4M.wclaw)],
+    collar: mk(collarGeo, CR5M.cape), collarIn: mk(collarGeo, CR5M.lining), cape: mk(quadGeo(), CR5M.cape), lining: mk(quadGeo(), CR5M.lining), hands: [mk(sphGeo, CR5M.pale), mk(sphGeo, CR5M.pale)],
+    bg, bats: Array.from({ length: 26 }, () => { const b = new THREE.Mesh(miniBatGeo, CR5M.bat); bg.add(b); return b; }), hist: [] };
+  for (const k of ['cape', 'lining']) R.vpP[k].frustumCulled = false; for (const e of R.vpP.eyes) e.castShadow = false; }
+function vampPose(F, R) {
+  if (!R.vpP) vampParts(R); const Q = R.vpP, t = performance.now() / 1000, bats = (F.cst || '').includes('b');
+  Q.hist.push(V(F.x, 1.3 + Math.sin(t * 4) * 0.25, F.z)); if (Q.hist.length > 60) Q.hist.shift();
+  if (bats) { for (const m of R.all) if (m !== Q.bg) m.visible = false; for (const j of R.joints) j.visible = false; Q.bg.visible = true;
+    const H = Q.hist, n = H.length; Q.bats.forEach((b, i) => { const p = H[Math.max(0, n - 1 - Math.floor(i * 0.9))], q = H[Math.max(0, n - 2 - Math.floor(i * 0.9))];
+      b.position.copy(p).add(V(Math.sin(t * 5 + i * 1.7) * 0.35, Math.sin(t * 7 + i) * 0.3, Math.cos(t * 4.3 + i * 2.1) * 0.35)); if (p.distanceToSquared(q) > 1e-5) b.lookAt(b.position.clone().add(q.clone().sub(p).negate()));
+      b.rotateX(-Math.PI / 2); b.scale.set(1.4 * (0.35 + 0.65 * Math.abs(Math.sin(t * 18 + i))), 1.4, 1.4); });
+    return; }
+  Q.bg.visible = false;
+  const { fv, rt, sc, at } = bodyAt(F), up = UPY, h = R.head.position, hr = R.head.scale.x;
+  for (const m of [R.torso, ...R.arms, ...R.legs]) { m.scale.x *= 0.72; m.scale.z *= 0.72; }   // tall and thin
+  Q.face.position.copy(h); Q.face.scale.setScalar(hr * 1.04);
+  Q.hair.position.copy(h).addScaledVector(fv, -hr * 0.12).addScaledVector(up, hr * 0.05); Q.hair.scale.set(hr * 1.12, hr * 1.0, hr * 1.18); Q.hair.rotation.set(-0.5, F.yaw, 0, 'YXZ');
+  for (const i of [0, 1]) { const s = i ? -1 : 1; Q.eyes[i].position.copy(h).addScaledVector(fv, hr * 0.86).addScaledVector(rt, s * hr * 0.34).addScaledVector(up, hr * 0.1); Q.eyes[i].scale.setScalar(hr * 0.13);
+    Q.fangs[i].position.copy(h).addScaledVector(fv, hr * 0.9).addScaledVector(rt, s * hr * 0.14).addScaledVector(up, -hr * 0.45); Q.fangs[i].scale.set(hr * 0.05, hr * 0.22, hr * 0.05); Q.fangs[i].quaternion.setFromUnitVectors(UPY, V(0, -1, 0)); }
+  Q.hands[0].position.copy(R.arms[1].position).add(R.arms[1].position.clone().sub(R.arms[0].position).setLength(R.arms[1].scale.y / 2)); Q.hands[0].scale.setScalar(0.045 * sc);
+  Q.hands[1].position.copy(R.arms[3].position).add(R.arms[3].position.clone().sub(R.arms[2].position).setLength(R.arms[3].scale.y / 2)); Q.hands[1].scale.setScalar(0.045 * sc);
+  const on = !F.ko; for (const m of [Q.collar, Q.collarIn, Q.cape, Q.lining]) m.visible = on; if (!on) return;
+  const nk = at(0.02, 1.5, 0); for (const [m, k] of [[Q.collar, 1], [Q.collarIn, 0.93]]) { m.position.copy(nk).addScaledVector(up, 0.17 * sc).addScaledVector(fv, -0.02 * sc); m.scale.set(0.2 * sc * k, 0.34 * sc, 0.2 * sc * k); m.rotation.set(0, F.yaw, 0); }
+  const v = Math.hypot(F.vx || 0, F.vz || 0), fl = Math.min(1, v / 5), wave = Math.sin(t * 6) * 0.04 * (0.3 + fl);
+  const capeV = off => [at(-0.1 - off, 1.47, 0.24), at(-0.1 - off, 1.47, -0.24), at(-0.2 - off - fl * 0.2, 0.9 + fl * 0.15, 0.36 + wave), at(-0.2 - off - fl * 0.2, 0.9 + fl * 0.15, -0.36 + wave), at(-0.24 - off - fl * 0.7, 0.22 + fl * 0.45, 0.46 - wave), at(-0.24 - off - fl * 0.7, 0.22 + fl * 0.45, -0.46 - wave)];
+  setQuad(Q.cape.geometry, capeV(0.02)); setQuad(Q.lining.geometry, capeV(0));
+}
+function cr5Pose(F, R) {   // (both screens, from crePose)
+  if (R.nkP) for (const m of Object.values(R.nkP)) if (m.isMesh) m.visible = false; else if (Array.isArray(m)) m.forEach(x => x.visible = false);
+  if (R.vpP) { for (const [k, m] of Object.entries(R.vpP)) if (k !== 'hist' && k !== 'bats') { if (Array.isArray(m)) m.forEach(x => x.visible = false); else m.visible = false; } }
+  if (F.polyA) return;
+  if (F.cre === 'necro') { const N = R.nkP || (necroParts(R), R.nkP); for (const m of [N.hood, N.tip, N.face, ...N.eyes, ...(F.ko ? [] : [N.robe, N.hem, N.staff, N.skull, N.fire, ...N.sock, ...N.hands])]) m.visible = true; necroPose(F, R); }
+  else if (F.cre === 'vampire') { vampPose(F, R); if (!(F.cst || '').includes('b')) for (const m of [R.vpP.face, R.vpP.hair, ...R.vpP.eyes, ...R.vpP.fangs, ...R.vpP.hands]) m.visible = true; }
+}
+function beamDraw(B) {   // (both screens) the necromancer's drain and the vampire's gaze
+  const live = new Set();
+  for (const [id, a, b, c] of B) { const F = everyone().find(o => o.slot === a), G = everyone().find(o => o.slot === b); if (!F || !G) continue; live.add(id);
+    let m = CR3.mesh.get('b' + id); if (!m) { m = new THREE.Group(); const core = new THREE.Mesh(cyl1, CR5M.beamC('#ffffff')), glow = new THREE.Mesh(cyl1, CR5M.beamC(c)); m.add(core, glow); m.userData = { core, glow }; scene.add(m); CR3.mesh.set('b' + id, m); }
+    const from = F.cre === 'necro' ? (rigs[a] && rigs[a].nkP ? rigs[a].nkP.skull.position.clone() : W3(F, { f: 0.3, u: 2, s: -0.3 })) : W3(F, { f: 0.12, u: 1.74, s: 0 }), to = chest(G), k = 0.5 + Math.random() * 0.5;
+    segM(m.userData.core, from, to, (F.cre === 'necro' ? 0.025 : 0.012) * k); segM(m.userData.glow, from, to, (F.cre === 'necro' ? 0.08 : 0.035) * k); }
+  return live;
+}
+Object.assign(FXN, {
+  raiseCircle(x, z) { const g = V(x, 0, z); decal(g, 2.4, runeTex, 1.9, { add: true, col: '#3aff7a', op: 1, spin: 1.6 }); shock(g, '#5dff8a', 2.4, 0.8); flash(g.clone().setY(1), '#5dff8a', 40, 1.2, 10);
+    for (let i = 0; i < 24; i++) puff(g.clone().add(V((Math.random() - 0.5) * 3, 0.05, (Math.random() - 0.5) * 3)), '#3aff7a', { v: V(0, 1 + Math.random() * 1.5, 0), life: 1, size: 0.08 }); },
+  blink(x, z) { flash(V(x, 1.2, z), '#5dff8a', 35, 0.35, 8); shock(V(x, 0, z), '#5dff8a', 1.4, 0.35); for (let i = 0; i < 26; i++) puff(V(x, 0.3 + Math.random() * 1.8, z), i % 2 ? '#5dff8a' : '#101a14', { smoke: !(i % 2), alpha: 0.6, v: rv3().multiplyScalar(2), drag: 3, life: 0.6, size: i % 2 ? 0.07 : 0.3, grow: 2 }); },
+  vampBats(x, z) { flash(V(x, 1.4, z), '#ff2a40', 30, 0.4, 8); for (let i = 0; i < 34; i++) puff(V(x, 0.4 + Math.random() * 1.6, z), i % 3 ? '#140c1c' : '#ff2a40', { smoke: !!(i % 3), alpha: 0.6, v: rv3().multiplyScalar(3), drag: 2.5, life: 0.7, size: i % 3 ? 0.3 : 0.06, grow: 1.8 }); },
+  vampForm(x, z) { FXN.vampBats(x, z); shock(V(x, 0, z), '#ff2a40', 1.5, 0.4); },
+});
+CR4_AI.necro = necroAI;
 
 // WEB: a webbed man gets white strands from his arms, body, legs and head down to the ground round him, and bands wrapped round his chest and arms
 const WEBS = {}, webM = new THREE.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.88 }), wrapGeo = new THREE.TorusGeometry(1, 0.1, 6, 20).rotateX(Math.PI / 2);
@@ -3712,7 +3893,7 @@ function drawHUD() {
   const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, HUM_COL[+P.slot[1]][0], 'YOU · ' + P.name + (P.ko ? '  — DOWN' : ''), false); for (const H of HUMANS) if (H !== P) { const w = bw * 0.6, c = HUM_COL[+H.slot[1]][0]; hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(17, 67, w + 6, 14); hx.fillStyle = c; hx.fillRect(20, 70, w * clamp(H.hp / 100, 0, 1), 8); hx.font = '800 13px system-ui'; hx.textAlign = 'left'; hx.fillStyle = '#fff'; hx.fillText(H.name + (H.ko ? ' — DOWN' : ''), 20, 98); } { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; if (Fo) hpBar(W - 225 - bw, 16, bw, Fo, (FOE_COL[Fo.idx] || FOE_COL[0])[0], Fo.name + (P.lock === Fo && !Fo.ko ? '  🎯 TAPPED' : FOES.length > 1 ? '  (nearest)' : ''), true); }
   for (const H of HUMANS) if (H !== P && !H.ko) { const s = scr(W3(H, { f: 0.05, u: 2.3, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = HUM_COL[+H.slot[1]][0]; hx.fillText(H.name, s.x, s.y - 10); }   // the other player's name over his head
   if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
-    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
+    hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = (FOE_COL[E.idx] || ['#e8e2cc'])[0]; hx.fillRect(s.x - 25, s.y - 2, 50 * clamp(E.hp / (E.maxHp || 100), 0, 1), 4); }
   for (const A of ALLIES) { if (A.ko) continue; const s = scr(W3(A, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // your helpers (clones, risen): green-blue bar + name
     hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = '#4fe3c1'; hx.fillRect(s.x - 25, s.y - 2, 50 * clamp(A.hp / (A.maxHp || 100), 0, 1), 4); hx.textAlign = 'center'; hx.font = '800 11px system-ui'; hx.fillStyle = '#9ff5e0'; hx.fillText(A.name, s.x, s.y - 8); }
   for (const F of everyone()) { if (F.ko || !F.fx) continue; const s = scr(W3(F, { f: 0, u: 2.55, s: 0 })); if (!s.ok) continue; let t = ''; for (const ch of F.fx) t += FX_IC[ch] || ''; hx.textAlign = 'center'; hx.font = '22px system-ui'; hx.fillText(t, s.x, s.y); }   // burning, frozen, webbed …
@@ -3939,7 +4120,7 @@ function hostSendSnap() {
     wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0, ce: F.cre || '', pl: F.pile || 0, pt: +(F.pileT || 0).toFixed(2), hg: F.hang ? 1 : 0, gb: F.grab ? 1 : 0, cs: F.cst || '' }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
-  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), cp: CR3.proj.map(q => [q.id, q.k, +q.p.x.toFixed(2), +q.p.y.toFixed(2), +q.p.z.toFixed(2)]), hd: CR3.hands.map(h => [h.id, h.x, h.z, +h.t.toFixed(2)]), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
+  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), cp: CR3.proj.map(q => [q.id, q.k, +q.p.x.toFixed(2), +q.p.y.toFixed(2), +q.p.z.toFixed(2)]), hd: CR3.hands.map(h => [h.id, h.x, h.z, +h.t.toFixed(2)]), bx: CR3.beams.map(b => [b.id, b.a, b.b, b.c]), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
   NET.ev = [];
 }
 // guest
@@ -3967,7 +4148,7 @@ function onHostMsg(raw) {
 }
 const GF = {}, GA = new Map(), GZ = new Map(), GO = new Map();   // guest: everyone and every arrow, as the host last sent them
 function guestApply(m) {
-  swarmUnpack(m.sw); CR3.gp = m.cp || []; CR3.gh = m.hd || [];
+  swarmUnpack(m.sw); CR3.gp = m.cp || []; CR3.gh = m.hd || []; CR3.gb = m.bx || [];
   if (!CR3.sky && (m.sw || (m.f || []).some(q => CR3_NET.includes(q.ce)))) { CR3.sky = 1; moonSky(); }   // the joined screen gets the moonlit night sky too
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
