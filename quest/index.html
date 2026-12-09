@@ -155,7 +155,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 const $ = id => document.getElementById(id), cv = $('cv'); let ctx = cv.getContext('2d');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-const BUILD = 'quest 6 (stick-style map)';
+const BUILD = 'quest 7 (3D hunting)';
 function showErr(e) { const d = $('errBox'); d.style.display = 'block'; d.textContent = '⚠ ' + BUILD + ' error: ' + (e && e.message || e) + ' — ' + ((e && e.stack || '').split(String.fromCharCode(10))[1] || '').trim().slice(0, 120) + '  (screenshot this for Claude)'; }
 addEventListener('error', ev => showErr(ev.error || ev.message));
 let W, H, DPR;
@@ -1070,7 +1070,22 @@ function drawMini() {
 // ── HUNTING (Craig 2026-12-08): archers (and fighters with a bow) can hunt. It must be HARD: far away, wind, a miss spooks the prey ──
 const PREY = { rabbit: { w: 0.55, h: 0.4, food: 1, hp: 1, col: '#b8a68a' }, deer: { w: 1.5, h: 1.15, food: 3, hp: 1, leather: 1, col: '#a06a3a' },
   boar: { w: 1.2, h: 0.8, food: 2, hp: 2, leather: 1, col: '#4a3426', hurt: 0.15 }, bear: { w: 1.9, h: 1.45, food: 4, hp: 2, leather: 2, col: '#3a2a1e', hurt: 0.3 } };
-function startHunt(a) { const P = PREY[a.kind] || PREY.deer; J.hunt = { a, P, kind: a.kind, D: 40 + Math.random() * 28, wind: Math.round((Math.random() - 0.5) * 14), hits: 0, st: 'aim', arr: null, t: 0, px: 0, msg: '', aim: null }; J.hunt.px = J.hunt.D; touches.clear(); }
+function startHunt(a) {   // (Craig 2026-12-09) hunting now opens the 3D bow view — no lock-on, zoom, the animal moves, trees + bushes in the way
+  if (J.inFight || /hunt2d=1/.test(location.search)) return startHunt2d(a);
+  const F = { kind: 'hunt', a, tier: 1 }; J.inFight = F; J.gather = null; touches.clear(); closeMenu();
+  const q = fightQ(F, true); q.cls = 'archer'; q.allies = []; q.hunt = { kind: PREY[a.kind] ? a.kind : 'deer', wobble: J.cls !== 'archer' }; F.q = q;
+  $('fframe').src = '../coop3d/index.html?quest=1#q=' + encodeURIComponent(JSON.stringify(q)); $('flee').textContent = '✕ Leave'; $('fight').hidden = false; say('🏹 Hunting the ' + a.kind + '…');
+}
+function endHunt3D(F, r) { $('fight').hidden = true; $('fframe').src = 'about:blank'; $('flee').textContent = '🏳 Run away';
+  if (r.arrows && J.cls === 'archer') J.arrows = Object.fromEntries(Object.entries(r.arrows).filter(([k, v]) => ARROW_INFO[k] && v > 0));
+  if (r.hp != null && !r.fled) J.hp = clamp(r.hp, 0.05, 1); J.safeT = now + 4;
+  const P = PREY[F.a.kind] || PREY.deer, a = F.a;
+  if (r.hunt === 'got') { const got = { food: P.food }; if (P.leather) got.leather = P.leather; if (Math.random() < 0.4) got.feather = 1; for (const [k, v] of Object.entries(got)) J.mats[k] = (J.mats[k] || 0) + v;
+    J.animals = J.animals.filter(q => q !== a); qAnimalGone(a); J.animT = 30; say('🏹 ' + a.kind.toUpperCase() + '!'); save(); lootShow(got, { title: '🏹 ' + a.kind.toUpperCase(), box: 'bag' }); return; }
+  if (r.fled) { say('You leave it be.'); save(); return; }
+  const nx = a.x + (a.x - J.x) * 2, ny = a.y + (a.y - J.y) * 2; if (okAt(J, nx, ny)) { a.x = nx; a.y = ny; a.tx = nx; a.ty = ny; } else J.animals = J.animals.filter(q => q !== a);
+  say(r.hunt === 'hurt' ? 'It hit you and got away.' : 'It got away.', true); save(); }
+function startHunt2d(a) { if (J.inFight) return; const P = PREY[a.kind] || PREY.deer; J.hunt = { a, P, kind: a.kind, D: 40 + Math.random() * 28, wind: Math.round((Math.random() - 0.5) * 14), hits: 0, st: 'aim', arr: null, t: 0, px: 0, msg: '', aim: null }; J.hunt.px = J.hunt.D; touches.clear(); }
 function huntView() { const H0 = J.hunt, s = (W - 140) / (H0.D + 10); return { s, x0: 70, gy: H * 0.8, X: x => 70 + x * s, Y: y => H * 0.8 - y * s }; }
 function huntStep(dt) {
   const h = J.hunt; if (!h) return; h.t += dt;
@@ -1227,7 +1242,7 @@ function startFight(F) {
 addEventListener('message', e => { const m = e.data; if (!m || m.t !== 'questEnd' || !J || !J.inFight) return; endFight(m); });
 $('flee').onclick = () => { if (!J || !J.inFight) return; endFight({ won: false, fled: true, dealt: 0, ff: 0, hp: J.hp }); };
 function endFight(r) {
-  const F = J.inFight; J.inFight = null; $('fight').hidden = true; $('fframe').src = 'about:blank';
+  const F = J.inFight; J.inFight = null; if (F && F.kind === 'hunt') return endHunt3D(F, r); $('fight').hidden = true; $('fframe').src = 'about:blank';
   if (r.arrows && J.cls === 'archer') J.arrows = Object.fromEntries(Object.entries(r.arrows).filter(([k, v]) => ARROW_INFO[k] && v > 0));
   if (Array.isArray(r.allies)) J.party = J.party.map((p, i) => ({ cls: p.cls, hp: r.allies[i] == null ? p.hp : Math.max(0.15, r.allies[i]) }));
   J.safeT = now + 6; J.ambushIn = 0;
@@ -1816,7 +1831,7 @@ function frame(ms) {
     qNetStep(dt); draw(); } catch (e) { if (!frame.errN) { console.error(e); showErr(e); } frame.errN = (frame.errN || 0) + 1; }
 }
 requestAnimationFrame(frame);
-window.__q = { QN, qHost, qJoin, qNetStep, update, updPatrols, startFight, get J() { return J; }, startMini, miniBox, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
+window.__q = { startHunt, QN, qHost, qJoin, qNetStep, update, updPatrols, startFight, get J() { return J; }, startMini, miniBox, set J(v) { J = v; }, newWorld, startFight, endFight, context, doAction, openSite, openVillage, openBag, finishGather, save, load, xpNeed, unlocksAt, ARROW_INFO, GEAR, SPELL_INFO,
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) { now += dt; update(dt); } }, setNow: v => { now = v; } };
 </script>
 </body></html>

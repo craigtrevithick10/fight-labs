@@ -220,6 +220,7 @@ let myCls = localStorage.getItem('coop3d_cls') || 'archer', myName = localStorag
 //    we set up those enemies + your level/gear, count the damage YOU deal (and friendly fire), and send the result back.
 const QUEST = (() => { try { if (!/quest=1/.test(location.search)) return null; const m = location.hash.match(/q=([^&]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { return null; } })();
 if (QUEST) myCls = ['fighter', 'archer', 'mage'].includes(QUEST.cls) ? QUEST.cls : 'archer';
+const HUNT = QUEST && QUEST.hunt ? QUEST.hunt : null; if (HUNT) myCls = 'archer';   // hunting (Craig 2026-12-09): always the bow
 const QT = { dealt: 0, ff: 0, sent: false }; let DMG_SRC = null;   // who is dealing the damage right now (null = not known)
 function qScale(G, dmg) { return QUEST && G.team === 'red' && !DMG_SRC && P && P.mage ? Math.round(dmg * (P.qd || 1)) : dmg; }   // your spells get your level / gear bonus
 function qTally(G, dmg, src) { if (!QUEST || !P || !G || !(dmg > 0)) return; const S = src || P;   // every player keeps their own score (for their own EXP)
@@ -243,7 +244,7 @@ function newRound() { crouchOn = false;   // alone or hosting: everyone back to 
   const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
     FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, wp: archer ? 'sword' : (F.wp = pickWp()), name: (archer ? 'RED ARCHER' : 'RED ' + WEAPONS[F.wp].who) + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
   spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
-  if (QUEST) questSetup();
+  if (QUEST) questSetup(); if (HUNT) huntSetup();
 }
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
 const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
@@ -409,6 +410,129 @@ function questDone() { if (QT.sent) return; QT.sent = true; started = false;
     allies: (QUEST.allies || []).map((a, i) => { const A = ALLIES.find(F => F.slot === 'q' + i); return A && !A.ko ? clamp(A.hp / (A.maxHp || 100), 0, 1) : 0; }) };
   for (const g of NET.guests) { const Hh = HUMANS.find(h => h.pid === g.pid); sendObj(g, { t: 'qend', won, dealt: Math.round(Hh && Hh.qDealt || 0), ff: Math.round(Hh && Hh.qFF || 0), hp: Hh && !Hh.ko ? clamp(Hh.hp / (Hh.maxHp || 100), 0, 1) : 0 }); }   // each friend gets their own result
   window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); const post = () => { try { parent.postMessage(r, '*'); } catch (e) {} }; if (NET.guests.length) setTimeout(post, 800); else post(); }
+// ══════════ HUNT MODE (Craig 2026-12-09): hunting on the quest map opens HERE, in the 3D bow view, like a battle —
+// NO lock-on (tap the ground to turn, the AIM pad zooms + nudges), the animal wanders about, hears you walk, and
+// trees + bushes stop arrows. A miss that lands near it, or walking up too fast, and it runs. A wounded boar / bear CHARGES.
+const PREY3 = {   // body / head parts use the polymorph-animal format [shape, sx, sy, sz, x, y, z, colour, rx, rz]; head parts hang off the neck pivot
+  deer: { n: 'DEER', hp: 1, walk: 0.9, run: 8.5, hear: 15, neck: [1.1, 0.45], leg: [0.14, 0.42, 0.92, 0.035], legCol: '#6e4224', hit: { by: 1.02, bl: 0.5, br: 0.27, head: [0, 0.5, 0.33], hr: 0.15 },
+    body: [['s', 0.26, 0.28, 0.62, 0, 1.02, 0, '#9a6236'], ['s', 0.2, 0.15, 0.5, 0, 0.9, 0, '#c49866'], ['s', 0.07, 0.1, 0.05, 0, 1.12, -0.6, '#f4eee0']],
+    head: [['y', 0.075, 0.55, 0.075, 0, 1.36, 0.6, '#9a6236', 0.6], ['s', 0.11, 0.11, 0.2, 0, 1.6, 0.78, '#9a6236'], ['s', 0.035, 0.035, 0.035, 0, 1.57, 0.97, '#222'],
+      ['s', 0.03, 0.1, 0.05, 0.1, 1.72, 0.7, '#9a6236', 0, -0.5], ['s', 0.03, 0.1, 0.05, -0.1, 1.72, 0.7, '#9a6236', 0, 0.5], ['s', 0.025, 0.025, 0.025, 0.08, 1.64, 0.86, '#111'], ['s', 0.025, 0.025, 0.025, -0.08, 1.64, 0.86, '#111'],
+      ['y', 0.016, 0.42, 0.016, 0.12, 1.9, 0.68, '#e0d2b0', 0, -0.35], ['y', 0.016, 0.42, 0.016, -0.12, 1.9, 0.68, '#e0d2b0', 0, 0.35], ['y', 0.013, 0.2, 0.013, 0.17, 1.96, 0.78, '#e0d2b0', 0.7, -0.2], ['y', 0.013, 0.2, 0.013, -0.17, 1.96, 0.78, '#e0d2b0', 0.7, 0.2]] },
+  boar: { n: 'BOAR', hp: 2, walk: 0.7, run: 7, hear: 10, charge: true, hurt: 0.22, neck: [0.7, 0.4], leg: [0.16, 0.3, 0.42, 0.05], legCol: '#2e2018', hit: { by: 0.62, bl: 0.42, br: 0.32, head: [0, -0.04, 0.26], hr: 0.2 },
+    body: [['s', 0.32, 0.32, 0.55, 0, 0.62, 0, '#4a3426'], ['s', 0.07, 0.1, 0.45, 0, 0.92, 0, '#2a1c14'], ['y', 0.015, 0.2, 0.015, 0, 0.72, -0.58, '#2a1c14', -0.8]],
+    head: [['s', 0.2, 0.2, 0.27, 0, 0.66, 0.62, '#4a3426'], ['y', 0.09, 0.12, 0.09, 0, 0.6, 0.88, '#6a4a3a', 1.57], ['c', 0.025, 0.13, 0.025, 0.09, 0.64, 0.86, '#f0e8d0'], ['c', 0.025, 0.13, 0.025, -0.09, 0.64, 0.86, '#f0e8d0'],
+      ['s', 0.05, 0.08, 0.03, 0.12, 0.86, 0.55, '#3a2a1e'], ['s', 0.05, 0.08, 0.03, -0.12, 0.86, 0.55, '#3a2a1e'], ['s', 0.025, 0.025, 0.025, 0.1, 0.74, 0.8, '#111'], ['s', 0.025, 0.025, 0.025, -0.1, 0.74, 0.8, '#111']] },
+  rabbit: { n: 'RABBIT', hp: 1, walk: 0.5, run: 7.5, hear: 8, hop: true, neck: [0.26, 0.14], leg: [0.07, 0.1, 0.1, 0.025], legCol: '#a89878', hit: { by: 0.2, bl: 0.14, br: 0.15, head: [0, 0.08, 0.08], hr: 0.1 },
+    body: [['s', 0.16, 0.15, 0.22, 0, 0.2, 0, '#b8a68a'], ['s', 0.06, 0.06, 0.06, 0, 0.24, -0.22, '#ffffff']],
+    head: [['s', 0.1, 0.1, 0.11, 0, 0.34, 0.22, '#b8a68a'], ['b', 0.04, 0.2, 0.02, 0.04, 0.52, 0.18, '#b8a68a', 0, -0.15], ['b', 0.04, 0.2, 0.02, -0.04, 0.52, 0.18, '#b8a68a', 0, 0.15],
+      ['s', 0.02, 0.02, 0.02, 0.06, 0.37, 0.3, '#111'], ['s', 0.02, 0.02, 0.02, -0.06, 0.37, 0.3, '#111'], ['s', 0.02, 0.02, 0.02, 0, 0.33, 0.33, '#f07090']] },
+  bear: { n: 'BEAR', hp: 3, walk: 0.8, run: 7.5, hear: 12, charge: true, hurt: 0.4, neck: [1.1, 0.6], leg: [0.28, 0.5, 0.75, 0.12], legCol: '#2e2016', hit: { by: 1.0, bl: 0.68, br: 0.48, head: [0, 0.05, 0.38], hr: 0.28 },
+    body: [['s', 0.5, 0.5, 0.8, 0, 1.0, 0, '#3a2a1e'], ['s', 0.35, 0.3, 0.35, 0, 1.35, 0.25, '#3a2a1e']],
+    head: [['s', 0.3, 0.28, 0.32, 0, 1.15, 0.95, '#3a2a1e'], ['s', 0.13, 0.12, 0.16, 0, 1.08, 1.22, '#6a5040'], ['s', 0.05, 0.05, 0.05, 0, 1.12, 1.37, '#111'],
+      ['s', 0.08, 0.08, 0.05, 0.18, 1.4, 0.9, '#3a2a1e'], ['s', 0.08, 0.08, 0.05, -0.18, 1.4, 0.9, '#3a2a1e'], ['s', 0.03, 0.03, 0.03, 0.12, 1.22, 1.2, '#111'], ['s', 0.03, 0.03, 0.03, -0.12, 1.22, 1.2, '#111']] },
+};
+let HA = null, HB = [], HMSG = null, HEND = 0, HRES = '';   // the animal, the bushes, the big message, when it ends, how it ended
+const legGeo = new THREE.CylinderGeometry(1, 1, 1, 8).translate(0, -0.5, 0);
+function makePrey(kind) {   // the animal: body, a head on a neck pivot (so it can graze), four legs on hip pivots (so they swing)
+  const D = PREY3[kind], g = new THREE.Group(), hd = new THREE.Group(), legs = [];
+  const mat = c => ANIM_MAT[c] || (ANIM_MAT[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+  const put = (par, [sh, sx, sy, sz, x, y, z, col, rx, rz], o) => { const m = new THREE.Mesh(ANIM_GEO[sh], mat(col)); m.scale.set(sx, sy, sz); m.position.set(x - o.x, y - o.y, z - o.z); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz; m.castShadow = true; par.add(m); };
+  const N = V(0, D.neck[0], D.neck[1]); hd.position.copy(N); g.add(hd);
+  for (const p of D.body) put(g, p, V(0, 0, 0)); for (const p of D.head) put(hd, p, N);
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const L = new THREE.Group(); L.position.set(sx * D.leg[0], D.leg[2], sz * D.leg[1]); const m = new THREE.Mesh(legGeo, mat(D.legCol)); m.scale.set(D.leg[3], D.leg[2], D.leg[3]); m.castShadow = true; L.add(m); g.add(L); legs.push(L); }
+  scene.add(g); return { g, hd, legs };
+}
+function makeBush(x, z, r, h) {   // a round leafy bush (2–4 blobs) — arrows stop in it, and it hides what's behind
+  const g = new THREE.Group(), cols = ['#3f7a34', '#4c8a3a', '#356a2c'], n = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(sphGeo, ANIM_MAT[cols[i % 3]] || (ANIM_MAT[cols[i % 3]] = new THREE.MeshStandardMaterial({ color: cols[i % 3], roughness: 0.9 })));
+    const a = i / n * 6.28 + Math.random(), d = i ? r * 0.45 : 0, s = r * (i ? 0.62 : 0.8); m.scale.set(s, h * (i ? 0.6 : 0.75), s); m.position.set(Math.cos(a) * d, h * (i ? 0.5 : 0.6), Math.sin(a) * d); m.castShadow = true; g.add(m); }
+  g.position.set(x, 0, z); scene.add(g); HB.push({ x, z, r, h, g });
+}
+function makeHuntTree(x, z) {   // a plain tree (only when the land has few): trunk + two cones
+  const g = new THREE.Group(), tm = ANIM_MAT['#5a3e26'] || (ANIM_MAT['#5a3e26'] = new THREE.MeshStandardMaterial({ color: '#5a3e26', roughness: 1 })), lm = ANIM_MAT['#2f5e2a'] || (ANIM_MAT['#2f5e2a'] = new THREE.MeshStandardMaterial({ color: '#2f5e2a', roughness: 0.9 }));
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 4, 8), tm); t.position.y = 2; t.castShadow = true; g.add(t);
+  for (const [y, r, h] of [[3.4, 1.8, 3], [5, 1.3, 2.4]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), lm); c.position.y = y; c.castShadow = true; g.add(c); }
+  g.position.set(x, 0, z); scene.add(g); LAND.trunks.push({ x, z, r: 0.3 });
+}
+function huntSetup() {   // (after questSetup) no arena ring; the animal far off; bushes + trees between you and it
+  for (const m of [...ARENA_POSTS, ...ARENA_STONES]) m.visible = false;
+  for (const b of HB) scene.remove(b.g); HB = []; if (HA) scene.remove(HA.M.g);
+  const kind = PREY3[HUNT.kind] ? HUNT.kind : 'deer', D = PREY3[kind], P0 = HUMANS[0]; P0.x = 0; P0.z = -12; P0.yaw = 0;
+  const ax = (Math.random() - 0.5) * 14, az = 7 + Math.random() * 7;
+  HA = { kind, D, x: ax, z: az, y: 0, yaw: Math.random() * 6.28, st: 'graze', stT: 1 + Math.random() * 2, alert: 0, hp: D.hp, ph: 0, pitch: 0.9, tip: 0, M: makePrey(kind), lpx: P0.x, lpz: P0.z };
+  const ok = (x, z, gap) => Math.hypot(x - P0.x, z - P0.z) > 2.6 && Math.hypot(x - ax, z - az) > gap && LAND.trunks.every(T => Math.hypot(x - T.x, z - T.z) > T.r + 1);
+  for (let i = 0, n = 0; i < 200 && n < 4; i++) { const t = 0.25 + Math.random() * 0.6, x = lerp(P0.x, ax, t) + (Math.random() - 0.5) * 4, z = lerp(P0.z, az, t) + (Math.random() - 0.5) * 2; if (ok(x, z, 2.2)) { makeBush(x, z, 0.7 + Math.random() * 0.5, 0.8 + Math.random() * 0.5); n++; } }   // some right in the way
+  for (let i = 0, n = 0; i < 300 && n < 14; i++) { const x = (Math.random() - 0.5) * 34, z = -16 + Math.random() * 34; if (ok(x, z, 2.2)) { makeBush(x, z, 0.6 + Math.random() * 0.7, 0.7 + Math.random() * 0.7); n++; } }
+  if (LAND.trunks.length < 8) for (let i = 0, n = 0; i < 300 && n < 9; i++) { const x = (Math.random() - 0.5) * 36, z = -14 + Math.random() * 34; if (ok(x, z, 3)) { makeHuntTree(x, z); n++; } }
+  HMSG = { txt: 'Tap the ground to turn · walk SLOWLY · pull the bow, hold AIM to zoom', at: performance.now() }; HEND = 0; HRES = '';
+}
+const seg2 = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, t = clamp(((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz || 1), 0, 1); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
+function huntBlock(a, b) {   // does the line a→b run into a tree trunk or a bush? returns what it hit
+  for (const T of LAND.trunks) if (Math.min(a.y, b.y) < 9 && seg2(T.x, T.z, a.x, a.z, b.x, b.z) < T.r) return { k: 'tree', T };
+  for (const B of HB) if (Math.min(a.y, b.y) < B.h && seg2(B.x, B.z, a.x, a.z, b.x, b.z) < B.r * 0.85) return { k: 'bush', B };
+  return null;
+}
+function huntPts() { const M = HA.M; M.g.updateMatrixWorld(true); const h = HA.D.hit;   // the animal's hit shapes in the world
+  return { rear: M.g.localToWorld(V(0, h.by, -h.bl)), front: M.g.localToWorld(V(0, h.by, h.bl)), head: M.hd.localToWorld(V(...h.head)), mid: M.g.localToWorld(V(0, h.by, 0)) }; }
+function huntSpook(why, k = 1) { if (!HA || HA.st === 'down' || HA.st === 'gone' || HA.st === 'charge') return; HA.alert = Math.min(1.2, HA.alert + k); if (HA.alert >= 1 && HA.st !== 'flee') { HA.st = 'flee'; HA.stT = 0; HMSG = { txt: why, at: performance.now(), bad: true }; } }
+function huntArrow(a, prev) {   // (from arrowStep) trees, bushes, the animal; a miss close by scares it
+  if (a.team !== 'blue') return false;
+  const blk = huntBlock(prev, a.p);
+  if (blk) { a.stuck = true; a.t = 4; spark(a.p, blk.k === 'bush' ? '#5fae4a' : '#a0703a', 10); pop(blk.k === 'bush' ? 'INTO THE BUSH' : 'THUNK — A TREE', a.p, '#e8dcc0', 0.9);
+    if (HA && Math.hypot(a.p.x - HA.x, a.p.z - HA.z) < 7) huntSpook('It heard the arrow hit — it runs!', 0.6); return true; }
+  if (!HA || HA.st === 'down' || HA.st === 'gone') return false;
+  const Q = huntPts(), h = HA.D.hit; let part = null;
+  if (ptSeg(Q.head, prev, a.p) < h.hr) part = 'head'; else if (segSeg(prev, a.p, Q.rear, Q.front) < h.br) part = 'body';
+  if (part) { a.stuck = true; a.t = 0.05; spark(a.p, '#c03a2a', 14);
+    HA.hp -= part === 'head' ? 99 : a.pk === 'heavy' ? 2 : 1;
+    if (HA.hp <= 0) { HA.st = 'down'; HA.stT = 0; pop(part === 'head' ? 'HEAD SHOT!' : 'GOT IT!', Q.mid, '#9dff8a', 1.5); HMSG = { txt: 'GOT IT!', at: performance.now(), good: true }; HEND = 2.2; HRES = 'got'; }
+    else if (HA.D.charge) { HA.st = 'charge'; HA.stT = 0; HA.alert = 1; pop('WOUNDED!', Q.mid, '#ff8a5a', 1.2); HMSG = { txt: 'Only wounded — it CHARGES! Shoot again!', at: performance.now(), bad: true }; }
+    else { pop('WOUNDED', Q.mid, '#ff8a5a'); huntSpook('Wounded — it runs!', 2); }
+    return true; }
+  if (Math.hypot(a.p.x - Q.mid.x, a.p.y - Q.mid.y, a.p.z - Q.mid.z) < 2 && a.v.dot(Q.mid.clone().sub(a.p)) < 0) huntSpook('The arrow whooshed past it — it runs!', 1);
+  else if (a.p.y < 0.3 && Math.hypot(a.p.x - HA.x, a.p.z - HA.z) < 5) huntSpook('Missed — the arrow landed close. It runs!', 1);
+  return false;
+}
+function huntStep(dt) {   // (update) the animal: grazes, wanders, hears you, looks, runs — or charges
+  if (!HA) return; const A = HA, D = A.D, d = Math.hypot(P.x - A.x, P.z - A.z);
+  const moved = Math.hypot(P.x - A.lpx, P.z - A.lpz) / Math.max(dt, 1e-3); A.lpx = P.x; A.lpz = P.z;
+  A.stT += dt; let sp = 0, wantPitch = 0;
+  if (A.st === 'graze' || A.st === 'walk' || A.st === 'look') {
+    const hid = HB.some(B => Math.hypot(P.x - B.x, P.z - B.z) < B.r + 1.2) ? 0.5 : 1;   // next to a bush = harder to hear / see
+    const noise = Math.pow(Math.min(1, moved / 3.8), 2), gain = d < D.hear ? (noise * (D.hear / Math.max(d, 2)) * 0.9 + (d < D.hear * 0.4 ? 0.25 : 0)) * hid : 0;
+    A.alert = gain > 0.02 ? A.alert + gain * dt : Math.max(0, A.alert - dt * 0.1);
+    if (A.alert >= 1) huntSpook('It heard you coming — it runs!', 0);
+    else if (A.alert > 0.45 && A.st !== 'look') { A.st = 'look'; A.stT = 0; HMSG = { txt: 'It heard something… keep still', at: performance.now() }; }
+    else if (A.st === 'look' && A.alert < 0.25) { A.st = 'graze'; A.stT = 0; } }
+  if (A.st === 'graze') { wantPitch = 0.9; if (A.stT > 2.5 + Math.random() * 3) { A.st = 'walk'; A.stT = 0; A.wy = A.yaw + (Math.random() - 0.5) * 2.4; if (Math.hypot(A.x, A.z - 4) > 12) A.wy = Math.atan2(-A.x, 4 - A.z); } }
+  else if (A.st === 'walk') { sp = D.walk; A.yaw += wrap(A.wy - A.yaw) * Math.min(1, dt * 2); if (A.stT > 1.5 + Math.random() * 2) { A.st = 'graze'; A.stT = 0; } }
+  else if (A.st === 'look') { wantPitch = -0.15; A.yaw += wrap(Math.atan2(P.x - A.x, P.z - A.z) - A.yaw) * Math.min(1, dt * 3); }
+  else if (A.st === 'flee') { wantPitch = -0.1; sp = D.run; const away = Math.atan2(A.x - P.x, A.z - P.z) + (D.hop ? Math.sin(A.stT * 5) * 0.7 : Math.sin(A.stT * 1.3) * 0.25); A.yaw += wrap(away - A.yaw) * Math.min(1, dt * 5);
+    if (A.stT > 4 || Math.hypot(A.x, A.z) > ARENA + 10) { A.st = 'gone'; A.M.g.visible = false; if (!HEND) { HEND = 1.6; HRES = 'spook'; } } }
+  else if (A.st === 'charge') { wantPitch = 0.25; sp = D.run * 0.9; A.yaw += wrap(Math.atan2(P.x - A.x, P.z - A.z) - A.yaw) * Math.min(1, dt * 4);
+    if (d < 1.3) { const hurt = Math.round((P.maxHp || 100) * D.hurt); P.hp = Math.max(1, P.hp - hurt); P.hurt = 0.35; P.flash = 0.2; P.kx += Math.sin(A.yaw) * 4; P.kz += Math.cos(A.yaw) * 4; shakeA = 0.6;
+      pop('-' + hurt, V(P.x, 2, P.z), '#ff6b5a', 1.4); A.st = 'flee'; A.stT = 0; A.alert = 2; HMSG = { txt: 'It hits you and crashes off into the trees!', at: performance.now(), bad: true }; HEND = 2.4; HRES = 'hurt'; } }
+  else if (A.st === 'down') { A.tip = Math.min(1.45, A.tip + dt * 3); wantPitch = 0.3; }
+  A.x += Math.sin(A.yaw) * sp * dt; A.z += Math.cos(A.yaw) * sp * dt; if (A.st !== 'flee' && A.st !== 'gone') landBlock(A);
+  A.ph += dt * (sp > 2 ? 14 : 6) * (sp > 0 ? 1 : 0); A.pitch += (wantPitch - A.pitch) * Math.min(1, dt * 4);
+  const M = A.M, run = sp > 2; M.g.position.set(A.x, (D.hop && sp > 0 ? Math.abs(Math.sin(A.ph * 0.6)) * (run ? 0.35 : 0.12) : run ? Math.abs(Math.sin(A.ph)) * 0.06 : 0), A.z); M.g.rotation.set(0, A.yaw, A.tip);
+  M.hd.rotation.x = A.pitch; M.legs.forEach((L, i) => L.rotation.x = sp > 0 && !D.hop ? Math.sin(A.ph + (i === 0 || i === 3 ? 0 : Math.PI)) * (run ? 0.8 : 0.4) : D.hop && sp > 0 ? Math.sin(A.ph * 0.6) * 0.6 * (i < 2 ? 1 : -1) : 0);
+  if (HEND > 0) { HEND -= dt; if (HEND <= 0) huntDone(HRES); }
+}
+function huntDone(res) { if (QT.sent) return; QT.sent = true; started = false;
+  const r = { t: 'questEnd', hunt: res, won: res === 'got', dealt: 0, ff: 0, hp: clamp(P.hp / (P.maxHp || 100), 0, 1), arrows: QUEST.arrows || {}, allies: [] };
+  window.__questResult = r; LOG.push('questEnd ' + JSON.stringify(r)); try { parent.postMessage(r, '*'); } catch (e) {} }
+function huntHud() {   // what the animal is doing, how far, and the big messages
+  if (!HA) return; const d = Math.round(Math.hypot(P.x - HA.x, P.z - HA.z)), s = { graze: 'grazing', walk: 'wandering', look: 'WATCHING — keep still', flee: 'RUNNING!', charge: 'CHARGING YOU!', down: 'down', gone: 'gone' }[HA.st];
+  hx.textAlign = 'center'; hx.font = '900 20px system-ui'; hx.fillStyle = HA.st === 'look' || HA.st === 'charge' ? '#ffb35a' : '#ffffff';
+  hx.fillText('🏹 ' + HA.D.n + ' · ' + d + ' m · ' + s, W / 2, 30);
+  const w = 160, al = clamp(HA.alert, 0, 1); hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(W / 2 - w / 2, 40, w, 7); hx.fillStyle = al > 0.45 ? '#ff8a4a' : '#9dd86a'; hx.fillRect(W / 2 - w / 2, 40, w * al, 7);
+  hx.font = '700 11px system-ui'; hx.fillStyle = 'rgba(255,255,255,.7)'; hx.fillText('how wary it is', W / 2, 60);
+  if (HMSG && performance.now() - HMSG.at < 3500) { hx.font = HMSG.good || HMSG.bad ? '900 26px system-ui' : '700 15px system-ui'; hx.fillStyle = HMSG.good ? '#9dff8a' : HMSG.bad ? '#ff6b5a' : 'rgba(255,255,255,.9)'; hx.fillText(HMSG.txt, W / 2, H * 0.28); }
+  if (HA.st !== 'down' && HA.st !== 'gone') { const q = scr(V(HA.x, HA.D.hit.by * 2 + 0.4, HA.z)); if (!q.ok || q.x < 0 || q.x > W || q.y < 0 || q.y > H) {   // off screen: a small arrow at the edge says which way it is
+    const fv = fwdOf(P), ang = wrap(Math.atan2(HA.x - P.x, HA.z - P.z) - Math.atan2(fv.x, fv.z)), x = W / 2 - Math.sin(ang) * W * 0.42; hx.fillStyle = 'rgba(255,210,120,.85)'; hx.font = '900 22px system-ui'; hx.fillText(ang > 0 ? '◀ ' + HA.D.n : HA.D.n + ' ▶', clamp(x, 70, W - 70), H * 0.45); } }
+}
 const rigs = {}; HUM_COL.forEach((c, i) => rigs['h' + i] = makeRig(c[0], c[1])); FOE_COL.forEach((c, i) => rigs['e' + i] = makeRig(c[0], c[1]));
 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a' })); ring.rotation.x = Math.PI / 2; scene.add(ring);   // the focus marker under the one you're locked on
 let touch = null, mtouch = null, stouch = null, jtouch = null, dtouch = null, jumpReq = false, padTrail = null, lastMove = null, started = false, sparks = [], pops = [], freeze = 0, resetT = 0, round = 1;
@@ -558,7 +682,7 @@ const BOW_TIP = new THREE.Vector3(), SHIELD_ARROWS = 4;   // a shield breaks aft
 const bowOrigin = F => W3(F, { f: 0.4, u: 1.45, s: -0.08 }), arrowSpeed = draw => lerp(6, 25, draw);
 function bowAim() {   // side-on bow: pull LEFT = more force (further), pull DOWN-left = the arrow goes higher. Left/right in the world comes from your aim line.
   const Pd = pad(), back = bow.x0 - touch.x, down = touch.y - bow.y0, pullF = clamp(Math.hypot(back, down) / (Pd.R * (myArrow === 'rapid' && !P.mage ? 0.45 : 0.85)), 0, 1), ok = back > Pd.R * 0.08;
-  const el = ok ? clamp(Math.atan2(down, back) + bow.ef, -0.3, 1.2) : 0, speed = arrowSpeed(bow.draw) * (myArrow === 'heavy' && !P.mage ? 1.12 : 1), o = bowOrigin(P), fv = fwdOf(P).applyAxisAngle(UPY, -bow.yf);
+  const wob = HUNT && HUNT.wobble ? performance.now() : 0, el = ok ? clamp(Math.atan2(down, back) + bow.ef + (wob ? Math.sin(wob / 600) * 0.04 : 0), -0.3, 1.2) : 0, speed = arrowSpeed(bow.draw) * (myArrow === 'heavy' && !P.mage ? 1.12 : 1), o = bowOrigin(P), fv = fwdOf(P).applyAxisAngle(UPY, -bow.yf - (wob ? Math.sin(wob / 430) * 0.035 : 0));   // a fighter's bow wobbles (hunting)
   return { pullF, ok, el, dir: fv.multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).normalize(), speed, o };
 }
 function makeArrowMesh(col = '#7ab8ff', pk = 'plain') { const A = ARROWS[pk], S = SUB[pk]; if (A && pk !== 'plain') col = A.col; else if (S) col = S[0]; const g = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), new THREE.MeshStandardMaterial({ color: '#d8c49a' })), tp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.6 })), fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004), new THREE.MeshBasicMaterial({ color: col }));
@@ -819,7 +943,7 @@ function arrowStep(dt) {
     if (a.pk === 'cluster' && !a.split && a.v.y < 0 && a.t > 0.2) { a.split = true; let mid = null;   // top of the flight: 5 small arrows
       for (let i = 0; i < 5; i++) { const v = a.v.clone().applyAxisAngle(UPY, (i - 2) * 0.1); v.y += i % 2 ? 0.8 : -0.4; const c = childArrow(a, v, 0.6, 'cpart'); if (i === 2) mid = c; }
       if (acam.ar === a) acam.ar = mid; spark(a.p, '#ffb3f0', 14); pop('SPLIT', a.p, '#ffb3f0'); a.stuck = true; a.t = -1; continue; }
-    portalPass(a, prev); if (wallBlock(a, prev)) continue;
+    portalPass(a, prev); if (wallBlock(a, prev)) continue; if (HUNT && huntArrow(a, prev)) continue;
     if (a.pk === 'raise' && a.team === 'blue') { const B = downedOn(prev, a.p, 2.2, 8); if (B) { a.stuck = true; a.t = 2; a.p.set(B.x, 0.15, B.z); raiseNear(a, a.p.clone()); continue; } }
     let done = false;
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
@@ -2622,15 +2746,15 @@ function update(dt) {   // alone or hosting: the whole fight
   DMG_SRC = null; for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { hitBoth(H, F); hitBoth(F, H); }
   if (QUEST) for (const A of ALLIES) if (A.qAlly) hitBoth(P, A);
   for (const F of FOES) if (F.confT > 0) for (const O of FOES) if (O !== F) hitBoth(F, O);
-  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone);
+  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone); if (HUNT) huntStep(dt);
   if (resetT > 0) { resetT -= dt; if (resetT <= 0) { if (QUEST) questDone(); else { newRound(); round++; } } }
 }
 function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); magicVis(dt); landStep(dt); }
 function camStep(dt) {   // the camera: behind your right shoulder, looking past you at the one you're focused on
   const fv = fwdOf(P), rv = rightOf(P), base = V(P.x, 0, P.z);
-  const Fz = P.aimPt || P.focus || FOES[0] || P, dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
+  const Fz = P.aimPt || P.focus || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), dz = P.archer ? bow.draw * clamp((Math.hypot(Fz.x - P.x, Fz.z - P.z) - 2.2) / 3, 0, 1) : 0, want = base.clone().addScaledVector(fv, lerp(-3.3, -2.9, dz)).addScaledVector(rv, lerp(1.3, 1.6, dz)).add(V(0, lerp(2.65, 2.4, dz) + P.y * 0.5, 0));   // drawing the bow: the camera slides out over your shoulder
   let fovT = (W < H ? 70 : 55) - dz * 6;
-  const Fo = P.aimPt || P.focus || FOES[0] || P, look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
+  const Fo = P.aimPt || P.focus || FOES[0] || (HUNT ? { x: P.x + Math.sin(P.yaw) * 10, z: P.z + Math.cos(P.yaw) * 10 } : P), look = V(lerp(P.x, Fo.x, 0.62), 1.0, lerp(P.z, Fo.z, 0.62)).addScaledVector(rv, 0.35);
   let kc = 1 - Math.exp(-6 * dt);
   if ((acam.on || acam.held) && acam.ar && P.archer) { const a = acam.ar;
     if (a.stuck) acam.landT += dt;
@@ -2648,8 +2772,8 @@ function camStep(dt) {   // the camera: behind your right shoulder, looking past
 }
 function aimImpact() {
   if (P.mage && spell.loaded && !GROUND[spell.loaded]) return spellPath(P, spell.loaded, bow.aim.el, bow.draw, -bow.yf).end;   // follow the arrow's path (gravity too) to the man you're aiming at, or to the ground
-  const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed), Fo = P.focus && !P.focus.ko ? P.focus : null, D = Fo ? Math.hypot(Fo.x - p.x, Fo.z - p.z) : 1e9, o = p.clone();
-  const gv = myArrow === 'homing' ? 3 : 9.8; for (let i = 0; i < 400; i++) { v.y -= gv * 0.01; p.addScaledVector(v, 0.01); if (p.y <= 0) { p.y = 0.02; break; } if (Math.hypot(p.x - o.x, p.z - o.z) >= D) break; }
+  const a = bow.aim, p = a.o.clone(), v = a.dir.clone().multiplyScalar(a.speed), Fo = HUNT ? (HA && HA.st !== 'down' && HA.st !== 'gone' ? HA : null) : P.focus && !P.focus.ko ? P.focus : null, D = Fo ? Math.hypot(Fo.x - p.x, Fo.z - p.z) : 1e9, o = p.clone();
+  const gv = myArrow === 'homing' ? 3 : 9.8; for (let i = 0; i < 400; i++) { v.y -= gv * 0.01; const q0 = p.clone(); p.addScaledVector(v, 0.01); if (p.y <= 0) { p.y = 0.02; break; } if (HUNT && huntBlock(q0, p)) break; if (Math.hypot(p.x - o.x, p.z - o.z) >= D) break; }
   return p;
 }
 
@@ -2947,7 +3071,7 @@ function drawHUD() {
   for (const E of FOES) if (E.stat && !E.ko) { const s = scr(W3(E, { f: 0.05, u: 2.35, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.lineWidth = 4; hx.strokeStyle = 'rgba(10,8,20,.8)'; hx.strokeText(E.stat, s.x, s.y); hx.fillStyle = E.stat === 'FROZEN' ? '#bfefff' : E.stat === 'CAGED' ? '#ffc080' : '#fff27a'; hx.fillText(E.stat, s.x, s.y); }
   for (const s of sparks) { const p = scr(s.p); if (!p.ok) continue; hx.fillStyle = s.col; hx.globalAlpha = clamp(s.life / 0.35, 0, 1); hx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } hx.globalAlpha = 1;
   hx.textAlign = 'center'; for (const q of pops) { const p = scr(q.p); if (!p.ok) continue; hx.globalAlpha = clamp(1.4 - q.t * 1.3, 0, 1); hx.font = '900 ' + Math.round(22 * q.size) + 'px system-ui'; hx.fillStyle = q.col; hx.fillText(q.text, p.x, p.y); } hx.globalAlpha = 1;
-  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, HUM_COL[+P.slot[1]][0], 'YOU · ' + P.name + (P.ko ? '  — DOWN' : ''), false); for (const H of HUMANS) if (H !== P) { const w = bw * 0.6, c = HUM_COL[+H.slot[1]][0]; hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(17, 67, w + 6, 14); hx.fillStyle = c; hx.fillRect(20, 70, w * clamp(H.hp / 100, 0, 1), 8); hx.font = '800 13px system-ui'; hx.textAlign = 'left'; hx.fillStyle = '#fff'; hx.fillText(H.name + (H.ko ? ' — DOWN' : ''), 20, 98); } { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; hpBar(W - 225 - bw, 16, bw, Fo, (FOE_COL[Fo.idx] || FOE_COL[0])[0], Fo.name + (P.lock === Fo && !Fo.ko ? '  🎯 TAPPED' : FOES.length > 1 ? '  (nearest)' : ''), true); }
+  const bw = Math.min(380, W * 0.34); hpBar(20, 16, bw, P, HUM_COL[+P.slot[1]][0], 'YOU · ' + P.name + (P.ko ? '  — DOWN' : ''), false); for (const H of HUMANS) if (H !== P) { const w = bw * 0.6, c = HUM_COL[+H.slot[1]][0]; hx.fillStyle = 'rgba(0,0,0,.45)'; hx.fillRect(17, 67, w + 6, 14); hx.fillStyle = c; hx.fillRect(20, 70, w * clamp(H.hp / 100, 0, 1), 8); hx.font = '800 13px system-ui'; hx.textAlign = 'left'; hx.fillStyle = '#fff'; hx.fillText(H.name + (H.ko ? ' — DOWN' : ''), 20, 98); } { const Fo = P.focus && !P.focus.ko ? P.focus : FOES.find(o => !o.ko) || FOES[0]; if (Fo) hpBar(W - 225 - bw, 16, bw, Fo, (FOE_COL[Fo.idx] || FOE_COL[0])[0], Fo.name + (P.lock === Fo && !Fo.ko ? '  🎯 TAPPED' : FOES.length > 1 ? '  (nearest)' : ''), true); }
   for (const H of HUMANS) if (H !== P && !H.ko) { const s = scr(W3(H, { f: 0.05, u: 2.3, s: 0 })); if (!s.ok) continue; hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = HUM_COL[+H.slot[1]][0]; hx.fillText(H.name, s.x, s.y - 10); }   // the other player's name over his head
   if (FOES.length > 1) for (const E of FOES) { if (E.ko) continue; const s = scr(W3(E, { f: 0.05, u: 2.05, s: 0 })); if (!s.ok) continue;   // small health bar over each of them
     hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(s.x - 27, s.y - 4, 54, 8); hx.fillStyle = FOE_COL[E.idx][0]; hx.fillRect(s.x - 25, s.y - 2, 50 * E.hp / 100, 4); }
@@ -3032,7 +3156,8 @@ function drawHUD() {
       hx.textAlign = 'center'; hx.font = '900 14px system-ui'; hx.fillStyle = '#ffd27a'; hx.fillText('WHERE IT GOES', q.x, q.y - 36); } }
   if (P.archer && !P.mage) { const Q = qbtn(), A = ARROWS[myArrow]; hx.globalAlpha = 0.85; hx.fillStyle = A.col; hx.beginPath(); hx.arc(Q.cx, Q.cy, Q.r, 0, 7); hx.fill(); hx.globalAlpha = 1; hx.strokeStyle = '#ffffff'; hx.lineWidth = 3; hx.stroke();   // your arrow: tap to change
     hx.textAlign = 'center'; hx.font = Math.round(Q.r * 0.8) + 'px system-ui'; hx.fillText(A.ic, Q.cx, Q.cy + Q.r * 0.28); hx.textAlign = 'right'; hx.font = '900 13px system-ui'; hx.fillStyle = '#ffffff'; hx.fillText(A.n, Q.cx - Q.r - 8, Q.cy); hx.font = '800 10px system-ui'; hx.fillStyle = 'rgba(255,255,255,.7)'; hx.fillText('TAP = CHANGE ARROW', Q.cx - Q.r - 8, Q.cy + 14); }
-  if (P.archer && !P.ko) { const T = tbtn(), L = P.lock && !P.lock.ko ? P.lock : null; btn(T, !!L, '255,106,90', ''); hx.textAlign = 'center'; hx.font = Math.round(T.r * 0.85) + 'px system-ui'; hx.fillText('🎯', T.cx, T.cy + T.r * 0.3); hx.font = '800 11px system-ui'; hx.fillStyle = L ? '#ffb0a6' : 'rgba(246,238,223,.6)'; hx.fillText(L ? L.name : 'TARGET', T.cx, T.cy + T.r + 14); }
+  if (P.archer && !P.ko && !HUNT) { const T = tbtn(), L = P.lock && !P.lock.ko ? P.lock : null; btn(T, !!L, '255,106,90', ''); hx.textAlign = 'center'; hx.font = Math.round(T.r * 0.85) + 'px system-ui'; hx.fillText('🎯', T.cx, T.cy + T.r * 0.3); hx.font = '800 11px system-ui'; hx.fillStyle = L ? '#ffb0a6' : 'rgba(246,238,223,.6)'; hx.fillText(L ? L.name : 'TARGET', T.cx, T.cy + T.r + 14); }
+  if (HUNT) huntHud();
   if (P.archer) { btn(cbtn(), acam.on || acam.held, '140,190,255', acam.on ? '🎥 ON' : P.mage ? '🎥 SPELL' : '🎥 ARROW'); if ((acam.on || acam.held) && acam.ar) { hx.textAlign = 'center'; hx.font = '900 16px system-ui'; hx.fillStyle = '#bcd8ff'; hx.fillText(acam.ar.stuck ? '🎥 WHERE IT LANDED' : P.mage ? '🎥 SPELL CAM' : '🎥 ARROW CAM', W / 2, 74); } }
 }
 
@@ -3060,7 +3185,7 @@ requestAnimationFrame(frame);
 // ── touches: every control takes its own finger, so they all work at once
 const near = (e, B, k = 1.15) => Math.hypot(e.clientX - B.cx, e.clientY - B.cy) < B.r * k;
 hud.addEventListener('pointerdown', e => { if (!started) return; const Pd = pad(), M = mpad(); const cap = () => { hud.setPointerCapture(e.pointerId); e.preventDefault(); };
-  if (P.archer && !P.ko && near(e, tbtn())) { e.preventDefault(); quickTarget(); return; }
+  if (P.archer && !P.ko && !HUNT && near(e, tbtn())) { e.preventDefault(); quickTarget(); return; }
   if (P.archer && !P.mage && !bow.drawing && near(e, qbtn())) { e.preventDefault(); openRack(); return; }
   if (P.archer && acam.id === null && near(e, cbtn())) { cap(); acam.id = e.pointerId; acam.downAt = performance.now(); acam.held = true; }
   else if (!stouch && !P.archer && near(e, sbtn(), 1.7) && Math.hypot(e.clientX - M.cx, e.clientY - M.cy) > M.R * 1.05) { cap(); stouch = { id: e.pointerId }; }   // SHIELD: a big touch area, so a near miss still blocks (Craig: missing it turned him away from the enemy)
@@ -3279,7 +3404,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { QUEST, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { QUEST, fireArrow, pad, mpad, get HA() { return HA; }, get HB() { return HB; }, huntDone, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
