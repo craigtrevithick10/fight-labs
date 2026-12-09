@@ -244,11 +244,11 @@ function newRound() { crouchOn = false;   // alone or hosting: everyone back to 
   const spawn = (list, archer) => list.forEach((i, k) => { const x = (k - (list.length - 1) / 2) * (archer ? 3 : 2.2), z = archer ? 14 + (k % 2) * 1.5 : 7 + (k % 2) * 1.2, F = newF(x, z, true);
     FOES.push(Object.assign(F, { team: 'red', slot: 'e' + i, idx: i, archer, dummy: SET.still, wp: archer ? 'sword' : (F.wp = pickWp()), name: (archer ? 'RED ARCHER' : 'RED ' + WEAPONS[F.wp].who) + (SET.n > 1 ? ' ' + (i + 1) : ''), strafe: i % 2 ? -1 : 1, stT: 0.4 + i * 0.5, yaw: Math.PI, bw: { drawing: false, draw: 0, el: 0 }, acd: 1.2 + Math.random() * 1.5 })); });
   spawn(fi, false); spawn(ai, true); FOES.sort((a, b) => a.idx - b.idx);
-  if (QUEST) questSetup(); if (HUNT) huntSetup(); swarmSetup(QUEST && !HUNT ? (QUEST.foes || []).filter(q => q.c === 'bat') : []);   // bats come as one SWARM
+  if (QUEST) questSetup(); if (HUNT) huntSetup(); swarmSetup(QUEST && !HUNT ? (QUEST.foes || []).filter(q => q.c === 'bat') : []); creSetup();   // bats come as one SWARM; spiders up in the trees
 }
 // NIGHT CREATURES (Craig 2026-12-08: the quest map at night is all creatures). Rough pass: stick men with their own colour, size, speed, claws.
 const CREA = { zombie: { col: '#86b06e', dark: '#4e6e3e', wp: 'daggers', spd: 0.55, hp: 1.3 }, skeleton: { skel: 1, wp: 'sword', spd: 0.95, hp: 0.8 }, bat: { col: '#2b2236', dark: '#1a1422', wp: 'daggers', spd: 1.5, hp: 0.4 },
-  ghoul: { col: '#bdb3a0', dark: '#8a8070', wp: 'daggers', spd: 1.1, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.85 },
+  ghoul: { col: '#bdb3a0', dark: '#8a8070', wp: 'daggers', spd: 1.1, hp: 1 }, ghost: { col: '#cfe6ff', dark: '#9fb6d8', wp: 'sword', spd: 0.9, hp: 0.9, ghost: 1 }, spider: { col: '#3b2a4c', dark: '#22182e', wp: 'daggers', spd: 1.3, hp: 0.9, sc: 0.75 },
   werewolf: { col: '#7a5634', dark: '#4e3620', wp: 'daggers', spd: 1.45, hp: 1.7, sc: 1.3 }, necro: { col: '#2c4a34', dark: '#1a2c20', mage: 1, hp: 1.1 }, vampire: { col: '#5a0c18', dark: '#2a0610', wp: 'sword', spd: 1.2, hp: 2.4, sc: 1.1 } };
 // ── FIGHT LANDS (Craig 2026-12-08): the 3D fight looks like the place on the map where it started — forest (huge trunks,
 //    green canopy overhead), scorched (ash, dead trees, smouldering smoke and embers), snow, rock, coast, village, grass.
@@ -405,7 +405,7 @@ function questGuestFail(hostLeft) { if (QT.sent) return; QT.sent = true; started
 function questStart() { if (QJOIN) return questJoin(); netClose(); NET.role = QHOST ? 'host' : 'solo'; NET.players = [{ id: 'host', name: QUEST.name || 'YOU', cls: myCls, wp: QUEST.wp }]; newRound(); round = 1; beginPlay(); $('bSet').hidden = true; if (QHOST) questHostNet();
   if (myArrow !== 'plain' && !((QUEST.arrows || {})[myArrow] > 0)) myArrow = 'plain'; }
 function questDone() { if (QT.sent) return; QT.sent = true; started = false;
-  const won = FOES.every(o => o.ko) && !swarmUp() && !HUMANS.every(h => h.ko);
+  const won = FOES.every(o => o.ko) && !swarmUp() && !creWaiting() && !HUMANS.every(h => h.ko);
   const r = { t: 'questEnd', won, dealt: Math.round(QT.dealt), ff: Math.round(QT.ff), hp: P.ko ? 0 : clamp(P.hp / (P.maxHp || 100), 0, 1), arrows: QUEST.arrows || {},
     allies: (QUEST.allies || []).map((a, i) => { const A = ALLIES.find(F => F.slot === 'q' + i); return A && !A.ko ? clamp(A.hp / (A.maxHp || 100), 0, 1) : 0; }) };
   for (const g of NET.guests) { const Hh = HUMANS.find(h => h.pid === g.pid); sendObj(g, { t: 'qend', won, dealt: Math.round(Hh && Hh.qDealt || 0), ff: Math.round(Hh && Hh.qFF || 0), hp: Hh && !Hh.ko ? clamp(Hh.hp / (Hh.maxHp || 100), 0, 1) : 0 }); }   // each friend gets their own result
@@ -562,13 +562,16 @@ function swarmBats(n, seed) {   // the same bats on every screen (same seed): ho
   for (let i = 0; i < n; i++) { out.push({ u: (i + r()) / n, d: 0, a: g(), b: g(), c: g() * 0.5, ph: r() * 6.28, sp: 0.8 + r() * 0.4, dead: 0, p: V(), v: V(), bit: 0, rot: 0 }); }
   return out;
 }
+function moonSky() {   // a night fight: bright moonlit blue sky + a big moon, so black bats and dark creatures show against it
+  if (QUEST && QUEST.night) { scene.background.set('#2c4088'); scene.fog.color.set('#2c4088'); scene.fog.far = 40;   // a bright moonlit blue sky + a big moon, so the black swarm shows clearly (Craig: black on a dark sky is hard to see)
+    if (!SWG.moon) { SWG.moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f6f0d6', fog: false })); SWG.moon.position.set(-18, 22, 55); SWG.moon.lookAt(0, 2, 0); scene.add(SWG.moon);
+      SWG.glow = new THREE.Mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshBasicMaterial({ color: '#8fa8e8', transparent: true, opacity: 0.35, fog: false, depthWrite: false })); SWG.glow.position.set(-18.2, 22.1, 55.3); SWG.glow.lookAt(0, 2, 0); scene.add(SWG.glow); } }   // a moonlit blue sky, so the black swarm shows against it (like the starling photos)
+}
 function swarmSetup(list) {   // (host / alone) the bats the map sent become one swarm
   SW = null; if (SWG.body) for (const k of ['body', 'wl', 'wr']) SWG[k].count = 0; if (SWG.spit) SWG.spit.forEach(m => m.visible = false);
   if (!list || !list.length) return;
   const n = SW_N(list.length), lv = Math.max(...list.map(q => q.lv || 1)), seed = 1 + Math.floor(Math.random() * 1e9); swarmMeshes(n);
-  if (QUEST && QUEST.night) { scene.background.set('#2c4088'); scene.fog.color.set('#2c4088'); scene.fog.far = 40;   // a bright moonlit blue sky + a big moon, so the black swarm shows clearly (Craig: black on a dark sky is hard to see)
-    if (!SWG.moon) { SWG.moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f6f0d6', fog: false })); SWG.moon.position.set(-18, 22, 55); SWG.moon.lookAt(0, 2, 0); scene.add(SWG.moon);
-      SWG.glow = new THREE.Mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshBasicMaterial({ color: '#8fa8e8', transparent: true, opacity: 0.35, fog: false, depthWrite: false })); SWG.glow.position.set(-18.2, 22.1, 55.3); SWG.glow.lookAt(0, 2, 0); scene.add(SWG.glow); } }   // a moonlit blue sky, so the black swarm shows against it (like the starling photos)
+  moonSky();
   SW = { n0: n, seed, lv, bats: swarmBats(n, seed), C: V(-12, 9, 20), v: V(4, 0, -2), st: 'circle', stT: 0, ang: Math.random() * 6.28, tgt: null, hist: [], t: 0, spitT: 2.5, spits: [], done: false, fleeT: 0, bite: {} };
   for (let k = 0; k < 60; k++) { SW.t += 1 / 60; SW.C.addScaledVector(SW.v, 1 / 60); SW.hist.push({ t: SW.t, p: SW.C.clone() }); }   // a short path already flown, so it arrives as a shape
   swarmPlace(0);
@@ -807,6 +810,7 @@ function checkHit(A, G) {
   let part = null;
   if (ptSeg(head, bl.a, bl.b) < 0.17) part = 'head'; else if (segSeg(bl.a, bl.b, hip, neck) < 0.17) part = 'body'; else if (segSeg(bl.a, bl.b, hip, foot) < 0.16) part = 'legs';
   if (!part) return;
+  G.lastPart = part; G.lastBy = A;
   const dmg = Math.round(clamp(spd * 1.5, 6, 22) * (part === 'head' ? 1.5 : part === 'legs' ? 0.8 : 1) * (A.sc || 1) * (A.mv ? A.mv.d.dmg * clamp(A.mv.power, 0.8, 1.4) : 1) * (A.qd || 1) * AW.dmg * (A.wp === 'spear' && A.mv && A.mv.k === 'stab' ? 1.6 : 1));
   if (G.bubT > 0) { bubblePop(G); A.hitCD = 0.4; return; }   // the mage's BUBBLE takes the hit
   if (G.sleepT > 0) G.sleepT = 0;
@@ -1064,8 +1068,9 @@ let rackAt = 0; function openRack() { renderRack(); $('rack').hidden = false; ra
 function setArrow(k) { if (!ARROWS[k]) return; myArrow = k; try { localStorage.setItem('coop3d_arrow', k); } catch (e) {} $('rack').hidden = true; lastMove = { txt: 'LOADED: ' + ARROWS[k].n, at: performance.now() }; LOG.push('arrow ' + k); }
 $('rackX').onclick = () => { $('rack').hidden = true; };
 function koNow(G) {   // knocked out. The round ends when all of you are down, or all of them.
+  if (creKO(G)) return;   // a zombie that gets up again, a skeleton's bone pile
   G.ko = 0.001; pop('K.O.', V(G.x, 2.3, G.z), '#ffd27a', 2); for (const H of HUMANS) if (H.attacker === G) H.attacker = null;
-  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || (FOES.every(o => o.ko) && !swarmUp()))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
+  if (!(resetT > 0) && (HUMANS.every(h => h.ko) || (FOES.every(o => o.ko) && !swarmUp() && !creWaiting()))) { resetT = 2.8; RES = HUMANS.every(h => h.ko) ? (HUMANS.length > 2 ? 'THEY GOT YOU ALL' : HUMANS.length > 1 ? 'THEY GOT YOU BOTH' : 'THEY GOT YOU') : 'YOU WIN!'; }
 }
 function hurtBy(G, dmg, at, label, push, dir) {   // damage + knock-out (shared by arrows)
   if (G.bubT > 0) { bubblePop(G); return; }   // the mage's BUBBLE takes the hit
@@ -1084,7 +1089,7 @@ function arrowStep(dt) {
     if (a.pk === 'cluster' && !a.split && a.v.y < 0 && a.t > 0.2) { a.split = true; let mid = null;   // top of the flight: 5 small arrows
       for (let i = 0; i < 5; i++) { const v = a.v.clone().applyAxisAngle(UPY, (i - 2) * 0.1); v.y += i % 2 ? 0.8 : -0.4; const c = childArrow(a, v, 0.6, 'cpart'); if (i === 2) mid = c; }
       if (acam.ar === a) acam.ar = mid; spark(a.p, '#ffb3f0', 14); pop('SPLIT', a.p, '#ffb3f0'); a.stuck = true; a.t = -1; continue; }
-    portalPass(a, prev); if (wallBlock(a, prev)) continue; if (HUNT && huntArrow(a, prev)) continue; swarmArrow(a, prev);
+    portalPass(a, prev); if (wallBlock(a, prev)) continue; if (HUNT && huntArrow(a, prev)) continue; swarmArrow(a, prev); if (creArrow(a, prev)) continue;
     if (a.pk === 'raise' && a.team === 'blue') { const B = downedOn(prev, a.p, 2.2, 8); if (B) { a.stuck = true; a.t = 2; a.p.set(B.x, 0.15, B.z); raiseNear(a, a.p.clone()); continue; } }
     let done = false;
     for (const G of everyone()) { if (!isFoe(G, a.team, a.owner) || a.hit.has(G)) continue;   // arrows only hurt the other team
@@ -1096,7 +1101,7 @@ function arrowStep(dt) {
       if (ptSeg(head, prev, a.p) < 0.16 * sk + big) part = 'head'; else if (segSeg(prev, a.p, hip, neck) < 0.17 * sk + big) part = 'body'; else if (segSeg(prev, a.p, hip, foot) < 0.14 * sk + big) part = 'legs';
       if (!part) continue;
       const spd = a.v.length(), dmg = Math.round(clamp(spd * 1.25, 6, 30) * (part === 'head' ? 1.6 : part === 'legs' ? 0.7 : 1) * a.dmgMul * pkMul(a.pk) * (G.curseT > 0 ? 2 : 1)), hp = a.p.clone();
-      a.hit.add(G);
+      a.hit.add(G); G.lastPart = part; G.lastBy = bySlot(a.owner) || null;
       if (part === 'legs') { G.slowT = 1.8; pop('SLOWED', V(G.x, 0.6, G.z), '#7ad7ff'); }
       DMG_SRC = bySlot(a.owner) || null; hurtBy(G, dmg, hp, part === 'head' ? 'HEAD! ' : '', 1.2 + spd * 0.02, a.v.clone().setY(0).normalize());
       arrowHitFX(a, G, hp, dmg); DMG_SRC = null;
@@ -1473,7 +1478,7 @@ function dot(G, amt) { if (G.ko) return; qTally(G, amt, null); G.hp = Math.max(0
 const timer = (T, fn) => { let t = 0; return { step(dt) { t += dt; if (t >= T) { fn(); return false; } return true; } }; };
 const AMP_ONE = { blink: 1, swap: 1, shadow: 1, giant: 1 };   // MEGA for these = one big blast where it lands (no extra copies)
 function landSpell(o, at, hitF) {   // (host) a thrown spell came down: its own effect, the merged spell's effect, and for MEGA two more copies either side
-  swarmSpell(at, ((SPELLS[o.k] && SPELLS[o.k].rad) || 1.5) * RADK * (o.k2 ? 1.5 : 1) + 0.5, o.F);   // it drops every bat of a swarm within reach
+  swarmSpell(at, ((SPELLS[o.k] && SPELLS[o.k].rad) || 1.5) * RADK * (o.k2 ? 1.5 : 1) + 0.5, o.F); creSpell(at, ((SPELLS[o.k] && SPELLS[o.k].rad) || 1.5) * RADK * (o.k2 ? 1.5 : 1) + 0.5, o.F);   // it drops every bat of a swarm within reach
   if (o.k2) { const MX = MERGES[MKEY(o.k, o.k2)]; o.stuck = true; o.p.copy(at);
     if (MX) { const d = o.v.clone().setY(0); if (d.lengthSq() < 1e-4) d.copy(fwdOf(o.F)); d.normalize(); MX.land(o.F, at.clone().setY(0), d, hitF); } else bigMerge(o, at, hitF); return; }
   landOne(o, at, hitF);
@@ -2474,6 +2479,227 @@ Object.assign(FXN, {
   polyBolt(x, y, z) { mburst(V(x, y, z), '#ff9ad8', 30, 4, { to: '#ffffff', life: 0.4, size: 0.1 }); for (let i = 0; i < 8; i++) puff(V(x, y, z).add(rv3().multiplyScalar(0.5)), ['#ff6a6a', '#ffd84a', '#6aff8a', '#6ab8ff'][i % 4], { v: rv3().multiplyScalar(2), life: 0.5, size: 0.12 }); },
 });
 
+// ══ NIGHT CREATURES, round 2 (Craig 2026-12-09 picked these three off the review page) ══
+//  ZOMBIE   hunched, arms out, rags, one glowing eye. GRAB: holds you and bites (wiggle the move pad, or a friend knocks it off; a raised shield keeps it off).
+//           RISES AGAIN once (not if the last hit was to the head, or it was burning; hit it while it lies there and it stays down). Night: hands burst out of the ground.
+//  SKELETON falls into a BONE PILE and rebuilds in 5 s unless the pile is smashed (3 hits; 1 from a hammer / axe / heavy arrow / spell). Throws bones from range.
+//  SPIDER   a real 8-legged body. Poison BITE (a lunge; a raised shield stops it), WEB SHOT (stuck 2 s; a shield blocks it), in the woods it hangs in a tree and DROPS on a thread.
+const CR3 = { proj: [], hands: [], seq: 0, handT: 7, mesh: new Map() };   // (host) bones + webs in the air, hands in the ground; (both) their meshes by id
+const CR3_NET = ['zombie', 'skeleton', 'spider'];
+const creRemains = G => !!(G.ko && G.team === 'red' && (G.riseT > 0 || G.pileT > 0));
+const creWaiting = () => FOES.some(creRemains);
+function creWin() { if (!(resetT > 0) && FOES.every(o => o.ko) && !swarmUp() && !creWaiting() && !HUMANS.every(h => h.ko)) { resetT = 2.8; RES = 'YOU WIN!'; } }
+function creKO(G) {   // (host, first thing in koNow) a zombie goes down but gets up once; a skeleton falls into a bone pile
+  if (G.team !== 'red' || G.raised) return false;
+  const down = () => { for (const H of everyone()) if (H.attacker === G) H.attacker = null; if (G.grab) creLetGo(G, ''); };
+  if (G.cre === 'zombie' && !G.rose && G.lastPart !== 'head' && !(G.burnT > 0)) { G.ko = 0.001; G.rose = true; G.riseT = 3.4; down(); pop('DOWN…?', V(G.x, 2.1, G.z), '#b8e07a', 1.1); return true; }
+  if (G.cre === 'skeleton') { G.ko = 0.001; G.pileT = 5; G.pileHP = 3; G.pile = 1; down(); pop('FALLS TO BITS', V(G.x, 1.8, G.z), '#e8e2cc', 1.1); fx('boneFall', G.x, G.z); return true; }
+  return false;
+}
+function remainsAt(G) { const fv = fwdOf(G); return G.cre === 'zombie' ? V(G.x - fv.x * 0.75, 0.25, G.z - fv.z * 0.75) : V(G.x, 0.2, G.z); }
+function remainsHit(G, pw, at) {   // (host) something hit what is lying on the ground
+  if (G.cre === 'zombie') { G.riseT = 0; G.ko = Math.max(G.ko, 0.5); pop('IT STAYS DOWN', V(G.x, 1.6, G.z), '#b8e07a', 1.2); fx('dirt', at.x, at.z); creWin(); return; }
+  G.pileHP -= pw; fx('boneHit', at.x, at.y, at.z);
+  if (G.pileHP <= 0) { G.pileT = 0; G.pile = 2; pop('SMASHED!', V(G.x, 1.4, G.z), '#ffd27a', 1.4); fx('boneSmash', G.x, G.z); creWin(); }
+  else { G.pileT = Math.max(G.pileT, 2); pop('CRACK! ' + G.pileHP + ' more', V(G.x, 1.2, G.z), '#e8e2cc', 0.9); }
+}
+function creArrow(a, prev) {   // (host, arrowStep) an arrow into a bone pile / a downed zombie
+  if (a.team === 'red') return false;
+  for (const G of FOES) { if (!creRemains(G)) continue; const c = remainsAt(G);
+    if (ptSeg(c, prev, a.p) < 0.45) { a.stuck = true; a.t = 1.5; remainsHit(G, a.pk === 'heavy' || a.pk === 'fire' ? 3 : 1, a.p.clone()); return true; } }
+  return false;
+}
+function creSpell(at, R, F) { if (F && F.team === 'red') return; for (const G of FOES) if (creRemains(G)) { const c = remainsAt(G); if (Math.hypot(c.x - at.x, c.z - at.z) < R) remainsHit(G, 3, c); } }
+function creLetGo(F, msg) { const T = F.grab; F.grab = null; F.grabCD = 5; F.st = 'recover'; F.stT = 0.8; F.wn = '';
+  if (T) { T.grabbedBy = null; T.heldT = 0; if (T.attacker === F) { T.attacker = null; T.restT = 0.6; } shove(F, T, 3.2); if (msg) pop(msg, V(T.x, 2.3, T.z), '#9fffb0', 1.2); } }
+function creThrow(F, T, k) {   // (host) a bone or a web glob, lobbed to where he will be
+  const o = W3(F, k === 'web' ? { f: 0.5, u: 0.75, s: 0 } : { f: 0.3, u: 1.6, s: 0.2 }), sp = k === 'web' ? 10 : 13, aim = V(T.x + (T.vx || 0) * 0.3, 1.2 + (T.bob || 0), T.z + (T.vz || 0) * 0.3), D = Math.hypot(aim.x - o.x, aim.z - o.z), t = Math.max(0.25, D / sp);
+  CR3.n = (CR3.n || 0) + 1; CR3[k] = (CR3[k] || 0) + 1;
+  CR3.proj.push({ id: ++CR3.seq, k, p: o, v: V((aim.x - o.x) / t, (aim.y - o.y + 4.9 * t * t) / t, (aim.z - o.z) / t), t: 0, owner: F.slot });
+}
+function creProj(dt) {   // (host)
+  for (const q of CR3.proj) { const prev = q.p.clone(); q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt); q.t += dt;
+    for (const G of [...HUMANS, ...ALLIES]) { if (G.ko) continue; const sk = G.sc || 1, sc = W3(G, shieldPos(G));
+      if (!G.archer && G.sh > 0.4 && !G.noShield && wpOf(G).sh && ptSeg(sc, prev, q.p) < 0.36 * sk) { q.dead = 1; spark(sc, q.k === 'web' ? '#ffffff' : '#ffd27a', 8); pop('BLOCKED', sc, '#ffd27a'); break; }
+      if (segSeg(prev, q.p, W3(G, HIP), W3(G, HEAD)) < 0.26 * sk) { q.dead = 1; DMG_SRC = null; const dir = q.v.clone().setY(0).normalize();
+        if (q.k === 'web') { G.webT = Math.max(G.webT || 0, 2.2); G.mv = null; pop('WEBBED!', V(G.x, 2.3, G.z), '#eef3fa', 1.2); fx('webHit', q.p.x, q.p.y, q.p.z); }
+        else hurtBy(G, 8, q.p.clone(), 'BONE ', 1.6, dir); break; } }
+    if (q.p.y < 0.05) { q.dead = 1; if (q.k === 'web') fx('webHit', q.p.x, 0.05, q.p.z); else spark(q.p, '#e8e2cc', 5); }
+    if (q.t > 4) q.dead = 1; }
+  CR3.proj = CR3.proj.filter(q => !q.dead);
+}
+function creSetup() {   // (host, end of newRound) spiders in the woods start up in a tree
+  CR3.proj = []; CR3.hands = []; CR3.handT = 6 + Math.random() * 3; const used = new Set();
+  if (FOES.some(f => CR3_NET.includes(f.cre))) moonSky();
+  for (const F of FOES) { if (F.cre !== 'spider' || !LAND.trunks.length) continue;
+    let best = null, bd = 1e9; for (const T of LAND.trunks) { if (used.has(T)) continue; const d = Math.hypot(T.x - F.x * 0.5, T.z - 1); if (d < bd && Math.hypot(T.x, T.z) < ARENA - 3 && Math.hypot(T.x, T.z + 7) > 8) { bd = d; best = T; } }
+    if (!best) continue; used.add(best); const to = V(-best.x, 0, -4 - best.z).normalize();
+    F.x = best.x + to.x * (best.r + 0.9); F.z = best.z + to.z * (best.r + 0.9); F.y = 4.2; F.hang = 1; F.hangT = -F.idx * 1.5; }
+}
+function spiderAI(F, dt) {   // (host) the spider: runs in fast, circles, lunges to bite, spits webs from range
+  const T = F.focus && !F.focus.ko ? F.focus : null; let fw = 0, st = 0; F.wn = '';
+  if (F.hang) { F.hangT += dt; F.vx = F.vz = 0; const d = T ? Math.hypot(T.x - F.x, T.z - F.z) : 99;
+    if (!F.drop && F.hangT > 0.5 && (d < 6.5 || F.hangT > 5 || F.hp < F.maxHp)) { F.drop = 1; pop('IT DROPS!', V(F.x, F.y + 1, F.z), '#c69aff', 1.3); }
+    if (F.drop) { F.y = Math.max(0, F.y - dt * 4.5); if (F.y <= 0) { F.hang = 0; F.drop = 0; F.vy = 0; F.webCD = 0.6; fx('dirt', F.x, F.z); } }
+    F.bob = F.y; F.m = 0.15; F.ph += dt * 3; F.hurt = Math.max(0, F.hurt - dt); F.flash = Math.max(0, F.flash - dt); F.blade = F.blade2 = null; F.tipSpd = 0; return; }
+  F.biteCD = Math.max(0, (F.biteCD || 0) - dt); F.webCD = (F.webCD ?? 2 + Math.random() * 2) - dt; F.backT = Math.max(0, (F.backT || 0) - dt);
+  if (T && !F.dummy && !(F.sleepT > 0) && !(F.stunT > 0)) { const d = Math.hypot(T.x - F.x, T.z - F.z);
+    if (F.lungeT > 0) { F.lungeT -= dt; fw = 6.5; F.wn = 'BITE'; if (d < 1.3) { spiderBite(F, T); F.lungeT = 0; F.backT = 0.35; } }
+    else if (F.backT > 0) fw = -3;
+    else if (F.hurt > 0.2) fw = -2.4;
+    else if (F.webCD <= 0 && d > 2.0 && d < 11) { F.webCD = 6 + Math.random() * 3; creThrow(F, T, 'web'); F.spitT = 0.35; }
+    else if (d < 2.7 && F.biteCD <= 0) { F.lungeT = 0.3; F.biteCD = 2.2 + Math.random(); }
+    else if (d < 3.2) { fw = clamp((d - 2.2) * 2, -2, 2); st = F.strafe * 2.2; if (Math.random() < dt * 0.5) F.strafe = -F.strafe; }
+    else { fw = 3; st = Math.sin(performance.now() / 300 + F.idx * 2) * 1.6; } }
+  if ((F.spitT = Math.max(0, (F.spitT || 0) - dt)) > 0) F.wn = 'WEB!';
+  F.slowT = Math.max(0, (F.slowT || 0) - dt); const sl = F.slowT > 0 ? 0.5 : 1;
+  bodyStep(F, fw * sl, st * sl, false, false, false, dt); F.blade = F.blade2 = null; F.tipSpd = 0; F.trail = [];
+}
+function spiderBite(F, T) {
+  const toF = V(F.x - T.x, 0, F.z - T.z).normalize();
+  if (!T.archer && T.sh > 0.5 && !T.noShield && wpOf(T).sh && fwdOf(T).dot(toF) > 0.3) { const sc = W3(T, shieldPos(T)); spark(sc, '#ffd27a', 10); pop('BLOCKED', sc, '#ffd27a'); shove(F, T, 4); F.stunT = 0.5; return; }
+  DMG_SRC = null; hurtBy(T, Math.round(8 * (F.qd || 1)), chest(T), 'BITE ', 2, fwdOf(F)); T.poisonT = 4; pop('POISONED', V(T.x, 2.5, T.z), '#8aff5a', 1.1);
+}
+function creHold(F, dt) {   // (host, from aiStep) the creature's own moves take over this frame
+  if (F.cre === 'spider' && !F.ko) { spiderAI(F, dt); return true; }
+  if (!F.grab) return false;
+  const T = F.grab; F.grabT += dt; const hit = F.hurt > 0 && F.lastBy !== T;
+  if (F.ko || T.ko || T.wig >= 1 || hit || F.grabT > 4.5 || F.frozenT > 0 || F.webT > 0) { creLetGo(F, T.wig >= 1 ? 'BROKE FREE!' : hit ? 'KNOCKED OFF!' : ''); return false; }
+  const dx = F.x - T.x, dz = F.z - T.z, dd = Math.hypot(dx, dz) || 1; F.x = T.x + dx / dd * 0.5; F.z = T.z + dz / dd * 0.5; F.yaw = Math.atan2(T.x - F.x, T.z - F.z); F.vx = F.vz = 0;
+  T.heldT = Math.max(T.heldT || 0, 0.15); T.mv = null; F.mv = null; F.biteT = (F.biteT || 0) - dt; if (F.biteT <= 0) { F.biteT = 0.6; tickHurt(T, Math.round(4 * (F.qd || 1)), 'BITE ', '#b8e07a'); }
+  bodyStep(F, 0, 0, false, false, false, dt); armStep(F, { f: 0.55, u: 1.35, s: 0.05 }, 1 - Math.exp(-8 * dt), false, dt); F.blade = F.blade2 = null; F.tipSpd = 0; F.wn = 'GRAB'; return true;
+}
+function creStep(dt) {   // (host, every frame after the fighters move)
+  for (const H of [...HUMANS, ...ALLIES]) { H.remCD = Math.max(0, (H.remCD || 0) - dt);
+    if (!H.grabbedBy) { H.wig = 0; H.wigP = null; continue; }
+    if (H.human) { const I = H.inp || {}, f = I.f || 0, s = I.s || 0; if (H.wigP) H.wig += (Math.abs(f - H.wigP[0]) + Math.abs(s - H.wigP[1])) / 9; H.wigP = [f, s]; if (I.roll) H.wig += 0.3; if (I.jump) H.wig += 0.05; }
+    else H.wig += dt * 0.3;   // a friend from the map shakes free by himself
+    H.wigPop = (H.wigPop || 0) - dt; if (H.human && H.wigPop <= 0) { H.wigPop = 0.9; pop('WIGGLE! ' + Math.round(Math.min(1, H.wig) * 100) + '%', V(H.x, 2.5, H.z), '#b8e07a', 1); } }
+  for (const G of everyone()) if (G.poisonT > 0) { G.poisonT -= dt; if (!G.ko) { dot(G, 1.5 * dt); if (Math.random() < dt * 5) puff(V(G.x + (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 1.2 + (G.bob || 0), G.z + (Math.random() - 0.5) * 0.4), '#7aff4a', { v: V(0, 0.8, 0), life: 0.6, size: 0.07 }); } }
+  for (const F of FOES) {
+    if (F.team !== 'red') { F.riseT = F.pileT = 0; F.pile = 0; continue; }   // raised by your mage: his now
+    if (F.cre === 'zombie' && !F.ko && !F.grab && !((F.grabCD = Math.max(0, (F.grabCD || 0) - dt)) > 0)) { const T = F.focus;
+      if (T && !T.ko && !T.grabbedBy && (F.st === 'closein' || F.st === 'attack') && Math.hypot(T.x - F.x, T.z - F.z) < 1.3 && !F.dummy) {
+        if (T.sh > 0.5 && !T.archer && !T.noShield) F.grabCD = 1.2;   // a raised shield keeps its hands off you
+        else { F.grab = T; F.grabT = 0; F.mv = null; T.grabbedBy = F; T.wig = 0; T.wigP = null; T.wigPop = 0.9; pop(T.human ? 'GRABBED! WIGGLE!' : 'GRABBED!', V(T.x, 2.3, T.z), '#b8e07a', 1.3); } } }
+    if (F.cre === 'skeleton' && !F.ko && F.focus && !F.focus.ko && !F.dummy) { const T = F.focus, d = Math.hypot(T.x - F.x, T.z - F.z); F.boneCD = (F.boneCD ?? 2 + Math.random() * 2) - dt;
+      if (F.boneCD <= 0 && d > 4.2 && d < 16 && F.st !== 'attack' && F.st !== 'closein') { F.boneCD = 3 + Math.random() * 2.5; creThrow(F, T, 'bone'); F.wn = 'BONE!'; } }
+    if (F.riseT > 0 && F.ko) { F.riseT -= dt; if (F.riseT < 0.7) F.ko = Math.max(0.001, 0.45 * F.riseT / 0.7);   // gets up slowly
+      if (F.riseT <= 0) { F.riseT = 0; F.ko = 0; F.hp = Math.round(F.maxHp * 0.5); F.st = 'approach'; F.mv = null; pop('IT GETS BACK UP!', V(F.x, 2.3, F.z), '#b8e07a', 1.4); fx('dirt', F.x, F.z); } }
+    if (F.pileT > 0 && F.ko) { F.pileT -= dt; if (F.pileT <= 0) { F.pileT = 0; F.pile = 0; F.ko = 0; F.hp = Math.round(F.maxHp * 0.6); F.st = 'approach'; F.mv = null; F.noShield = false; F.shHits = 0; fx('skelUp', F.x, F.z); pop('THE BONES REBUILD!', V(F.x, 2.3, F.z), '#9fd8ff', 1.4); } }
+    if (creRemains(F)) { const c = remainsAt(F);   // a blade swung down into the pile / the body
+      for (const A of [...HUMANS, ...ALLIES]) { if (A.ko || !A.blade || A.tipSpd < 4 || A.remCD > 0) continue; const b = A.blade.b;
+        if (b.y < 1.15 && Math.hypot(b.x - c.x, b.z - c.z) < 0.8) { A.remCD = 0.4; const W = wpOf(A); spark(b, '#e8e2cc', 6); remainsHit(F, W.heavy || A.wp === 'axe' || A.wp === 'club' ? 3 : 1, b.clone()); if (!creRemains(F)) break; } } } }
+  if (QUEST && QUEST.night && FOES.some(o => o.cre === 'zombie' && !o.ko)) { CR3.handT -= dt;   // hands out of the ground
+    if (CR3.handT <= 0) { CR3.handT = 8 + Math.random() * 5; const vs = [...HUMANS, ...ALLIES].filter(h => !h.ko && !h.grabbedBy);
+      if (vs.length) { const v = vs[Math.floor(Math.random() * vs.length)]; CR3.hands.push({ id: ++CR3.seq, x: v.x + v.vx * 0.6, z: v.z + v.vz * 0.6, t: 0 }); } } }
+  for (const h of CR3.hands) { h.t += dt; if (h.t >= 0.9 && !h.up) { h.up = 1; fx('handUp', h.x, h.z);
+    for (const G of [...HUMANS, ...ALLIES]) if (!G.ko && Math.hypot(G.x - h.x, G.z - h.z) < 0.85) { G.heldT = Math.max(G.heldT || 0, 1.6); G.mv = null; DMG_SRC = null; hurtBy(G, 5, V(G.x, 0.5, G.z), 'GRABBED ', 0, V(1, 0, 0)); } } }
+  CR3.hands = CR3.hands.filter(h => h.t < 3); creProj(dt);
+}
+// ── (both screens) drawing
+const CR3M = { bone: new THREE.MeshStandardMaterial({ color: '#e8e2cc', roughness: 0.55 }), rag: new THREE.MeshStandardMaterial({ color: '#6a5240', roughness: 1, side: THREE.DoubleSide }), glowG: new THREE.MeshBasicMaterial({ color: '#d8ff60' }), dark: new THREE.MeshBasicMaterial({ color: '#160c08' }),
+  sp: new THREE.MeshStandardMaterial({ color: '#2a1e34', roughness: 0.55 }), spLeg: new THREE.MeshStandardMaterial({ color: '#1e1626', roughness: 0.6 }), spStripe: new THREE.MeshStandardMaterial({ color: '#7a4aa0', emissive: '#2a1040', roughness: 0.5 }), red: new THREE.MeshBasicMaterial({ color: '#ff2a2a' }),
+  fang: new THREE.MeshStandardMaterial({ color: '#d8d0c0' }), web: new THREE.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.9 }), thread: new THREE.MeshBasicMaterial({ color: '#e8eef8', transparent: true, opacity: 0.75 }),
+  skin: new THREE.MeshStandardMaterial({ color: '#8aa878', roughness: 0.8 }), dirt: new THREE.MeshStandardMaterial({ color: '#3a2a1a', roughness: 1 }), blue: new THREE.MeshBasicMaterial({ color: '#7ad0ff', transparent: true, opacity: 0.8 }) };
+const cyl1 = new THREE.CylinderGeometry(1, 1, 1, 7), domeGeo = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+function segM(m, a, b, r) { const d = b.clone().sub(a), L = d.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UPY, d.divideScalar(L)); }
+function cr3mk(R, geo, mat, parent) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; (parent || scene).add(m); if (!parent) R.all.push(m); return m; }
+function zombieParts(R) { R.zP = { tunic: cr3mk(R, new THREE.CylinderGeometry(0.16, 0.21, 1, 9, 1, true), CR3M.rag), eye: cr3mk(R, sphGeo, CR3M.glowG), eye2: cr3mk(R, sphGeo, CR3M.dark), mouth: cr3mk(R, sphGeo, CR3M.dark) }; R.zP.eye.castShadow = false; }
+function boneMesh(par) { const g = new THREE.Group(), s = new THREE.Mesh(cyl1, CR3M.bone); s.scale.set(0.022, 0.32, 0.022); g.add(s); for (const y of [-0.16, 0.16]) { const b = new THREE.Mesh(sphGeo, CR3M.bone); b.scale.setScalar(0.036); b.position.y = y; g.add(b); } g.children.forEach(m => m.castShadow = true); if (par) par.add(g); return g; }
+function pileParts(R) { const G = new THREE.Group(); scene.add(G); R.all.push(G); R.pileB = [];
+  for (let i = 0; i < 13; i++) { const b = boneMesh(G), a = i * 2.4, r = 0.12 + (i % 5) * 0.08; b.userData.home = V(Math.cos(a) * r, 0.04 + (i % 3) * 0.035, Math.sin(a) * r); b.userData.rot = [Math.PI / 2 + (i % 4) * 0.2, a * 1.7, (i % 3) * 0.4]; R.pileB.push(b); }
+  const sk = new THREE.Mesh(sphGeo, CR3M.bone); sk.scale.set(0.15, 0.15, 0.16); sk.position.set(0.1, 0.13, 0.05); G.add(sk); R.pileSk = sk; R.pileG = G; }
+function spiderParts(R) { const G = new THREE.Group(); scene.add(G); R.all.push(G); const add = (geo, mat, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy ?? sx, sz ?? sx); m.castShadow = true; G.add(m); return m; };
+  const body = new THREE.Group(); G.add(body); const B = (geo, mat, x, y, z, sx, sy, sz) => { const m = add(geo, mat, x, y, z, sx, sy, sz); body.add(m); return m; };
+  B(sphGeo, CR3M.sp, 0, 0.8, -0.62, 0.5, 0.42, 0.62);   // abdomen
+  for (let i = 0; i < 3; i++) { const t = B(new THREE.TorusGeometry(1, 0.06, 6, 20), CR3M.spStripe, 0, 0.98 + i * 0.07, -0.62 - i * 0.05, 0.42 - i * 0.1, 0.52 - i * 0.12, 0.42 - i * 0.1); t.rotation.x = Math.PI / 2 + 0.25; }
+  B(sphGeo, CR3M.sp, 0, 0.66, 0.12, 0.3, 0.25, 0.33); B(sphGeo, CR3M.sp, 0, 0.7, 0.42, 0.16);
+  for (const [x, y, r] of [[0.06, 0.78, 0.035], [-0.06, 0.78, 0.035], [0.12, 0.74, 0.026], [-0.12, 0.74, 0.026], [0.035, 0.84, 0.02], [-0.035, 0.84, 0.02], [0.09, 0.83, 0.018], [-0.09, 0.83, 0.018]]) B(sphGeo, CR3M.red, x, y, 0.55, r).castShadow = false;
+  for (const s of [1, -1]) { const f = B(new THREE.ConeGeometry(0.03, 0.17, 6), CR3M.fang, s * 0.06, 0.55, 0.56, 1); f.rotation.set(0.5, 0, s * 0.2); f.rotation.x = Math.PI - 0.4; }
+  R.spLegs = []; for (let i = 0; i < 4; i++) for (const s of [1, -1]) R.spLegs.push({ i, s, up: add(cyl1, CR3M.spLeg, 0, 0, 0, 1), lo: add(cyl1, CR3M.spLeg, 0, 0, 0, 1), kn: add(sphGeo, CR3M.spLeg, 0, 0, 0, 0.055) });
+  R.spG = G; R.spBody = body; R.spTh = cr3mk(R, cyl1, CR3M.thread); }
+const FOOT = [[1.0, 0.98], [1.22, 0.38], [1.22, -0.28], [1.02, -0.92]];
+function spiderPose(F, R) {
+  if (!R.spG) spiderParts(R); for (const m of R.all) if (m !== R.spG && m !== R.spTh) m.visible = false;
+  const G = R.spG, t = performance.now() / 1000, sc = (F.sc || 0.75) / 0.75, bite = F.wn === 'BITE', spit = F.wn === 'WEB!'; G.visible = true; G.scale.setScalar(sc);
+  R.spTh.visible = !!F.hang && !F.ko; if (R.spTh.visible) segM(R.spTh, V(F.x, (F.y || 0) + 1.0 * sc, F.z), V(F.x, 10, F.z), 0.008);
+  if (F.ko) { G.position.set(F.x, 0.95 * sc, F.z); G.rotation.set(0, F.yaw, Math.PI); R.spBody.rotation.set(0, 0, 0);
+    for (const L of R.spLegs) { const root = V(L.s * 0.2, 0.66, 0.12 + (1.5 - L.i) * 0.12), kn = V(L.s * 0.55, 0.4, root.z * 1.6), ft = V(L.s * 0.45, 0.12 + Math.sin(t * 9 + L.i) * 0.03 * Math.max(0, 1 - F.ko), root.z * 1.2); segM(L.up, root, kn, 0.045); segM(L.lo, kn, ft, 0.03); L.kn.position.copy(kn); } return; }
+  const ph = F.ph * 1.6, wk = clamp(F.m, 0, 1), hang = F.hang ? 1 : 0;
+  G.position.set(F.x, (F.y || 0) + Math.abs(Math.sin(ph * 2)) * 0.03 * wk, F.z); G.rotation.set(bite ? -0.25 : spit ? 0.2 : 0, F.yaw, Math.sin(ph) * 0.03 * wk);
+  R.spBody.rotation.set(0, 0, 0);
+  for (const L of R.spLegs) { const [fx0, fz0] = FOOT[L.i], A = (L.i + (L.s > 0 ? 0 : 1)) % 2 ? Math.PI : 0, sw = Math.sin(ph + A) * 0.24 * wk, lift = Math.max(0, Math.cos(ph + A)) * 0.16 * wk;
+    const root = V(L.s * 0.2, 0.66, 0.12 + (1.5 - L.i) * 0.12);
+    let ft = V(L.s * fx0, lift, fz0 + sw);
+    if (hang) ft = V(L.s * fx0 * 0.6, 0.5 + Math.sin(t * 3 + L.i) * 0.05, fz0 * 0.7);
+    if (bite && L.i === 0) ft = V(L.s * 0.55, 1.05, 1.05);
+    const kn = V(lerp(root.x, ft.x, 0.55) + L.s * 0.08, Math.max(root.y, ft.y) + 0.5, lerp(root.z, ft.z, 0.5));
+    segM(L.up, root, kn, 0.045); segM(L.lo, kn, ft, 0.028); L.kn.position.copy(kn); }
+}
+function zombiePose(F, R) {
+  if (!R.zP) zombieParts(R); const Z = R.zP; for (const k of ['blade', 'guard', 'grip', 'dag2', 'dgrip2']) if (R[k]) R[k].visible = false;
+  const sc = F.sc || 1, fv = fwdOf(F), rt = rightOf(F), up = V(0, 1, 0).applyQuaternion(R.torso.quaternion), L = R.torso.scale.y * (R.torso.userData.L0 || 0.54) / (R.torso.userData.cap ? 1 : 1), mid = R.torso.position.clone();
+  const hip = mid.clone().addScaledVector(up, -L / 2), neck = mid.clone().addScaledVector(up, L / 2);
+  if (!F.ko) {   // hunched: neck and head pushed forward and down; arms reaching out in front
+    LIMB_K = sc; const n2 = neck.clone().addScaledVector(fv, 0.15 * sc).add(V(0, -0.06 * sc, 0)); setLimb(R.torso, hip, n2, 0.11);
+    R.head.position.addScaledVector(fv, 0.22 * sc).add(V(0, -0.1 * sc, 0)).addScaledVector(rt, 0.04 * sc);
+    const t = performance.now() / 1000 + (F.idx || 0);
+    for (const [ui, li, ji, sd] of [[0, 1, 2, 1], [2, 3, 3, -1]]) { if (ui === 0 && F.mv && !F.grab) continue;
+      const sh = n2.clone().addScaledVector(rt, sd * 0.19 * sc).add(V(0, -0.06 * sc, 0)), sw = Math.sin(t * 2.3 + sd) * 0.04 * sc;
+      const el = sh.clone().addScaledVector(fv, 0.29 * sc).addScaledVector(rt, sd * 0.02 * sc).add(V(0, -0.05 * sc + sw, 0)), hd = el.clone().addScaledVector(fv, 0.29 * sc).addScaledVector(rt, -sd * 0.03 * sc).add(V(0, (F.grab ? 0.02 : -0.03) * sc + sw, 0));
+      setLimb(R.arms[ui], sh, el, 0.045); setLimb(R.arms[li], el, hd, 0.04); R.joints[ji].position.copy(el); }
+    LIMB_K = 1; segM(Z.tunic, hip.clone().lerp(n2, 0.08), hip.clone().lerp(n2, 0.9), 1); Z.tunic.scale.x = Z.tunic.scale.z = sc;
+  } else { segM(Z.tunic, hip.clone().lerp(neck, 0.08), hip.clone().lerp(neck, 0.9), 1); Z.tunic.scale.x = Z.tunic.scale.z = sc; }
+  const h = R.head.position, hr = R.head.scale.x;
+  Z.eye.position.copy(h).addScaledVector(fv, hr * 0.82).addScaledVector(rt, hr * 0.38).add(V(0, hr * 0.15, 0)); Z.eye.scale.setScalar(hr * 0.2 * (0.85 + 0.15 * Math.sin(performance.now() / 140)));
+  Z.eye2.position.copy(h).addScaledVector(fv, hr * 0.86).addScaledVector(rt, -hr * 0.36).add(V(0, hr * 0.12, 0)); Z.eye2.scale.setScalar(hr * 0.14);
+  Z.mouth.position.copy(h).addScaledVector(fv, hr * 0.85).add(V(0, -hr * 0.42, 0)); Z.mouth.scale.set(hr * 0.32, hr * (F.grab ? 0.32 : 0.18), hr * 0.2);
+}
+function pilePose(F, R) {
+  if (!R.pileG) pileParts(R); const G = R.pileG, on = !!F.pile && !!F.ko; G.visible = on; if (!on) return;
+  for (const m of R.all) if (m !== G) m.visible = false;
+  const t = performance.now() / 1000, c = remainsAt(F), smashed = F.pile === 2, rb = !smashed && F.pileT < 1.3 ? (1.3 - F.pileT) / 1.3 : 0;   // rb: the bones lifting back together
+  G.position.set(c.x, 0, c.z); G.rotation.y = F.yaw;
+  R.pileB.forEach((b, i) => { const h = b.userData.home, q = b.userData.rot, k = smashed ? 1.9 : 1;
+    b.position.set(h.x * k * (1 - rb * 0.7), h.y * (smashed ? 0.6 : 1) + rb * (0.25 + (i % 6) * 0.22) + rb * Math.sin(t * 6 + i) * 0.05, h.z * k * (1 - rb * 0.7));
+    b.rotation.set(q[0] + rb * t * 3, q[1] + rb * t * 2, q[2]); b.scale.setScalar(smashed ? 0.8 : 1); });
+  R.pileSk.position.set(0.1 * (1 - rb), 0.13 + rb * 1.5, 0.05); R.pileSk.visible = true;
+  if (rb > 0 && Math.random() < 0.4) puff(V(c.x + (Math.random() - 0.5) * 0.8, 0.2 + rb * Math.random() * 1.5, c.z + (Math.random() - 0.5) * 0.8), '#7ad0ff', { v: V(0, 1, 0), life: 0.5, size: 0.06 });
+}
+function crePose(F, R) {   // (both screens, end of poseRig)
+  const k = F.creC || F.cre, cr = k && CREA[k];
+  if (F.slot && F.slot[0] === 'e' && (R.creCol || '') !== (cr && cr.col ? k : '')) { R.creCol = cr && cr.col ? k : ''; const c = cr && cr.col ? [cr.col, cr.dark] : FOE_COL[+F.slot.slice(1)] || FOE_COL[0]; R.mat.color.set(c[0]); R.matD.color.set(c[1]); if (R.skel) { R.c0 = R.mat.color.clone(); R.c1 = R.matD.color.clone(); } }
+  if (R.zP) for (const m of Object.values(R.zP)) m.visible = false; if (R.spG) { R.spG.visible = false; R.spTh.visible = false; } if (R.pileG) R.pileG.visible = false;
+  if (F.polyA) return;
+  if (F.cre === 'zombie') { zombiePose(F, R); for (const m of Object.values(R.zP)) m.visible = true; }
+  else if (F.cre === 'spider') spiderPose(F, R);
+  else if (F.cre === 'skeleton') pilePose(F, R);
+}
+function handMesh() { const g = new THREE.Group(), mound = new THREE.Mesh(domeGeo, CR3M.dirt); mound.scale.set(0.4, 0.14, 0.4); mound.receiveShadow = true; g.add(mound); const arm = new THREE.Group(); g.add(arm);
+  const fore = new THREE.Mesh(cyl1, CR3M.skin); fore.scale.set(0.05, 0.6, 0.05); fore.position.y = 0.3; arm.add(fore); const palm = new THREE.Mesh(sphGeo, CR3M.skin); palm.scale.set(0.08, 0.07, 0.05); palm.position.y = 0.62; arm.add(palm);
+  for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(cyl1, CR3M.skin); f.scale.set(0.016, 0.13, 0.016); f.position.set((i - 1.5) * 0.035, 0.72, 0.02); f.rotation.x = 0.25; arm.add(f); }
+  const th = new THREE.Mesh(cyl1, CR3M.skin); th.scale.set(0.018, 0.1, 0.018); th.position.set(0.08, 0.62, 0.03); th.rotation.z = -0.7; arm.add(th); g.userData.arm = arm; g.userData.mound = mound; g.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene.add(g); return g; }
+function projMesh(k) { if (k === 'bone') { const g = boneMesh(null); scene.add(g); return g; } const g = new THREE.Group(), b = new THREE.Mesh(sphGeo, CR3M.web); b.scale.setScalar(0.13); g.add(b);
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(cyl1, CR3M.web); s.scale.set(0.01, 0.42, 0.01); s.rotation.set(i * 1.1, i * 0.7, i * 0.5); g.add(s); } scene.add(g); return g; }
+function creDraw() {   // (both screens) bones / webs in the air, hands in the ground
+  const guest = NET.role === 'guest', t = performance.now() / 1000, seen = new Set();
+  const P0 = guest ? (CR3.gp || []) : CR3.proj.map(q => [q.id, q.k, q.p.x, q.p.y, q.p.z]), H0 = guest ? (CR3.gh || []) : CR3.hands.map(h => [h.id, h.x, h.z, h.t]);
+  for (const [id, k, x, y, z] of P0) { const key = 'p' + id; seen.add(key); let m = CR3.mesh.get(key); if (!m) CR3.mesh.set(key, m = projMesh(k)); m.position.set(x, y, z); m.rotation.set(t * 11, t * 7, 0); }
+  for (const [id, x, z, ht] of H0) { const key = 'h' + id; seen.add(key); let m = CR3.mesh.get(key); if (!m) CR3.mesh.set(key, m = handMesh()); m.position.set(x, 0, z);
+    const grow = clamp(ht / 0.9, 0, 1), up = ht < 0.9 ? -0.9 : ht < 1.15 ? lerp(-0.9, 0, (ht - 0.9) / 0.25) : ht < 2.4 ? 0 : lerp(0, -0.9, (ht - 2.4) / 0.6);
+    m.userData.mound.scale.set(0.4 * grow, 0.14 * grow, 0.4 * grow); m.userData.mound.position.x = ht < 0.9 ? Math.sin(t * 40) * 0.02 : 0; m.userData.arm.position.y = up; m.userData.arm.rotation.z = Math.sin(t * 5 + id) * 0.15; }
+  for (const [key, m] of CR3.mesh) if (!seen.has(key)) { scene.remove(m); CR3.mesh.delete(key); }
+}
+Object.assign(FXN, {
+  boneFall(x, z) { rocks(V(x, 0.5, z), 4, 2, 0.05); for (let i = 0; i < 14; i++) puff(V(x + (Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 1.2, z + (Math.random() - 0.5) * 0.8), '#e8e2cc', { v: rv3().multiplyScalar(1.5), grav: 4, life: 0.6, size: 0.07 }); },
+  boneHit(x, y, z) { for (let i = 0; i < 10; i++) puff(V(x, Math.max(0.15, y), z), '#f0ead8', { v: rv3().multiplyScalar(2.5).setY(1.5 + Math.random() * 2), grav: 8, life: 0.5, size: 0.06 }); },
+  boneSmash(x, z) { shock(V(x, 0, z), '#e8e2cc', 1.4, 0.4); flash(V(x, 0.6, z), '#ffe9c0', 25, 0.3, 6); for (let i = 0; i < 30; i++) puff(V(x + (Math.random() - 0.5) * 0.6, 0.2, z + (Math.random() - 0.5) * 0.6), i % 3 ? '#e8e2cc' : '#8a8680', { smoke: !(i % 3), alpha: 0.5, v: rv3().multiplyScalar(3).setY(1 + Math.random() * 3), grav: i % 3 ? 7 : 0, life: 0.8, size: i % 3 ? 0.07 : 0.4, grow: 2 }); },
+  dirt(x, z) { rocks(V(x, 0.1, z), 5, 2.5, 0.06); for (let i = 0; i < 14; i++) puff(V(x + (Math.random() - 0.5) * 0.9, 0.1, z + (Math.random() - 0.5) * 0.9), '#4a3a2a', { smoke: true, alpha: 0.5, v: V(0, 0.8 + Math.random(), 0), life: 0.9, size: 0.4, grow: 2 }); },
+  handUp(x, z) { FXN.dirt(x, z); shock(V(x, 0, z), '#6a5a3a', 1.1, 0.35); },
+  webHit(x, y, z) { for (let i = 0; i < 12; i++) puff(V(x, y, z), '#f4f8ff', { v: rv3().multiplyScalar(2.2), drag: 3, life: 0.5, size: 0.06 }); },
+});
+
 // WEB: a webbed man gets white strands from his arms, body, legs and head down to the ground round him, and bands wrapped round his chest and arms
 const WEBS = {}, webM = new THREE.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.88 }), wrapGeo = new THREE.TorusGeometry(1, 0.1, 6, 20).rotateX(Math.PI / 2);
 const isWebbed = F => F.webT > 0 || (NET.role === 'guest' && (F.fx || '').includes('w'));
@@ -2774,7 +3000,7 @@ function magePose(F, R, P3) {   // staff in the left hand; the right hand traces
 
 // ── the computer men. Fighters: walk up, circle, then wind up slowly (watch which side the sword goes) and strike — one at a time on each of you.
 function aiStep(F, dt) {
-  if (magicHold(F, dt)) return;
+  if (magicHold(F, dt)) return; if (creHold(F, dt)) return;
   const tgt = F.focus && !F.focus.ko ? F.focus : null, d = tgt ? Math.hypot(tgt.x - F.x, tgt.z - F.z) : 99;
   let fw = 0, st = 0, T = GUARD, k = 1 - Math.exp(-8 * dt), active = false, shield = false; F.wn = '';
   if (F.cre === 'mega' && !F.ko && tgt && !F.dummy) megaBrain(F, tgt, d, dt);   // the mega boss lobs bombs between swipes
@@ -2888,7 +3114,7 @@ function update(dt) {   // alone or hosting: the whole fight
   DMG_SRC = null; for (const F of FOES) for (const H of [...HUMANS, ...ALLIES]) { hitBoth(H, F); hitBoth(F, H); }
   if (QUEST) for (const A of ALLIES) if (A.qAlly) hitBoth(P, A);
   for (const F of FOES) if (F.confT > 0) for (const O of FOES) if (O !== F) hitBoth(F, O);
-  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone); if (HUNT) huntStep(dt); swarmStep(dt);
+  arrowStep(dt); zoneStep(dt); magicStep(dt); bombStep(dt); ALLIES = ALLIES.filter(a => !a.gone); if (HUNT) huntStep(dt); swarmStep(dt); creStep(dt);
   if (resetT > 0) { resetT -= dt; if (resetT <= 0) { if (QUEST) questDone(); else { newRound(); round++; } } }
 }
 function fxStep(dt) { for (const s of sparks) { s.p.addScaledVector(s.v, dt); s.v.y -= 9 * dt; s.life -= dt; } sparks = sparks.filter(s => s.life > 0); for (const q of pops) { q.t += dt; q.p.y += dt * 0.6; } pops = pops.filter(q => q.t < 1.1); magicVis(dt); landStep(dt); }
@@ -3110,6 +3336,7 @@ function poseRig(F, R) {   // the body, with limbs as thick as his size (the Sto
   skelPose(F, R); if (F.slot === 'g0') giantLook(F, R);
   if (F.cre === 'bat' || R.batG) batPose(F, R);
   if (F.cre === 'mega' || R.megaG) megaPose(F, R);
+  crePose(F, R);
   if (F.sink > 0.01) for (const m of R.all) m.position.y -= F.sink;
 }
 function poseRig0(F, R) {
@@ -3320,7 +3547,7 @@ function frame(ms) { requestAnimationFrame(frame);
       for (const F of everyone()) { const R = rigs[F.slot]; if (!R) continue; used.add(F.slot); for (const m of R.all) m.visible = true; poseRig(F, R);
         const op = F === P ? (aimZoom ? 0.12 : 1) : clamp((camPos.distanceTo(V(F.x, 1, F.z)) - 1.3) / 1.4, 0.22, 1); for (const m of R.mats) { m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; } }   // right up against the camera = see-through
       for (const k in rigs) if (!used.has(k)) for (const m of rigs[k].all) m.visible = false;
-      animalStep(dt); giantAura(); swarmDraw(dt);   // polymorphed men: hide the body, show the animal
+      animalStep(dt); giantAura(); swarmDraw(dt); creDraw();   // polymorphed men: hide the body, show the animal
       poseArrows(); for (const Z of (NET.role === 'guest' ? [...GZ.values()] : ZONES)) poseZone(Z); fx3Step(dt);
       const Fo = P.focus && !P.focus.ko ? P.focus : null; ring.visible = !!Fo && FOES.length > 1; ring.material.color.set(Fo && P.lock === Fo ? '#ff5a4a' : '#ffd27a'); if (Fo) ring.position.set(Fo.x, 0.03, Fo.z); { const c = Fo ? V((P.x + Fo.x) / 2, 0, (P.z + Fo.z) / 2) : V(P.x, 0, P.z); sun.position.set(c.x + 6, 14, c.z + 4); sun.target.position.copy(c); }
     }
@@ -3441,10 +3668,10 @@ function onGuestMsg(c, raw) {
 function hostSendSnap() {
   const gs = NET.guests.filter(g => g.open); if (!gs.length) return;
   const f = everyone().map(F => ({ al: ALLIES.includes(F) ? 1 : 0, fx: F.fx || '', sc: F.sc || 1, sl: F.slot, t: F.team, a: F.archer ? 1 : 0, n: F.name, i: F.idx, x: F.x, z: F.z, y: F.y, bo: F.bob, yw: F.yaw, vx: F.vx, vz: F.vz, mf: F.mvF, ms: F.mvS, cr: F.cr, sh: F.sh, hp: F.hp, ko: F.ko, fl: F.flash,
-    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0 }));
+    wn: F.wn || '', nb: F.noShield ? 1 : 0, wp: F.wp || 'sword', spc: +(F.spCD || 0).toFixed(1), sk: +(F.sink || 0).toFixed(2), pm: F.polyA || 0, skl: F.skel ? 1 : 0, ge: F.gel || '', h: [F.hand.x, F.hand.y, F.hand.z], b: [F.bdir.x, F.bdir.y, F.bdir.z], bd: F.bw && F.bw.drawing ? 1 : 0, bw: F.bw ? F.bw.draw : 0, be: F.bw ? F.bw.el : 0, mg: F.mage ? 1 : 0, lk: F.loaded || '', tr: F.tracing ? 1 : 0, tt: F.throwT || 0, cg: F.chgT > 0 ? 1 : 0, bu: F.burnT > 0 ? 1 : 0, fz: F.frozenT > 0 ? 1 : 0, sa: F.stat || '', bb: F.bubT > 0 ? 1 : 0, ce: F.cre || '', pl: F.pile || 0, pt: +(F.pileT || 0).toFixed(2), hg: F.hang ? 1 : 0, gb: F.grab ? 1 : 0 }));
   const ar = arrows.map(a => { const d = (a.dir || a.v).clone().normalize(); return [a.id, a.p.x, a.p.y, a.p.z, d.x, d.y, d.z, a.stuck ? 1 : 0, a.team === 'red' ? 1 : 0, a.owner, a.pk || 'plain']; });
   const zn = ZONES.map(Z => [Z.id, Z.k, Z.x, Z.y, Z.z, Z.t, Z.life, Z.r, Z.dx, Z.dz, Z.side || '']);
-  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
+  const ob = orbs.map(o => [o.id, o.p.x, o.p.y, o.p.z, o.k, o.owner]); for (const g of gs) { const me = HUMANS.find(H => H.pid === g.pid); sendObj(g, { t: 's', sw: swarmPack(), cp: CR3.proj.map(q => [q.id, q.k, +q.p.x.toFixed(2), +q.p.y.toFixed(2), +q.p.z.toFixed(2)]), hd: CR3.hands.map(h => [h.id, h.x, h.z, +h.t.toFixed(2)]), f, ar, zn, ob, ev: NET.ev, me: me ? me.slot : null, fo: me && me.focus ? me.focus.slot : null, lk: me && me.lock && !me.lock.ko ? me.lock.slot : null, ap: me && me.aimPt ? [me.aimPt.x, me.aimPt.z] : null, rt: resetT, res: RES, rd: round }); }
   NET.ev = [];
 }
 // guest
@@ -3472,11 +3699,12 @@ function onHostMsg(raw) {
 }
 const GF = {}, GA = new Map(), GZ = new Map(), GO = new Map();   // guest: everyone and every arrow, as the host last sent them
 function guestApply(m) {
-  swarmUnpack(m.sw);
+  swarmUnpack(m.sw); CR3.gp = m.cp || []; CR3.gh = m.hd || [];
+  if (!CR3.sky && (m.sw || (m.f || []).some(q => CR3_NET.includes(q.ce)))) { CR3.sky = 1; moonSky(); }   // the joined screen gets the moonlit night sky too
   const seen = new Set();
   for (const q of m.f) { let F = GF[q.sl]; if (!F) { F = GF[q.sl] = newF(q.x, q.z, q.t === 'red'); F.yaw = q.yw; }
     seen.add(q.sl); if (Math.hypot(F.x - q.x, F.z - q.z) > 3) { F.x = q.x; F.z = q.z; F.yaw = q.yw; }   // a new round: jump straight there
-    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, gel: q.ge || null, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0 });
+    Object.assign(F, { al: !!q.al, fx: q.fx || '', sc: q.sc || 1, noShield: !!q.nb, wp: q.wp || 'sword', spCD: q.spc || 0, sink: q.sk || 0, polyA: q.pm || 0, skel: !!q.skl, gel: q.ge || null, slot: q.sl, team: q.t, human: q.t === 'blue' && !q.al, archer: !!q.a, name: q.n, idx: q.i, hp: q.hp, cr: q.cr, sh: q.sh, flash: q.fl, wn: q.wn, mvF: q.mf, mvS: q.ms, net: q, bw: { drawing: !!q.bd, draw: q.bw, el: q.be }, mage: !!q.mg, loaded: q.lk || null, tracing: !!q.tr, throwT: q.tt || 0, chgT: q.cg ? 1 : 0, burnT: q.bu ? 1 : 0, frozenT: q.fz ? 1 : 0, stat: q.sa || '', bubT: q.bb ? 1 : 0, creC: q.ce || '', cre: CR3_NET.includes(q.ce) ? q.ce : F.cre, pile: q.pl || 0, pileT: q.pt || 0, hang: !!q.hg, grab: q.gb ? 1 : null });
     if (!q.ko) F.ko = 0; else if (!F.ko) F.ko = q.ko; }
   ALLIES = Object.values(GF).filter(F => seen.has(F.slot) && F.al);
   HUMANS = Object.values(GF).filter(F => seen.has(F.slot) && F.team === 'blue' && !F.al).sort((a, b) => a.slot < b.slot ? -1 : 1);
@@ -3551,7 +3779,7 @@ $('bHelp').onclick = () => $('help').style.display = 'flex'; $('bClose').onclick
 newRound();
 if (QUEST) questStart();
 window.__mage = { SPELLS, ICON, classify, spell, readSpell, castSpell, spellPath, FXN, fx, MERGES, MERGE_NAMES, landSpell, get orbs() { return orbs; }, get VIS() { return VIS; }, get LOGIC() { return LOGIC; }, get walls() { return walls; }, get partCount() { return PL.add.n + PL.smoke.n; }, get shake() { return shakeA; }, get guestOrbs() { return GO.size; }, dropBtn, reset() { newRound(); } };
-window.__arm = { get SW() { return SW; }, swarmKill, swarmPack, swarmUnpack, QUEST, fireArrow, pad, mpad, get HA() { return HA; }, get HB() { return HB; }, huntDone, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
+window.__arm = { CR3, creWaiting, remainsHit, creThrow, hurtBy, guestApply, everyone, get ALLIES() { return ALLIES; }, get SW() { return SW; }, swarmKill, swarmPack, swarmUnpack, QUEST, fireArrow, pad, mpad, get HA() { return HA; }, get HB() { return HB; }, huntDone, LAND, rigs, koNow, get QT() { return QT; }, quickTarget, tbtn, LOG, get P() { return P; }, get HUMANS() { return HUMANS; }, get FOES() { return FOES; }, get arrows() { return arrows; }, get NET() { return NET; }, SET, bow, acam, get round() { return round; }, get resetT() { return resetT; }, get started() { return started; },
   get lastMove() { return lastMove; }, get touch() { return touch; }, get mtouch() { return mtouch; }, scrOf(slot) { const o = [...HUMANS, ...FOES].find(f => f.slot === slot); return scr(V(o.x, 1.1, o.z)); }, setHP(a, b) { for (const H of HUMANS) H.hp = a; FOES.forEach(f => f.hp = b); }, pad, mpad, sbtn, cbtn, qbtn, ARROWS, get ZONES() { return ZONES; }, get ALLIES() { return ALLIES; }, get myArrow() { return myArrow; }, setArrow, fire(k, el = 0.12, draw = 1, yw = 0) { return !!fireArrow(P, el, draw, yw, k); }, everyone, bySlot, get GZ() { return GZ; }, WEAPONS, startMove, wpOf, spawnHelper, addBtn, trySpecial, readSpecial, SP_ICON, get jtouch() { return jtouch; }, get dtouch() { return dtouch; }, jbtn, dbtn };
 </script>
 </body></html>
